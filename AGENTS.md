@@ -84,19 +84,19 @@ Your job is the Rig code in this repository. Everything else on the machine belo
 
 ## Project map
 
-| Path                        | What it is                                                                    |
-| --------------------------- | ----------------------------------------------------------------------------- |
-| `apps/server`               | Node server: agents, threads, git, integrations. Hono + WebSocket, SQLite.    |
-| `apps/server/src/providers` | One adapter per agent; all must pass `test/contract.test.ts`.                 |
-| `apps/web`                  | React 19 + Vite + Tailwind 4 UI, also used inside the desktop and phone apps. |
-| `apps/desktop`              | Electron shell that runs the server and shows the UI.                         |
-| `apps/mobile`               | Expo shell that shows `apps/web` in a WebView.                                |
-| `apps/relay`                | Cloudflare Worker (free plan) that relays end-to-end encrypted phone traffic. |
+| Path                        | What it is                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `apps/server`               | Node server: agents, threads, git, integrations. Hono + WebSocket, SQLite.                              |
+| `apps/server/src/providers` | One adapter per agent; all must pass `test/contract.test.ts`.                                           |
+| `apps/web`                  | React 19 + Vite + Tailwind 4 UI, also used inside the desktop and phone apps.                           |
+| `apps/desktop`              | Electron shell that runs the server and shows the UI.                                                   |
+| `apps/mobile`               | Expo shell that shows `apps/web` in a WebView.                                                          |
+| `apps/relay`                | Cloudflare Worker (free plan) that relays end-to-end encrypted phone traffic.                           |
 | `apps/github`               | Cloudflare Worker (free plan) holding the rig-code GitHub App key; trades sign-ins for one-repo tokens. |
-| `packages/contracts`        | Shared Zod schemas and types for every command and event.                     |
-| `site`                      | Static website at rigcode.pages.dev (Cloudflare Pages, free plan). No build.  |
-| `scripts`                   | Release and setup scripts (maintainer use).                                   |
-| `docs`                      | Extra docs (keyboard shortcuts, agent parity).                                |
+| `packages/contracts`        | Shared Zod schemas and types for every command and event.                                               |
+| `site`                      | Static website at rigcode.pages.dev (Cloudflare Pages, free plan). No build.                            |
+| `scripts`                   | Release and setup scripts (maintainer use).                                                             |
+| `docs`                      | Extra docs (keyboard shortcuts, agent parity).                                                          |
 
 ## Working on the code
 
