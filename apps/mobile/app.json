@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rig",
     "slug": "rigcode",
-    "version": "0.6.80",
+    "version": "0.6.81",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -51,7 +51,7 @@
         }
       ],
       "permissions": ["android.permission.CAMERA"],
-      "versionCode": 38
+      "versionCode": 39
     },
     "plugins": [
       "expo-status-bar",

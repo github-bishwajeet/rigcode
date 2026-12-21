@@ -4,6 +4,7 @@ import { createAdaptorServer } from "@hono/node-server";
 import type { ProviderId, ServerInfo } from "@rigcode/contracts";
 import { AgentProcess } from "./agents/process.js";
 import { DEFAULT_PORT, dataDir, migrateDefaultDataDir, VERSION } from "./config.js";
+import { installRigGh } from "./github-app.js";
 import { loadIssueTrackersIntoEnv } from "./issue-trackers.js";
 import { loadRigEnv } from "./load-env.js";
 
@@ -186,6 +187,12 @@ await new Promise<void>((resolve, reject) => {
 orchestrator.port = port;
 orchestrator.bindHost = host;
 info.port = port;
+// Agents started from here get `rig-gh` on their PATH (posts as rig-code[bot]).
+try {
+  installRigGh(port);
+} catch (err) {
+  console.error("[rig] couldn't set up rig-gh:", (err as Error).message);
+}
 writeServerFile(port);
 tellParent({ type: "ready", port });
 log(

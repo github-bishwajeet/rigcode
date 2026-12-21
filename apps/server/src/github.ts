@@ -37,6 +37,13 @@ const runAs = new AsyncLocalStorage<string>();
 
 /** Another repo than the project's own, picked in the GitHub window, for calls inside it. */
 const pickedRepo = new AsyncLocalStorage<GitHubRepo>();
+/** A rig-code[bot] token: gh runs as the app instead of the person. */
+const asBot = new AsyncLocalStorage<string>();
+
+/** Runs gh inside `fn` as rig-code[bot] (when a token is given). Git itself still runs as you. */
+export function withBotToken<T>(token: string | null, fn: () => Promise<T>): Promise<T> {
+  return token ? asBot.run(token, fn) : fn();
+}
 
 /** Runs `fn` against `repo` instead of the project's GitHub remote (when given). */
 export function withRepo<T>(
@@ -52,6 +59,8 @@ export function withRepo<T>(
 
 /** GH_TOKEN for the account this repo uses; nothing when that's gh's active account. */
 async function ghEnv(cwd: string): Promise<Record<string, string>> {
+  const bot = asBot.getStore();
+  if (bot) return { GH_TOKEN: bot };
   const forced = runAs.getStore();
   if (forced) return ghEnvFor(forced);
   const repo = await origin(cwd);

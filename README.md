@@ -34,6 +34,10 @@ happen and approve each change before it runs. You can also follow and approve f
 - **Review requests.** When someone asks one of your GitHub accounts to review a pull request,
   Rig shows it with two buttons: AI review (an agent reviews it in a new thread, without posting
   anything) and Review on GitHub.
+- **The rig-code GitHub App.** Install [rig-code](https://github.com/apps/rig-code) on your repos
+  and sign in under Settings → Integrations. Pull requests from Rig are then opened by
+  rig-code[bot], and agents post comments and reviews as it with `rig-gh`. Commits made in Rig
+  credit rig-code[bot] next to you and the agent; a switch turns that off.
 - **Local and free.** Threads live in a SQLite file on your machine. Rig is open source and has no
   paid tier.
 

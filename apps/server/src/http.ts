@@ -18,6 +18,8 @@ import { loadAccount } from "./account.js";
 import { clerkJwtMatchesLinkedAccount } from "./clerk-auth.js";
 import { APP_ID, VERSION } from "./config.js";
 import { attachmentFile, resolveLocalMedia } from "./files.js";
+import { githubRemote } from "./github.js";
+import { AGENT_KEY, githubApp } from "./github-app.js";
 import { type Orchestrator, UserError } from "./orchestrator.js";
 import { loadPairing } from "./pairing.js";
 import type { Store } from "./store.js";
@@ -211,6 +213,25 @@ export function createHttpApp(opts: {
       accountEmail: account?.email ?? null,
       pairingEnabled: pairing.enabled,
     });
+  });
+  /**
+   * `rig-gh` (run by agents on this computer) asks for a rig-code[bot] token for the repo it's
+   * in. Only callers that know the per-launch key Rig gives its agents get an answer.
+   */
+  app.post("/__rig/github-app/token", async (c) => {
+    if (!sameSecret(c.req.header("x-rig-agent-key") ?? "", AGENT_KEY)) return c.text("", 403);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const named = String(form.repo ?? "").trim();
+    const cwd = String(form.cwd ?? "");
+    const repo = /^[\w.-]+\/[\w.-]+$/.test(named)
+      ? named
+      : cwd
+        ? await githubRemote(cwd)
+            .then((r) => (r ? `${r.repo.owner}/${r.repo.repo}` : null))
+            .catch(() => null)
+        : null;
+    const token = repo ? await githubApp.botToken(repo).catch(() => null) : null;
+    return token ? c.text(token, 200, { "cache-control": "no-store" }) : c.text("", 404);
   });
   app.get("/__rig/server", async (c) => {
     const denied = await authorizeClient(c);

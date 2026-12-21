@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { request } from "../lib/connection";
+import { GitHubAppCard } from "./GitHubAppCard";
 
 type Busy =
   | "load"
@@ -224,6 +225,8 @@ export function IntegrationsSettings() {
         <span className="font-medium text-foreground/80">gh</span> first; Linear and Jira cover
         everything else.
       </p>
+
+      <GitHubAppCard />
 
       <section>
         <h2 className="mb-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">

@@ -21,7 +21,7 @@ Rig must never depend on a paid service, for its users or for its maintainers.
   key, exactly as it would in a terminal. Do not add a Rig-owned API key for any model provider.
 - Prefer doing the work locally, on the user's machine, with no service at all.
 - The few hosted pieces Rig has run on free plans: GitHub (code, releases and the update feed),
-  a Cloudflare Worker on the free plan (`apps/relay`), and Clerk's free plan for the optional
+  two Cloudflare Workers on the free plan (`apps/relay`, `apps/github`), and Clerk's free plan for the optional
   account. Keep it that way. A change that would push any of them past its free limits (more
   requests, storage or users than the plan allows) needs the maintainer's approval first, in an
   issue.
@@ -92,6 +92,7 @@ Your job is the Rig code in this repository. Everything else on the machine belo
 | `apps/desktop`              | Electron shell that runs the server and shows the UI.                         |
 | `apps/mobile`               | Expo shell that shows `apps/web` in a WebView.                                |
 | `apps/relay`                | Cloudflare Worker (free plan) that relays end-to-end encrypted phone traffic. |
+| `apps/github`               | Cloudflare Worker (free plan) holding the rig-code GitHub App key; trades sign-ins for one-repo tokens. |
 | `packages/contracts`        | Shared Zod schemas and types for every command and event.                     |
 | `site`                      | Static website at rigcode.pages.dev (Cloudflare Pages, free plan). No build.  |
 | `scripts`                   | Release and setup scripts (maintainer use).                                   |

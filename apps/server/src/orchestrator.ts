@@ -66,8 +66,10 @@ import {
   publishToGithub,
   push,
   setGithubAccount,
+  withBotToken,
   withRepo,
 } from "./github.js";
+import { BOT_TRAILER, githubApp, withRigFooter, withTrailer } from "./github-app.js";
 import { gitlabCloseMr, gitlabDeleteBranches, gitlabMergeMr, gitlabOverview } from "./gitlab.js";
 import { detectIntegrations } from "./integrations-detect.js";
 import { configureIssueTrackers, getIssueTrackersStatus } from "./issue-trackers.js";
@@ -536,9 +538,14 @@ export class Orchestrator {
       }
       case "git.createPr": {
         const cwd = this.gitCwd(cmd.projectId, cmd.threadId);
-        const { title, body, base, draft } = cmd;
+        const { title, base, draft } = cmd;
+        const body = githubApp.credit ? withRigFooter(cmd.body) : cmd.body;
+        // Opened by rig-code[bot] where the app is installed; the branch is still pushed as you.
+        const bot = await githubRemote(cwd)
+          .then((r) => (r ? githubApp.botToken(`${r.repo.owner}/${r.repo.repo}`) : null))
+          .catch(() => null);
         return this.serial(this.requireProject(cmd.projectId).path, () =>
-          this.withGit(() => createPr(cwd, { title, body, base, draft })),
+          this.withGit(() => withBotToken(bot, () => createPr(cwd, { title, body, base, draft }))),
         );
       }
       case "git.diff":
@@ -548,7 +555,8 @@ export class Orchestrator {
         const repo = this.requireProject(cmd.projectId).path;
         return this.serial(repo, () => {
           this.requireIdleFolder(cmd.projectId, cwd, "committing");
-          return this.withGit(() => gitCommit(cwd, cmd.message, cmd.paths));
+          const message = githubApp.credit ? withTrailer(cmd.message, BOT_TRAILER) : cmd.message;
+          return this.withGit(() => gitCommit(cwd, message, cmd.paths));
         });
       }
       case "git.mergeIntoBase": {
@@ -765,6 +773,14 @@ export class Orchestrator {
         return this.importExternalSessions(cmd.items);
       case "ping":
         return null;
+      case "githubApp.status":
+        return githubApp.status();
+      case "githubApp.connect":
+        return githubApp.connect();
+      case "githubApp.disconnect":
+        return githubApp.disconnect();
+      case "githubApp.setCredit":
+        return githubApp.setCredit(cmd.on);
       case "pairing.status":
         return this.pairingStatus(true);
       case "pairing.setEnabled": {

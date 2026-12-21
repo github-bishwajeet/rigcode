@@ -158,6 +158,20 @@ export type GitStatus = {
 /** The repository's GitHub remote, when `origin` points at GitHub. */
 export type GitHubRepo = { owner: string; repo: string; url: string };
 
+/** The rig-code GitHub App: signed in or not, and whether commits made in Rig credit it. */
+export type GitHubAppStatus = {
+  slug: string;
+  connected: boolean;
+  /** The GitHub account signed in to the app. */
+  login: string | null;
+  /** Commits made in Rig get a "Co-authored-by: rig-code[bot]" line. */
+  credit: boolean;
+  /** Where to install the app on more repos or organizations. */
+  installUrl: string;
+  /** A device sign-in in progress: enter `userCode` at `url`. */
+  pending: { userCode: string; url: string; expiresAt: number; error: string | null } | null;
+};
+
 /** A pull request that asks one of the signed-in accounts for a review. */
 export type ReviewRequest = {
   /** account:owner/repo#number */
@@ -1211,6 +1225,11 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pairing.status") }),
   /** The phone checks the computer is still answering; replies null. */
   z.object({ type: z.literal("ping") }),
+  z.object({ type: z.literal("githubApp.status") }),
+  /** Starts signing in to the rig-code app; the answer has the code to enter on GitHub. */
+  z.object({ type: z.literal("githubApp.connect") }),
+  z.object({ type: z.literal("githubApp.disconnect") }),
+  z.object({ type: z.literal("githubApp.setCredit"), on: z.boolean() }),
   z.object({ type: z.literal("pairing.setEnabled"), enabled: z.boolean() }),
   z.object({ type: z.literal("pairing.rotateToken") }),
   /**

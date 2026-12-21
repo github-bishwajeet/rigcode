@@ -1,0 +1,12 @@
+# Rig's GitHub App token service: holds the rig-code app's private key and gives Rig short-lived
+# tokens for repos the app is installed on. Deploy: bunx wrangler deploy
+# Secrets (wrangler secret put): PRIVATE_KEY (PKCS#8 PEM), CLIENT_SECRET.
+name = "rig-github"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = false
+routes = [{ pattern = "github.jeetstack.com", custom_domain = true }]
+
+[vars]
+APP_ID = "6329474"
+CLIENT_ID = "Iv23livQk61MCricf02N"

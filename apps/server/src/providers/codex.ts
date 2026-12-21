@@ -15,6 +15,7 @@ import { JsonRpcPeer, METHOD_NOT_FOUND, RpcError } from "../agents/json-rpc.js";
 import { AgentProcess } from "../agents/process.js";
 import { AsyncQueue } from "../agents/queue.js";
 import { VERSION } from "../config.js";
+import { agentGitHubNote } from "../github-app.js";
 import { cliDetector } from "./registry.js";
 import { TOKEN_SAVER_INSTRUCTIONS } from "./token-saver.js";
 import type {
@@ -631,7 +632,10 @@ export function createCodexProvider(opts: CodexOptions = {}): ProviderAdapter {
         cwd: input.cwd,
         model: input.model,
         ...policy,
-        developerInstructions: input.saveTokens ? TOKEN_SAVER_INSTRUCTIONS : null,
+        developerInstructions:
+          [input.saveTokens ? TOKEN_SAVER_INSTRUCTIONS : "", agentGitHubNote()]
+            .filter(Boolean)
+            .join("\n\n") || null,
       };
 
       let thread: Json;

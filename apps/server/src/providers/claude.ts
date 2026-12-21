@@ -21,6 +21,7 @@ import {
 import { findBinary, runQuick } from "../agents/detect.js";
 import { AsyncQueue } from "../agents/queue.js";
 import { saveImageBlocks } from "../files.js";
+import { agentGitHubNote, claudeAttribution } from "../github-app.js";
 import { jwtExpiredAt } from "./auth.js";
 import { TOKEN_SAVER_INSTRUCTIONS } from "./token-saver.js";
 import type {
@@ -752,9 +753,15 @@ class ClaudeSession {
         env: { ...process.env, CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
         permissionMode: mode,
         ...(bypass ? { allowDangerouslySkipPermissions: true as const } : {}),
-        systemPrompt: saveTokens
-          ? { type: "preset", preset: "claude_code", append: TOKEN_SAVER_INSTRUCTIONS }
-          : { type: "preset", preset: "claude_code" },
+        systemPrompt: (() => {
+          const append = [saveTokens ? TOKEN_SAVER_INSTRUCTIONS : "", agentGitHubNote(false)]
+            .filter(Boolean)
+            .join("\n\n");
+          return append
+            ? { type: "preset" as const, preset: "claude_code" as const, append }
+            : { type: "preset" as const, preset: "claude_code" as const };
+        })(),
+        ...(claudeAttribution() ? { settings: { attribution: claudeAttribution() } } : {}),
         stderr: (d) => {
           this.stderr.push(d);
           if (this.stderr.length > 50) this.stderr.shift();
