@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "./config.js";
 
@@ -40,7 +40,11 @@ export function loadAccount(): RigAccount | null {
 }
 
 export function saveAccount(account: RigAccount) {
-  writeFileSync(accountPath(), `${JSON.stringify(account, null, 2)}\n`);
+  writeFileSync(accountPath(), `${JSON.stringify(account, null, 2)}\n`, { mode: 0o600 });
+  // Holds secrets: only this user may read it (also fixes files written before this).
+  try {
+    chmodSync(accountPath(), 0o600);
+  } catch {}
 }
 
 export function clearAccount() {

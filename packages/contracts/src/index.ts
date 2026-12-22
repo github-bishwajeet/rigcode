@@ -13,6 +13,7 @@ export const ApprovalMode = z.enum(["ask", "auto_edits", "auto", "full"]);
 export type ApprovalMode = z.infer<typeof ApprovalMode>;
 
 export * from "./approval-modes.js";
+export * from "./crash.js";
 export * from "./registry-agents.js";
 export * from "./wave-agents.js";
 export * from "./wave-git.js";
@@ -1225,6 +1226,16 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pairing.status") }),
   /** The phone checks the computer is still answering; replies null. */
   z.object({ type: z.literal("ping") }),
+  /** An unexpected error in the window or phone app, for the opt-in crash reports. */
+  z.object({
+    type: z.literal("crash.report"),
+    source: z.enum(["window", "phone"]),
+    message: z.string().max(2000),
+    stack: z.string().max(8000).optional(),
+    version: z.string().max(40).optional(),
+  }),
+  /** Whether this computer may send crash reports (asked once, like usage counts). */
+  z.object({ type: z.literal("crashReports.set"), on: z.boolean() }),
   z.object({ type: z.literal("githubApp.status") }),
   /** Starts signing in to the rig-code app; the answer has the code to enter on GitHub. */
   z.object({ type: z.literal("githubApp.connect") }),
@@ -1245,7 +1256,10 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("account.status") }),
   z.object({
     type: z.literal("account.link"),
-    userId: z.string().min(1),
+    /** The signed-in session's JWT. The server links the user it was issued to, nobody else. */
+    clerkJwt: z.string().min(1).max(8000),
+    /** Ignored (older windows sent it); the verified JWT decides. */
+    userId: z.string().optional(),
     email: z.string().nullable().optional(),
     name: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),

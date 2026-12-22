@@ -15,7 +15,7 @@ import {
   type SyncSource,
   type Thread,
 } from "@rigcode/contracts";
-import { accountStatus, clearAccount, linkAccount } from "./account.js";
+import { accountStatus, clearAccount, linkAccount, loadAccount } from "./account.js";
 import { quitProcesses, systemStats } from "./activity.js";
 import {
   bitbucketDeclinePr,
@@ -30,10 +30,12 @@ import {
   revokeAccountSession,
   setAccountPassword,
   updateAccountProfile,
+  verifyClerkJwtClaims,
 } from "./clerk-auth.js";
 import type { CloudManager } from "./cloud/manager.js";
 import type { CloudRuntime } from "./cloud/runtime.js";
 import { dataDir } from "./config.js";
+import { flushCrashReports, recordCrash, setCrashConsent } from "./crash-reports.js";
 import { systemChecks } from "./doctor.js";
 import { mediaOverSocket, saveImages, searchFiles } from "./files.js";
 import {
@@ -289,7 +291,11 @@ export class Orchestrator {
     }
   }
 
-  async handle(cmd: Command): Promise<unknown> {
+  /**
+   * `caller.local`: this computer's own window. Only it is given the pairing token and relay
+   * secret; phones (on the Wi-Fi or through the relay) already have what they need.
+   */
+  async handle(cmd: Command, caller: { local: boolean } = { local: true }): Promise<unknown> {
     switch (cmd.type) {
       case "project.add":
         return this.addProject(cmd.path, cmd.create === true);
@@ -773,6 +779,13 @@ export class Orchestrator {
         return this.importExternalSessions(cmd.items);
       case "ping":
         return null;
+      case "crash.report":
+        recordCrash(cmd.source, cmd.message, { stack: cmd.stack, version: cmd.version });
+        void flushCrashReports();
+        return null;
+      case "crashReports.set":
+        setCrashConsent(cmd.on);
+        return null;
       case "githubApp.status":
         return githubApp.status();
       case "githubApp.connect":
@@ -782,21 +795,21 @@ export class Orchestrator {
       case "githubApp.setCredit":
         return githubApp.setCredit(cmd.on);
       case "pairing.status":
-        return this.pairingStatus(true);
+        return this.pairingStatus(caller.local);
       case "pairing.setEnabled": {
         const before = loadPairing().enabled;
         setPairingEnabled(cmd.enabled);
         applyRelay();
         const onLan = this.bindHost !== "127.0.0.1";
         return {
-          ...this.pairingStatus(true),
+          ...this.pairingStatus(caller.local),
           restartRequired: cmd.enabled !== onLan || before !== cmd.enabled,
         };
       }
       case "pairing.rotateToken": {
         rotatePairingToken();
         applyRelay();
-        return this.pairingStatus(true);
+        return this.pairingStatus(caller.local);
       }
       case "media.get":
         return mediaOverSocket(cmd.url);
@@ -841,18 +854,24 @@ export class Orchestrator {
       case "pairing.setRelay": {
         setRelayEnabled(cmd.enabled);
         applyRelay();
-        return this.pairingStatus(true);
+        return this.pairingStatus(caller.local);
       }
       case "pairing.setKeepAwake": {
         setRelayKeepAwake(cmd.keepAwake);
         applyRelay();
-        return this.pairingStatus(true);
+        return this.pairingStatus(caller.local);
       }
       case "account.status":
         return accountStatus();
       case "account.link": {
+        const claims = await verifyClerkJwtClaims(cmd.clerkJwt);
+        if (!claims) throw new Error("Couldn't confirm that sign-in. Sign in again.");
+        const current = loadAccount();
+        // Another account is already linked: unlink it first, on purpose, from Settings.
+        if (current && current.userId !== claims.userId)
+          throw new Error("This computer is linked to another Rig account. Sign out of it first.");
         linkAccount({
-          userId: cmd.userId,
+          userId: claims.userId,
           email: cmd.email,
           name: cmd.name,
           imageUrl: cmd.imageUrl,

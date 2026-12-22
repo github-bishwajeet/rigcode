@@ -12,3 +12,9 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Connections per address per minute (see fetch in src/index.js).
+[[ratelimits]]
+name = "CONNECT_LIMIT"
+namespace_id = "4581"
+simple = { limit = 60, period = 60 }

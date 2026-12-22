@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { dataDir } from "./config.js";
@@ -83,7 +83,11 @@ export function loadPairing(): PairingFile {
 }
 
 export function savePairing(next: PairingFile) {
-  writeFileSync(pairingPath(), `${JSON.stringify(next, null, 2)}\n`);
+  writeFileSync(pairingPath(), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  // Holds secrets: only this user may read it (also fixes files written before this).
+  try {
+    chmodSync(pairingPath(), 0o600);
+  } catch {}
 }
 
 /** IPv4 addresses on non-internal interfaces (Wi‑Fi / Ethernet). */
@@ -171,9 +175,9 @@ export function pairingStatus(port: number, includeSecret: boolean): PairingStat
           enabled: file.relay.enabled,
           connected: relayConnected(),
           keepAwake: file.relay.keepAwake ?? true,
-          ...(includeSecret && file.relay.enabled
-            ? { room: file.relay.room, secret: file.relay.secret }
-            : {}),
+          // Phones keep these to reach the computer away from home, so every signed-in
+          // client gets them (the pairing token above is only for this computer's window).
+          ...(file.relay.enabled ? { room: file.relay.room, secret: file.relay.secret } : {}),
         }
       : { enabled: false, connected: false, keepAwake: true },
   };

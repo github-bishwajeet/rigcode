@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./relay": "./src/relay.ts"
+    "./relay": "./src/relay.ts",
+    "./crash": "./src/crash.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

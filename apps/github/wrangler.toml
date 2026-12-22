@@ -10,3 +10,9 @@ routes = [{ pattern = "github.jeetstack.com", custom_domain = true }]
 [vars]
 APP_ID = "6329474"
 CLIENT_ID = "Iv23livQk61MCricf02N"
+
+# Token requests per address per minute (see fetch in src/index.js).
+[[ratelimits]]
+name = "TOKEN_LIMIT"
+namespace_id = "4582"
+simple = { limit = 60, period = 60 }

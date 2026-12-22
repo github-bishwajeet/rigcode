@@ -273,9 +273,12 @@ describe("orchestrator", () => {
 describe("origin check", () => {
   it("allows local pages only", () => {
     expect(isAllowedOrigin(undefined)).toBe(true);
-    expect(isAllowedOrigin("http://localhost:5173")).toBe(true);
-    expect(isAllowedOrigin("http://127.0.0.1:4580")).toBe(true);
-    expect(isAllowedOrigin("https://evil.example")).toBe(false);
+    expect(isAllowedOrigin("http://localhost:5173", 4580)).toBe(true);
+    expect(isAllowedOrigin("http://127.0.0.1:4580", 4580)).toBe(true);
+    expect(isAllowedOrigin("https://evil.example", 4580)).toBe(false);
+    // Another local port (say, an untrusted repo's dev server) isn't Rig's page.
+    expect(isAllowedOrigin("http://localhost:3000", 4580)).toBe(false);
+    expect(isAllowedOrigin("null", 4580)).toBe(false);
   });
 });
 

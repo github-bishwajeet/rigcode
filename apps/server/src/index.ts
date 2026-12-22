@@ -4,6 +4,7 @@ import { createAdaptorServer } from "@hono/node-server";
 import type { ProviderId, ServerInfo } from "@rigcode/contracts";
 import { AgentProcess } from "./agents/process.js";
 import { DEFAULT_PORT, dataDir, migrateDefaultDataDir, VERSION } from "./config.js";
+import { installCrashHandlers } from "./crash-reports.js";
 import { installRigGh } from "./github-app.js";
 import { loadIssueTrackersIntoEnv } from "./issue-trackers.js";
 import { loadRigEnv } from "./load-env.js";
@@ -14,7 +15,7 @@ loadIssueTrackersIntoEnv();
 import { CloudManager } from "./cloud/manager.js";
 import { CloudRuntime, isCloud, loadCloudConfig, writeCloudPairing } from "./cloud/runtime.js";
 import { formatChecks, runChecks } from "./doctor.js";
-import { createHttpApp } from "./http.js";
+import { createHttpApp, setOwnPort } from "./http.js";
 import { onRunningTurns } from "./keep-awake.js";
 import {
   findFreePort,
@@ -54,6 +55,7 @@ const tellParent = (msg: ParentMessage) => process.send?.(msg);
 
 // 0. Rig used to be called Loom: move ~/.loomcode over before anything writes the data folder.
 if (migrateDefaultDataDir()) log("Moved your data from ~/.loomcode to ~/.rigcode");
+installCrashHandlers();
 
 // 1. Preflight
 const checks = await runChecks();
@@ -68,7 +70,7 @@ if (fatal.length) {
 
 // 2. Storage (stop any previous Rig server first so only one process writes the DB)
 const dir = dataDir();
-mkdirSync(dir, { recursive: true });
+mkdirSync(dir, { recursive: true, mode: 0o700 });
 await stopPreviousServer(log);
 await killOrphanedAgents(log);
 AgentProcess.setLiveListener(writeAgentsFile);
@@ -185,6 +187,7 @@ await new Promise<void>((resolve, reject) => {
   server.listen(port, host);
 });
 orchestrator.port = port;
+setOwnPort(port);
 orchestrator.bindHost = host;
 info.port = port;
 // Agents started from here get `rig-gh` on their PATH (posts as rig-code[bot]).

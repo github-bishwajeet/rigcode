@@ -1,9 +1,10 @@
 {
   "name": "@rigcode/desktop",
-  "version": "0.6.82",
+  "version": "0.6.83",
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@rigcode/contracts": "workspace:*",
     "@electron/packager": "^20.3.1",
     "@types/node": "^24",
     "electron": "45.7.0",

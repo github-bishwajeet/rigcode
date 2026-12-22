@@ -19,6 +19,7 @@ import {
   type ClerkHandoffUser,
   clearStoredClerkHandoff,
   getStoredClerkHandoff,
+  markSignInStarted,
   subscribeClerkHandoff,
 } from "../lib/clerk-handoff";
 import { request } from "../lib/connection";
@@ -251,9 +252,11 @@ function AccountSettingsLive() {
     let cancelled = false;
     void (async () => {
       try {
+        const clerkJwt = await clerkJwtIfAny();
+        if (!clerkJwt) return; // nothing the server could verify; sign in again
         const linked = await request<AccountStatus>({
           type: "account.link",
-          userId: identity.id,
+          clerkJwt,
           email: identity.email,
           name: identity.name,
           imageUrl: identity.imageUrl,
@@ -278,7 +281,7 @@ function AccountSettingsLive() {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, authedUser?.id, getToken, loadSessions]);
+  }, [isLoaded, authedUser?.id, getToken, loadSessions, clerkJwtIfAny]);
 
   const oauth = async (_strategy: "oauth_google" | "oauth_github") => {
     setBusy(_strategy === "oauth_google" ? "google" : "github");
@@ -286,6 +289,7 @@ function AccountSettingsLive() {
       // Live Clerk: never start OAuth from the Electron/native client or 127.0.0.1 —
       // that yields authorization_invalid on /v1/oauth_callback. Use Account Portal;
       // desktop returns via rigcode:// after jeetstack mints a handoff.
+      markSignInStarted();
       const url = clerkWebHostedSignInUrl({ toApp: Boolean(desktop) });
       if (desktop?.openExternal) {
         const ok = await desktop.openExternal(url);

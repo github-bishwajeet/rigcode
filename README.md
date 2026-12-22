@@ -98,6 +98,9 @@ own service exactly as it does in a terminal. Rig sends nothing else unless you 
 - **Usage counts (off until you say yes):** once a day, a random install id, the Rig version, your
   OS and which agents are ready. Never paths, prompts, code or account details. Toggle it in
   **Settings → About**.
+- **Crash reports (off until you say yes):** when Rig itself hits an unexpected error, the error
+  and where in Rig's code it happened, with home paths, names, emails and keys removed. Never
+  prompts, code or files. Toggle it in **Settings → About**.
 - **Rig account (optional):** only used so your phone can find your computer.
 - **Local models:** downloaded from Ollama's library, which checks each file's sha256. Prompts go
   to Ollama on your own machine only.
@@ -188,11 +191,15 @@ apps/desktop (Electron) runs the same server in the background and shows the UI 
 
 ## Security
 
-The server listens on `127.0.0.1` and rejects WebSocket connections from non-local web pages.
+The server listens on `127.0.0.1` and only accepts Rig's own page: other web pages, including
+other local ports, are refused, and files Rig previews are served sandboxed so they can't run
+scripts.
 When phone pairing is on it also listens on your local network, and every connection from another
 device needs the pairing code or a sign-in to the same Rig account; repeated wrong codes lock that
 address out for five minutes. Agents run with your user's permissions inside the project folder,
 so keep **Ask first** on for projects you care about. Codex in Ask first mode also runs inside its own workspace sandbox.
+An agent can read anything your user can, including Rig's data folder, so treat what you let an
+agent run as you would a script you run yourself.
 
 ## Contributing
 

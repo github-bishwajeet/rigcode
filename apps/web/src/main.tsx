@@ -5,6 +5,7 @@ import { installAutoConnect, pairWithCode } from "./components/mobile/pair";
 import { RigClerkProvider } from "./lib/clerk";
 import { savePaired, useComputers } from "./lib/computers";
 import { connect, installPhoneReconnect, request } from "./lib/connection";
+import { startCrashReports } from "./lib/crash";
 import { desktop } from "./lib/desktop";
 import { legacyPair, mobile, native, onNative } from "./lib/native";
 import { installOffline } from "./lib/offline";
@@ -36,6 +37,7 @@ if (mobile) {
     void native("exitApp", {}).catch(() => {});
   });
 }
+startCrashReports();
 connect();
 startUsageCounts();
 installAutoConnect();

@@ -26,7 +26,7 @@
 
     <main class="section prose">
       <h2>Privacy</h2>
-      <p>Last updated 22 December 2026. This covers the Rig desktop app, the Rig phone app, and the services Rig runs at jeetstack.com.</p>
+      <p>Last updated 22 December 2026 (crash reports added). This covers the Rig desktop app, the Rig phone app, and the services Rig runs at jeetstack.com.</p>
       <p>Rig is built so that your code and conversations stay on your computer. Rig has no ads and doesn't sell or share data. The app is open source, so everything below can be checked in the <a href="https://github.com/github-bishwajeet/rigcode">code</a>.</p>
 
       <h2>What stays on your computer</h2>
@@ -38,6 +38,7 @@
       <p><strong>Relay (optional, for using your phone away from home).</strong> When your phone can't reach your computer directly, messages pass through Rig's relay at relay.jeetstack.com, which runs on Cloudflare. Everything is encrypted end to end between your phone and your computer, so the relay can't read it. The relay keeps no messages and no logs. It stores only a hash of your computer's relay key, so nobody else can pose as your computer.</p>
       <p><strong>GitHub App (optional).</strong> If you sign in to the rig-code GitHub App, Rig sends your GitHub sign-in to github.jeetstack.com to get a short-lived token for one repository at a time. That service stores nothing. Pull requests and comments made this way are posted to GitHub as rig-code[bot].</p>
       <p><strong>Usage count (off unless you turn it on).</strong> If you say yes, the desktop app tells jeetstack.com once a day that it was opened. That message holds a random install id, the Rig version, the operating system and which agents are ready. It never includes paths, prompts, code, names or accounts.</p>
+      <p><strong>Crash reports (off unless you turn them on).</strong> If you say yes, when Rig itself hits an unexpected error it sends jeetstack.com the error message and where in Rig's code it happened, with the Rig version and your operating system. Before anything leaves your computer, paths under your home folder, your user name, emails and anything shaped like a key or token are removed, and stack traces are cut down to file names. Reports never include prompts, code, files or account details. They're grouped by error, and the random install id that comes with them is only used to limit how many one computer can send in a day.</p>
       <p><strong>Updates and public feeds.</strong> The desktop app checks GitHub for new releases, and it reads public pages such as service status pages for its news panel. Those sites see an ordinary request, as they do for any visitor.</p>
       <p><strong>Integrations you connect.</strong> Services you connect yourself, such as GitHub, Linear or Jira, are reached with your own tokens, straight from your computer.</p>
 

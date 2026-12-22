@@ -37,6 +37,11 @@ export default {
     if (!m || !ROOM.test(m[2])) return new Response("Not found", { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected a WebSocket", { status: 426 });
+    // Connections per address per minute, so one script can't use up the free plan's daily
+    // requests for everyone. Phones and Macs reconnect far less often than this.
+    const ip = request.headers.get("cf-connecting-ip") ?? "";
+    if (env.CONNECT_LIMIT && !(await env.CONNECT_LIMIT.limit({ key: ip })).success)
+      return new Response("Too many connections. Try again in a minute.", { status: 429 });
     const room = env.ROOMS.get(env.ROOMS.idFromName(m[2]));
     return room.fetch(new Request(`https://room/${m[1]}`, request));
   },

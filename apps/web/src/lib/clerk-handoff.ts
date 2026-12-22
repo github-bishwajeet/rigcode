@@ -31,6 +31,24 @@ function parsePayload(raw: string): ClerkHandoff | null {
   }
 }
 
+const STARTED_KEY = "rig.signin.startedAt";
+const STARTED_WINDOW_MS = 15 * 60 * 1000;
+
+/** Call when this window sends the person to sign in. Only then is a sign-in handoff accepted. */
+export function markSignInStarted() {
+  localStorage.setItem(STARTED_KEY, String(Date.now()));
+}
+
+/**
+ * True if this window started a sign-in in the last few minutes. A handoff or ticket that
+ * arrives without one came from somewhere else (a web page opening a rigcode:// link), and would
+ * sign this computer into a stranger's account, so it's dropped.
+ */
+export function takeSignInStarted(): boolean {
+  const at = Number(localStorage.getItem(STARTED_KEY) ?? 0);
+  return at > 0 && Date.now() - at < STARTED_WINDOW_MS;
+}
+
 function persistHandoff(handoff: ClerkHandoff) {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(handoff));
   window.dispatchEvent(new CustomEvent(CLERK_HANDOFF_EVENT, { detail: handoff }));
@@ -42,15 +60,25 @@ export function readClerkHandoffFromHash(): ClerkHandoff | null {
   const params = new URLSearchParams(hash.includes("=") ? hash : "");
   const raw = params.get("rig_clerk");
   if (!raw) return null;
-  const handoff = parsePayload(raw);
-  if (!handoff) return null;
-  persistHandoff(handoff);
+  const handoff = takeSignInStarted() ? parsePayload(raw) : null;
+  if (handoff) persistHandoff(handoff);
   // Drop handoff marker from the URL without losing other query params.
   const url = new URL(window.location.href);
   url.searchParams.delete("clerk_handoff");
   url.hash = "";
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   return handoff;
+}
+
+/** A `?__clerk_ticket=` in the address, accepted only after a sign-in this window started. */
+let ticketChecked: string | null | undefined;
+export function clerkTicketFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  if (ticketChecked !== undefined) return ticketChecked;
+  const ticket = new URLSearchParams(window.location.search).get("__clerk_ticket");
+  ticketChecked = ticket && takeSignInStarted() ? ticket : null;
+  if (ticket && !ticketChecked) window.history.replaceState(null, "", "/");
+  return ticketChecked;
 }
 
 export function getStoredClerkHandoff(): ClerkHandoff | null {

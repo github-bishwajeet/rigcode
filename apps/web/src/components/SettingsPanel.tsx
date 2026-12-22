@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { activeComputer } from "../lib/computers";
+import { crashAskAvailable } from "../lib/crash";
 import { desktop, type UpdateState } from "../lib/desktop";
 import { mobile, nativeVersion } from "../lib/native";
 import { displayName } from "../lib/providers";
@@ -411,6 +412,17 @@ export function SettingsPanel() {
                   <Switch
                     checked={s.usagePing === true}
                     onCheckedChange={(on) => setSetting("usagePing", on)}
+                  />
+                </Row>
+              )}
+              {crashAskAvailable && (
+                <Row
+                  label="Send crash reports"
+                  hint="When Rig itself hits an unexpected error: the error and where in Rig's code it happened, with paths, names and keys removed. Never prompts, code or files."
+                >
+                  <Switch
+                    checked={s.crashReports === true}
+                    onCheckedChange={(on) => setSetting("crashReports", on)}
                   />
                 </Row>
               )}

@@ -1,6 +1,7 @@
-import { AlertTriangle, BarChart3, WifiOff, X } from "lucide-react";
+import { AlertTriangle, BarChart3, Bug, WifiOff, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { crashAskAvailable } from "@/lib/crash";
 import { setSetting, useSettings } from "@/lib/settings";
 import { usageCountsAvailable } from "@/lib/usage";
 import { cn } from "@/lib/utils";
@@ -157,6 +158,51 @@ export function UsageAsk() {
           <button
             type="button"
             onClick={() => setSetting("usagePing", false)}
+            className="h-6 rounded-md px-2.5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            No thanks
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Asks once whether Rig may send crash reports. Shown only after the usage question is answered,
+ * so the two never stack up.
+ */
+export function CrashAsk() {
+  const ready = useSettings((s) => s.usagePing !== null && s.crashReports === null);
+  const used = useRig((s) => Object.keys(s.threads).length > 0);
+  if (!crashAskAvailable || !ready || !used) return null;
+  return (
+    <div
+      role="dialog"
+      aria-label="Send crash reports"
+      className="rig-notice pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border bg-popover/95 p-3 text-popover-foreground shadow-lg shadow-black/10 backdrop-blur-md"
+    >
+      <span className="mt-px flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Bug className="size-3.5" />
+      </span>
+      <div className="min-w-0 flex-1 text-xs leading-relaxed">
+        <div className="text-[13px] font-medium text-foreground">Send crash reports?</div>
+        <div className="text-muted-foreground">
+          When Rig itself hits an unexpected error, it would send the error and where in Rig's code
+          it happened, with your paths, names and anything like a key removed. Never prompts, code
+          or files. You can change this in Settings.
+        </div>
+        <div className="mt-2 flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSetting("crashReports", true)}
+            className="h-6 rounded-md bg-primary px-2.5 font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            Send reports
+          </button>
+          <button
+            type="button"
+            onClick={() => setSetting("crashReports", false)}
             className="h-6 rounded-md px-2.5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             No thanks

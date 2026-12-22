@@ -27,16 +27,50 @@ import type { Store } from "./store.js";
 const WEB_DIST =
   process.env.RIG_WEB_DIR ?? fileURLToPath(new URL("../../web/dist", import.meta.url));
 
-/** Only pages served from this machine may connect (blocks drive-by websites). */
-export function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true; // non-browser clients (CLI, tests, React Native)
+/** The port Rig's own page is served from; set once the server is listening. */
+let ownPort = 0;
+export function setOwnPort(port: number) {
+  ownPort = port;
+}
+/** The Vite dev server (`bun dev`), when Rig isn't serving its own page. */
+const DEV_PORTS = process.env.RIG_SERVE_WEB === "1" ? [] : [5173];
+
+/**
+ * Only Rig's own page may connect: a loopback origin on Rig's port (or the dev server's). Any
+ * other origin, including other local ports (an untrusted repo's dev server), is refused.
+ */
+export function isAllowedOrigin(origin: string | undefined, port = ownPort): boolean {
+  if (!origin) return true; // non-browser clients (CLI, tests, React Native); see fromAnotherSite
   try {
-    const { hostname } = new URL(origin);
-    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+    const u = new URL(origin);
+    const p = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+    const loopback =
+      u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+    return loopback && u.protocol === "http:" && (p === port || DEV_PORTS.includes(p) || !port);
   } catch {
     return false;
   }
 }
+
+/**
+ * Browsers send no Origin on plain GETs (a link, an <img>, window.open), but they do say where the
+ * request came from. Anything a page on another site (or another local port) set off is refused,
+ * so a web page can't load Rig's routes or files from 127.0.0.1.
+ */
+function fromAnotherSite(c: Context): boolean {
+  const site = c.req.header("sec-fetch-site");
+  return !!site && site !== "same-origin" && site !== "none";
+}
+
+/**
+ * Files and images Rig serves (attachments, local previews) are shown, never run: no scripts, no
+ * same-origin access, so a crafted SVG or HTML file can't use Rig's origin to reach /ws.
+ */
+const MEDIA_HEADERS = {
+  "content-security-policy":
+    "sandbox; default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; font-src data:",
+  "x-content-type-options": "nosniff",
+};
 
 function requestHost(c: Context): string {
   return (c.req.header("host") ?? "").split(":")[0] ?? "";
@@ -106,6 +140,7 @@ export async function authorizeClient(c: Context): Promise<Response | null> {
   const origin = c.req.header("origin");
   if (isLoopbackAddress(address) && isLoopbackHost(requestHost(c))) {
     if (!isAllowedOrigin(origin)) return c.text("Forbidden origin", 403);
+    if (!origin && fromAnotherSite(c)) return c.text("Forbidden", 403);
     return null;
   }
   const pairing = loadPairing();
@@ -141,7 +176,7 @@ export function createHttpApp(opts: {
    * One connected app: gets the snapshot, then its commands are answered. Used for WebSockets
    * here and for phones coming in through the relay (relay-host.ts).
    */
-  const attachClient = (peer: { send(data: string): void }) => {
+  const attachClient = (peer: { send(data: string): void }, local = false) => {
     clients.add(peer);
     opts.onClients?.(clients.size);
     const snapshot: ServerMessage = {
@@ -168,7 +203,7 @@ export function createHttpApp(opts: {
             );
           }
           id = parsed.data.id;
-          const result = await opts.getOrchestrator().handle(parsed.data.command);
+          const result = await opts.getOrchestrator().handle(parsed.data.command, { local });
           peer.send(JSON.stringify({ type: "ack", id, ok: true, result } satisfies ServerMessage));
         } catch (err) {
           if (!(err instanceof UserError)) console.error("[rig] command failed:", err);
@@ -209,8 +244,9 @@ export function createHttpApp(opts: {
       version: VERSION,
       port: opts.info.port ?? (Number((c.req.header("host") ?? "").split(":")[1]) || 4580),
       name: hostname(),
+      // Phones match this to their own account. The email isn't sent: anyone on the Wi-Fi can ask.
       accountUserId: account?.userId ?? null,
-      accountEmail: account?.email ?? null,
+      accountEmail: null,
       pairingEnabled: pairing.enabled,
     });
   });
@@ -221,15 +257,17 @@ export function createHttpApp(opts: {
   app.post("/__rig/github-app/token", async (c) => {
     if (!sameSecret(c.req.header("x-rig-agent-key") ?? "", AGENT_KEY)) return c.text("", 403);
     const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
-    const named = String(form.repo ?? "").trim();
+    const named = String(form.repo ?? "")
+      .trim()
+      .toLowerCase();
     const cwd = String(form.cwd ?? "");
-    const repo = /^[\w.-]+\/[\w.-]+$/.test(named)
-      ? named
-      : cwd
-        ? await githubRemote(cwd)
-            .then((r) => (r ? `${r.repo.owner}/${r.repo.repo}` : null))
-            .catch(() => null)
-        : null;
+    // Only the repo the agent is working in: `-R other/repo` runs as the user instead.
+    const here = cwd
+      ? await githubRemote(cwd)
+          .then((r) => (r ? `${r.repo.owner}/${r.repo.repo}` : null))
+          .catch(() => null)
+      : null;
+    const repo = here && (!named || named === here.toLowerCase()) ? here : null;
     const token = repo ? await githubApp.botToken(repo).catch(() => null) : null;
     return token ? c.text(token, 200, { "cache-control": "no-store" }) : c.text("", 404);
   });
@@ -254,6 +292,7 @@ export function createHttpApp(opts: {
       svg: "image/svg+xml",
     }[ext];
     return c.body(readFileSync(file), 200, {
+      ...MEDIA_HEADERS,
       "content-type": type ?? "application/octet-stream",
       "cache-control": "private, max-age=31536000, immutable",
     });
@@ -268,13 +307,11 @@ export function createHttpApp(opts: {
     const media = resolveLocalMedia(raw, cwd);
     if (!media) return c.notFound();
     const body = readFileSync(media.path);
-    const headers: Record<string, string> = {
+    return c.body(body, 200, {
+      ...MEDIA_HEADERS,
       "content-type": media.contentType,
       "cache-control": "private, max-age=60",
-    };
-    if (media.contentType.startsWith("text/html"))
-      headers["content-security-policy"] = "sandbox allow-same-origin";
-    return c.body(body, 200, headers);
+    });
   });
 
   app.use("/ws", async (c, next) => {
@@ -285,18 +322,22 @@ export function createHttpApp(opts: {
 
   app.get(
     "/ws",
-    upgradeWebSocket(() => ({
-      onOpen(_evt, ws) {
-        sessions.set(ws, attachClient({ send: (data) => ws.send(data) }));
-      },
-      async onMessage(evt, ws) {
-        await sessions.get(ws)?.message(String(evt.data));
-      },
-      onClose(_evt, ws) {
-        sessions.get(ws)?.close();
-        sessions.delete(ws);
-      },
-    })),
+    upgradeWebSocket((c) => {
+      // Authorized above; loopback to a loopback host is this computer's own window.
+      const local = isLoopbackAddress(remoteAddress(c)) && isLoopbackHost(requestHost(c));
+      return {
+        onOpen(_evt, ws) {
+          sessions.set(ws, attachClient({ send: (data) => ws.send(data) }, local));
+        },
+        async onMessage(evt, ws) {
+          await sessions.get(ws)?.message(String(evt.data));
+        },
+        onClose(_evt, ws) {
+          sessions.get(ws)?.close();
+          sessions.delete(ws);
+        },
+      };
+    }),
   );
 
   if (opts.serveWeb) {

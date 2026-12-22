@@ -3,7 +3,11 @@ import { useSignIn as useLegacySignIn } from "@clerk/react/legacy";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { getStoredClerkHandoff, readClerkHandoffFromHash } from "./clerk-handoff";
+import {
+  clerkTicketFromUrl,
+  getStoredClerkHandoff,
+  readClerkHandoffFromHash,
+} from "./clerk-handoff";
 import { desktop } from "./desktop";
 import { mobile } from "./native";
 
@@ -127,11 +131,6 @@ export function RigClerkProvider({ children }: { children: ReactNode }) {
       </ClerkHandoffListener>
     </ClerkProvider>
   );
-}
-
-function clerkTicketFromUrl() {
-  if (typeof window === "undefined") return null;
-  return new URLSearchParams(window.location.search).get("__clerk_ticket");
 }
 
 function ClerkAuthGates({ children }: { children: ReactNode }) {

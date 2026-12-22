@@ -1,4 +1,10 @@
-import { createClerkClient, verifyToken } from "@clerk/backend";
+import {
+  createPublicKey,
+  verify as cryptoVerify,
+  type JsonWebKey,
+  type KeyObject,
+} from "node:crypto";
+import { createClerkClient } from "@clerk/backend";
 import type { AccountDevice, AccountSessionsResult } from "@rigcode/contracts";
 import { clearAccount, linkAccount, loadAccount } from "./account.js";
 
@@ -23,18 +29,73 @@ function clerkApiMessage(err: unknown, fallback: string) {
   );
 }
 
-/** Verifies a Clerk session JWT and returns user id + session id. */
+/**
+ * Rig's Clerk instance. Session JWTs are checked against its public signing key, so this works on
+ * every computer: no Clerk secret key is needed (or shipped) to know who a phone is signed in as.
+ */
+const CLERK_ISSUER = "https://clerk.jeetstack.com";
+const CLERK_KEYS: JsonWebKey[] = [
+  {
+    kty: "RSA",
+    kid: "ins_3NQ6xetSEOUD5mUdnPFr0w1FiOO",
+    alg: "RS256",
+    n: "vjIUVRCX5ZnpKTs2T_JYPlOzMEKTu__nS53KX_Zic7ZZsUNFBKNYiJP8tLvklrAqIVIxM9BAQeUaa-qwEwkgdStg_3j79syN8aVdxl0XxaeCu2eonfg6ifDEaTMv-11ok2pd5rCwsteNJ3GyTzPfGURdqR3aTKDkxyPa9SCheTS-z6k4A8gVNkYFZW5UtD_sbrEfz2JgrHMxWZWYkVqw3Utyk7FqEmlXfDihdsOv40BrvaKI55jhyYO13cV6uuwYEYkgcxF3ZA8ND4JnQ8MxfNvv4n3Zl2AMLE0L8terOQOT6GTQYDj4caUKTSyC11hUMn-RX7NYv1C6ys_-_489l2hob8QHhyun5cmAmPqvNJoB34JOha-h3E_PYZgOdJeBHOYxSslnfuG0RxZ2VavrWXcA17mQKDe0wnyuXF41LA6PsPJggyY8KxWLHdGZjNV1rj9Fn252Y1B9cbletKye64ml9D64RtZb2zSyUyx_EqkWnmB_uS7TLx5e83Gv3Isp",
+    e: "AQAB",
+    use: "sig",
+  },
+];
+let fetchedKeys: { at: number; keys: JsonWebKey[] } | null = null;
+
+async function clerkKey(kid: string): Promise<KeyObject | null> {
+  const find = (keys: JsonWebKey[]) => keys.find((k) => k.kid === kid);
+  let jwk = find(CLERK_KEYS) ?? (fetchedKeys ? find(fetchedKeys.keys) : undefined);
+  // A key Rig doesn't know yet (Clerk rotated it): look it up, at most every 10 minutes.
+  if (!jwk && (!fetchedKeys || Date.now() - fetchedKeys.at > 10 * 60_000)) {
+    try {
+      const r = await fetch(`${CLERK_ISSUER}/.well-known/jwks.json`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      const body = (await r.json()) as { keys?: JsonWebKey[] };
+      fetchedKeys = { at: Date.now(), keys: body.keys ?? [] };
+      jwk = find(fetchedKeys.keys);
+    } catch {
+      fetchedKeys = { at: Date.now(), keys: [] };
+    }
+  }
+  return jwk ? createPublicKey({ key: jwk, format: "jwk" }) : null;
+}
+
+/** Verifies a Clerk session JWT (signature, issuer, expiry) and returns user id + session id. */
 export async function verifyClerkJwtClaims(
   token: string,
 ): Promise<{ userId: string; sessionId: string | null } | null> {
-  const secretKey = process.env.CLERK_SECRET_KEY?.trim();
-  if (!secretKey || !token.trim()) return null;
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) return null;
   try {
-    const payload = await verifyToken(token.trim(), { secretKey });
-    const userId = typeof payload.sub === "string" ? payload.sub : null;
+    const [h, p, sig] = parts as [string, string, string];
+    const header = JSON.parse(Buffer.from(h, "base64url").toString()) as {
+      alg?: string;
+      kid?: string;
+    };
+    if (header.alg !== "RS256" || !header.kid) return null;
+    const key = await clerkKey(header.kid);
+    if (!key) return null;
+    const ok = cryptoVerify(
+      "RSA-SHA256",
+      Buffer.from(`${h}.${p}`),
+      key,
+      Buffer.from(sig, "base64url"),
+    );
+    if (!ok) return null;
+    const claims = JSON.parse(Buffer.from(p, "base64url").toString()) as Record<string, unknown>;
+    const now = Date.now() / 1000;
+    const skew = 10;
+    if (claims.iss !== CLERK_ISSUER) return null;
+    if (typeof claims.exp !== "number" || claims.exp + skew < now) return null;
+    if (typeof claims.nbf === "number" && claims.nbf - skew > now) return null;
+    const userId = typeof claims.sub === "string" && claims.sub ? claims.sub : null;
     if (!userId) return null;
-    const sessionId = typeof payload.sid === "string" ? payload.sid : null;
-    return { userId, sessionId };
+    return { userId, sessionId: typeof claims.sid === "string" ? claims.sid : null };
   } catch {
     return null;
   }
@@ -47,33 +108,17 @@ export async function verifyClerkJwt(token: string): Promise<string | null> {
 }
 
 /**
- * Resolve the linked Clerk user for account management (password, profile, devices).
- *
- * Desktop Google/GitHub sign-in often only has a short-lived handoff JWT (or none once it
- * expires) even though the Mac is already linked. The local Rig server is already trusted for
- * loopback clients, so we fall back to the linked user id when the JWT is missing/expired.
- * A valid JWT for a *different* user is still rejected.
+ * The linked Clerk user, for changing the account (password, profile, devices, delete). Needs a
+ * fresh, verified JWT for that same user: a connection alone isn't enough, since anything that
+ * reaches Rig (a local agent, a phone) could otherwise take over the account.
  */
 async function requireLinkedClerkUser(clerkJwt?: string | null) {
   const account = loadAccount();
   if (!account) throw new Error("No Rig account linked on this Mac");
-  const token = clerkJwt?.trim() || "";
-  if (token) {
-    const claims = await verifyClerkJwtClaims(token);
-    if (claims) {
-      if (claims.userId !== account.userId) {
-        throw new Error("Sign in again, then retry");
-      }
-      return { account, userId: claims.userId, sessionId: claims.sessionId, clerk: clerkClient() };
-    }
-    // Expired / unreadable JWT — continue with the linked account below.
-  }
-  return {
-    account,
-    userId: account.userId,
-    sessionId: null as string | null,
-    clerk: clerkClient(),
-  };
+  const claims = clerkJwt?.trim() ? await verifyClerkJwtClaims(clerkJwt) : null;
+  if (!claims || claims.userId !== account.userId)
+    throw new Error("Sign in again to change your account, then retry");
+  return { account, userId: claims.userId, sessionId: claims.sessionId, clerk: clerkClient() };
 }
 
 /**

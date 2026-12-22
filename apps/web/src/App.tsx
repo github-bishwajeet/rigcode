@@ -13,6 +13,7 @@ import { MenuButton } from "./components/mobile/MenuButton";
 import { ComputerOnly, PairPhone, PhoneStatus } from "./components/mobile/PairPhone";
 import { NewsPanel } from "./components/NewsPanel";
 import {
+  CrashAsk,
   NoticeStack,
   PillButton,
   ServerWarnings,
@@ -135,6 +136,7 @@ function Main() {
             {!mobile && <CloudWorkNotice />}
             {!!server?.warnings.length && <ServerWarnings warnings={server.warnings} />}
             <UsageAsk />
+            <CrashAsk />
           </NoticeStack>
           {(view !== "thread" || !thread) && desktop && !narrow && (
             <div className="titlebar h-[52px] shrink-0" />

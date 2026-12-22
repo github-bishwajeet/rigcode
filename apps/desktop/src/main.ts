@@ -4,12 +4,19 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  type CrashReport,
+  crashMessage,
+  crashPlatform,
+  scrubStack,
+} from "@rigcode/contracts/crash";
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from "electron";
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
 import { loadShellEnv } from "./shell-env";
@@ -23,12 +30,14 @@ const isDev = !app.isPackaged;
 const TRAFFIC_LIGHTS = { x: 16, y: 18 };
 const DEV_URL = process.env.RIG_DEV_URL ?? "http://127.0.0.1:5173";
 
-function isLoopbackHttpOrigin(url: string) {
+/**
+ * Rig's own page (the server it started, or the dev server). Other local ports could be anything,
+ * such as a repo's dev server, and mustn't get the window's preload bridge.
+ */
+function isRigOrigin(url: string) {
   try {
-    const { protocol, hostname } = new URL(url);
-    if (protocol !== "http:") return false;
-    const host = hostname.toLowerCase();
-    return host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+    const { origin } = new URL(url);
+    return origin === new URL(appBaseUrl()).origin || (isDev && origin === new URL(DEV_URL).origin);
   } catch {
     return false;
   }
@@ -85,7 +94,7 @@ function attachOauthGuards(contents: Electron.WebContents) {
       void shell.openExternal(url);
       return;
     }
-    if (isLoopbackHttpOrigin(url)) return;
+    if (isRigOrigin(url)) return;
     try {
       if (dest.origin !== new URL(current).origin) {
         e.preventDefault();
@@ -145,6 +154,37 @@ function applyClerkDeepLink(url: string) {
 }
 const dataDir = process.env.RIG_DATA_DIR ?? defaultDataDir();
 const logFile = join(dataDir, "logs", "desktop.log");
+
+/**
+ * Saves a crash report for the server to send (apps/server/src/crash-reports.ts), unless the
+ * person said no to crash reports. Scrubbed here, before it touches the disk.
+ */
+function recordCrash(error: unknown) {
+  try {
+    const consent = JSON.parse(readFileSync(join(dataDir, "crash-reports.json"), "utf8"));
+    if (consent?.on === false) return;
+  } catch {}
+  try {
+    const home = homedir();
+    const report: CrashReport = {
+      source: "desktop",
+      message: crashMessage(error, home),
+      stack: scrubStack(error instanceof Error ? error.stack : undefined, home),
+      version: app.getVersion(),
+      platform: crashPlatform(process.platform),
+      at: Date.now(),
+    };
+    mkdirSync(join(dataDir, "crashes"), { recursive: true });
+    writeFileSync(join(dataDir, "crashes", `${report.at}-desktop.json`), JSON.stringify(report));
+  } catch {}
+}
+
+// Electron shows a dialog for these and keeps running; do the same, after saving a report.
+process.on("uncaughtException", (error) => {
+  recordCrash(error);
+  log(`uncaught: ${error.stack ?? error.message}`);
+  if (app.isReady()) dialog.showErrorBox("Rig Beta", String(error.message ?? error));
+});
 
 /** ~/.rigcode, moved over from ~/.loomcode (the app's old name) on first start. Mirrors
  *  migrateLegacyDataDir in apps/server/src/config.ts; must run before anything writes the folder. */
@@ -254,6 +294,9 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win?.show());
+  win.webContents.on("render-process-gone", (_e, details) => {
+    if (details.reason !== "clean-exit") recordCrash(`Window process gone: ${details.reason}`);
+  });
   win.on("closed", () => {
     win = null;
   });
@@ -385,6 +428,8 @@ function startServer(env: NodeJS.ProcessEnv): Promise<number> {
     child.on("exit", (code, signal) => {
       server = null;
       log(`server exited (code ${code}, signal ${signal})`);
+      // Exit 1 is an error the server caught and reported itself; a signal is a hard crash.
+      if (signal && !quitting && settled) recordCrash(`Server killed by ${signal}`);
       if (!settled) {
         settled = true;
         reject(new Error(recentLogs.slice(-15).join("\n") || `Server exited with code ${code}`));

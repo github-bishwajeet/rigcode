@@ -27,6 +27,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/") return new Response("Rig GitHub\n");
     if (request.method !== "POST") return json({ error: "not-found" }, 404);
+    // Requests per address per minute, so one script can't use up the free plan's daily requests.
+    const ip = request.headers.get("cf-connecting-ip") ?? "";
+    if (env.TOKEN_LIMIT && !(await env.TOKEN_LIMIT.limit({ key: ip })).success)
+      return json({ error: "rate-limited" }, 429);
     try {
       if (url.pathname === "/token") return await token(request, env);
       if (url.pathname === "/refresh") return await refresh(request, env);
