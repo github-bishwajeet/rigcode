@@ -16,6 +16,7 @@ import {
   FolderPlus,
   FolderSync,
   GitBranch,
+  GraduationCap,
   MoreHorizontal,
   MoreVertical,
   Newspaper,
@@ -247,6 +248,9 @@ function WideSidebarFrame() {
           <div className="mt-auto flex flex-col items-center gap-1 pb-1">
             <IconButton label="Agents (⌘⇧A)" side="right" onClick={() => set({ view: "agents" })}>
               <Bot className="size-4" />
+            </IconButton>
+            <IconButton label="Skills" side="right" onClick={() => set({ view: "skills" })}>
+              <GraduationCap className="size-4" />
             </IconButton>
             <IconButton label="Usage (⌘U)" side="right" onClick={() => set({ view: "usage" })}>
               <ChartColumn className="size-4" />
@@ -499,6 +503,17 @@ export function Sidebar() {
             )}
             <Kbd className="opacity-50">⌘⇧A</Kbd>
           </span>
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => set({ view: "skills" })}
+          title="Reviewed skills that make agents better at specific jobs"
+          className={cn(
+            "w-full justify-start px-2.5 text-[13px] font-medium text-muted-foreground",
+            view === "skills" && "bg-sidebar-accent text-sidebar-accent-foreground",
+          )}
+        >
+          <GraduationCap /> Skills
         </Button>
         <Button
           variant="ghost"

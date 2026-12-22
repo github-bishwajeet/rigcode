@@ -8,6 +8,7 @@ import {
   ChartColumn,
   FolderPlus,
   GitBranch,
+  GraduationCap,
   MessageSquare,
   MessageSquarePlus,
   Newspaper,
@@ -72,7 +73,16 @@ export function CommandPalette() {
   const close = () => setOpen(false);
 
   const toggleView = (
-    view: "agents" | "sync" | "usage" | "models" | "activity" | "cleanup" | "news" | "settings",
+    view:
+      | "agents"
+      | "skills"
+      | "sync"
+      | "usage"
+      | "models"
+      | "activity"
+      | "cleanup"
+      | "news"
+      | "settings",
   ) => {
     const current = get().view;
     set({ view: current === view ? "thread" : view });
@@ -191,6 +201,14 @@ export function CommandPalette() {
       Icon: ActivityIcon,
       run: () => {
         toggleView("activity");
+      },
+    },
+    {
+      id: "skills",
+      label: "Skills for agents",
+      Icon: GraduationCap,
+      run: () => {
+        toggleView("skills");
       },
     },
     {

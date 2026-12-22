@@ -132,6 +132,10 @@ Conventions:
   pushed. Bump the version in every `package.json`, `apps/mobile/app.json` (and its
   `versionCode`) and `apps/server/src/config.ts`, write the notes in `docs/releases/X.Y.Z.md`,
   commit, then push `main` and the tag.
+- The Skills page lists only reviewed skills (`apps/server/src/skills/sources.json`). To add one or
+  move one to a newer upstream commit, read every file at that commit first, then run
+  `node scripts/skills-pin.mjs` to record its file fingerprints in `catalog.ts`. Never edit
+  `catalog.ts` by hand, and never point a skill at a branch instead of a commit.
 - The website in `site` is plain HTML, CSS and a little JavaScript: no frameworks, no trackers,
   no third-party scripts or fonts. Downloads use GitHub's `releases/latest` links, so it doesn't
   need a redeploy per release. Deploy (`bun run site:deploy`) only when asked.

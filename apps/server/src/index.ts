@@ -131,6 +131,13 @@ const { app, injectWebSocket, broadcast, attachClient } = createHttpApp({
 });
 orchestrator = new Orchestrator(store, providers, broadcast);
 orchestrator.recover();
+// After a Rig update, skills that are on for all projects move to the newly reviewed versions.
+void orchestrator.skills
+  .refreshGlobal()
+  .then((problems) => {
+    for (const p of problems) log(`skills: ${p}`);
+  })
+  .catch((e) => log(`skills: ${(e as Error).message}`));
 if (cloudConfig) {
   // Take in the computer's snapshot before phones see the thread list (a few minutes at most).
   cloudRuntime = new CloudRuntime(cloudConfig, store, broadcast);

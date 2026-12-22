@@ -78,7 +78,16 @@ function threadOrder() {
 }
 
 function toggleView(
-  view: "agents" | "sync" | "usage" | "models" | "activity" | "cleanup" | "news" | "settings",
+  view:
+    | "agents"
+    | "skills"
+    | "sync"
+    | "usage"
+    | "models"
+    | "activity"
+    | "cleanup"
+    | "news"
+    | "settings",
 ) {
   const current = get().view;
   set({ view: current === view ? "thread" : view });

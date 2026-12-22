@@ -1436,6 +1436,18 @@ export const Command = z.discriminatedUnion("type", [
   }),
   /** Wave 5: Linear / Jira credential status (Settings → Integrations). Secrets masked. */
   z.object({ type: z.literal("issues.status") }),
+  /** Rig's reviewed skills, and which are on for all projects and for this project. */
+  z.object({ type: z.literal("skills.list"), projectId: z.string().optional() }),
+  /** Turns one skill on or off, for all projects or just one. Returns SkillsResult. */
+  z.object({
+    type: z.literal("skills.set"),
+    skillId: z.string().regex(/^[a-z0-9-]{1,64}$/),
+    on: z.boolean(),
+    /** Set: this project only (saved in the repo). Left out: all projects on this computer. */
+    projectId: z.string().optional(),
+  }),
+  /** Brings a project's skills up to the versions in this Rig. Returns SkillsResult. */
+  z.object({ type: z.literal("skills.update"), projectId: z.string() }),
   /** Tech news and the status of the platforms developers use (cached for a few minutes). */
   z.object({
     type: z.literal("news.get"),
@@ -1689,6 +1701,42 @@ export type PlatformStatus = {
   recent: PlatformIncident[];
   /** The status page couldn't be read. */
   error: string | null;
+};
+
+// ---------- Skills ----------
+
+export type SkillCategory = "debugging" | "web" | "github" | "security" | "documents" | "building";
+
+/** One skill in Rig's reviewed list (an Agent Skills folder with a SKILL.md). */
+export type SkillInfo = {
+  id: string;
+  title: string;
+  /** What it helps with, one line. */
+  summary: string;
+  category: SkillCategory;
+  /** Who wrote it: "Anthropic", "Vercel", "OpenAI", "Superpowers". */
+  publisher: string;
+  /** The reviewed version on GitHub. */
+  sourceUrl: string;
+  license: string;
+  /** Comes with scripts the agent may run. */
+  scripts: boolean;
+  /** Tools it expects on the computer, like "Python" or "gh". */
+  needs: string[];
+  /** Worth knowing before turning it on. */
+  note?: string;
+  /** On for all projects on this computer. */
+  global: boolean;
+  /** On for the project asked about (null: no project asked about). */
+  project: boolean | null;
+  /** The project has an older reviewed version than this Rig's. */
+  projectOutdated?: boolean;
+};
+
+export type SkillsResult = {
+  skills: SkillInfo[];
+  /** Things that went wrong putting skills in place, in plain words. */
+  problems: string[];
 };
 
 export type NewsResult = {

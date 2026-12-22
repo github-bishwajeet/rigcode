@@ -25,6 +25,7 @@ import { Onboarding } from "./components/Onboarding";
 import { ReviewRequestsWatcher } from "./components/ReviewRequests";
 import { openSettingsTab, SettingsPanel } from "./components/SettingsPanel";
 import { SidebarFrame } from "./components/Sidebar";
+import { SkillsPanel } from "./components/SkillsPanel";
 import { SyncPanel } from "./components/SyncPanel";
 import { SetupGuide } from "./components/setup/SetupGuide";
 import { ThreadEmptyState } from "./components/ThreadEmptyState";
@@ -46,6 +47,7 @@ import { type ConnStatus, hasBooted, useRig } from "./store";
 
 const VIEW_TITLES: Record<string, string> = {
   agents: "Agents",
+  skills: "Skills",
   sync: "Sync",
   usage: "Usage",
   models: "Local models",
@@ -163,6 +165,8 @@ function Main() {
             <ComputerOnly view={view} />
           ) : view === "agents" ? (
             <AgentsPanel />
+          ) : view === "skills" ? (
+            <SkillsPanel />
           ) : view === "sync" ? (
             <SyncPanel />
           ) : view === "usage" ? (
@@ -201,6 +205,7 @@ function Main() {
 /** Views with their own page, not the thread area. */
 const OWN_PAGES = {
   agents: 1,
+  skills: 1,
   sync: 1,
   usage: 1,
   models: 1,
@@ -210,7 +215,16 @@ const OWN_PAGES = {
 };
 
 /** Pages that only show what's on the computer; the phone app can't show them offline. */
-const COMPUTER_ONLY = { agents: 1, usage: 1, sync: 1, models: 1, activity: 1, cleanup: 1, news: 1 };
+const COMPUTER_ONLY = {
+  agents: 1,
+  skills: 1,
+  usage: 1,
+  sync: 1,
+  models: 1,
+  activity: 1,
+  cleanup: 1,
+  news: 1,
+};
 
 /** A dropped connection shows at once. The first connect of a reload stays quiet unless it takes a moment. */
 function useConnectionBanner(status: ConnStatus) {

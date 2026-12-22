@@ -109,6 +109,7 @@ import {
   relayStatus,
 } from "./remote.js";
 import { reviewRequests } from "./review-requests.js";
+import { NATIVE_SKILLS, Skills } from "./skills/index.js";
 import {
   SlackError,
   slackChannels,
@@ -206,6 +207,8 @@ export class Orchestrator {
   cloudRuntime?: CloudRuntime;
   /** Actual listen host: 127.0.0.1 or 0.0.0.0. */
   bindHost = "127.0.0.1";
+  /** Rig's reviewed skills, installed where the agents look for them. */
+  readonly skills: Skills;
   /** Last pushed host status fingerprint — null until first observe/push. */
   private lastHostStatusFp: string | null = null;
   /** Last pushed environment list fingerprint — null until first observe/push. */
@@ -223,6 +226,7 @@ export class Orchestrator {
     this.maxRunning = opts.maxRunning ?? envNumber("RIG_MAX_RUNNING_TURNS", 8);
     this.worktreeRoot = opts.worktreeRoot ?? join(dataDir(), "worktrees");
     this.terminals = new Terminals(broadcast);
+    this.skills = new Skills({ storeDir: join(dataDir(), "skills") });
     this.local = new LocalModels(broadcast, () => {
       void this.providers
         .refresh()
@@ -1067,6 +1071,17 @@ export class Orchestrator {
         return this.withTracker(() => trackerSetStatus(cmd.tracker, cmd.issueId, cmd.statusId));
       case "issues.status":
         return getIssueTrackersStatus();
+      case "skills.list":
+        return this.skills.list(this.skillsProject(cmd.projectId));
+      case "skills.set": {
+        const project = this.skillsProject(cmd.projectId);
+        const problems = await this.skills.set(cmd.skillId, cmd.on, project);
+        return this.skills.list(project, problems);
+      }
+      case "skills.update": {
+        const project = this.skillsProject(cmd.projectId);
+        return this.skills.list(project, await this.skills.updateProject(project as string));
+      }
       case "news.get":
         return getNews({ refresh: cmd.refresh, platforms: cmd.platforms });
       case "slack.status":
@@ -1646,6 +1661,36 @@ export class Orchestrator {
     );
   }
 
+  private skillsProject(projectId: string | undefined): string | undefined {
+    return projectId ? this.requireProject(projectId).path : undefined;
+  }
+
+  /** Per thread, the session and skills list the agent was last told about. */
+  private skillsNoted = new Map<string, { session: string | null; note: string }>();
+
+  /**
+   * Agents that don't read skill folders get the list of skills that are on in front of the
+   * message: once per session, and again when the list changes.
+   */
+  private skillsNote(thread: Thread, cwd: string, prompt: string) {
+    if (NATIVE_SKILLS.has(thread.provider)) return prompt;
+    let note: string | null;
+    try {
+      note = this.skills.note(cwd);
+    } catch {
+      return prompt;
+    }
+    const last = this.skillsNoted.get(thread.id);
+    if (!note) {
+      this.skillsNoted.delete(thread.id);
+      return prompt;
+    }
+    const sameSession = last && (last.session === thread.sessionId || last.session === null);
+    this.skillsNoted.set(thread.id, { session: thread.sessionId, note });
+    if (sameSession && last.note === note) return prompt;
+    return `<rig-skills>\n${note}\n</rig-skills>\n\n${prompt}`;
+  }
+
   /** Per thread, the session that already got the token saver note (null: its first turn). */
   private saverNoted = new Map<string, string | null>();
 
@@ -1784,7 +1829,7 @@ export class Orchestrator {
       if (turn.abort.signal.aborted) return;
       for await (const out of adapter.runTurn({
         cwd,
-        prompt: this.saverNote(thread, prompt),
+        prompt: this.skillsNote(thread, cwd, this.saverNote(thread, prompt)),
         images,
         sessionId: thread.sessionId,
         model: thread.model,

@@ -50,6 +50,7 @@ type State = {
   view:
     | "thread"
     | "agents"
+    | "skills"
     | "sync"
     | "usage"
     | "models"
@@ -97,6 +98,7 @@ function readWorkspace(): Workspace | null {
     if (
       data.view !== "thread" &&
       data.view !== "agents" &&
+      data.view !== "skills" &&
       data.view !== "sync" &&
       data.view !== "usage" &&
       data.view !== "models" &&
