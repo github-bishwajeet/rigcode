@@ -164,6 +164,22 @@ code {
   color: var(--ink);
 }
 
+.beta {
+  width: fit-content;
+  margin: 28px auto 0;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.beta + .headline {
+  margin-top: 14px;
+}
+
 .headline {
   margin: 22px auto 0;
   max-width: 18ch;

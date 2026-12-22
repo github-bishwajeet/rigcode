@@ -1,0 +1,17 @@
+name: Question
+description: Not sure how something works, or whether it's a bug
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you're trying to do, and what you've tried so far.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rig version and platform
+      description: Settings → About shows the version.
+      placeholder: 0.6.84 on macOS

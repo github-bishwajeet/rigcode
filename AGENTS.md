@@ -128,6 +128,10 @@ Conventions:
   happened and what to do next.
 - Keep changes focused. Don't reformat or refactor unrelated code in the same change.
 - Don't bump versions, edit release scripts or publish anything unless you're asked to release.
+- Releases are built and published by `.github/workflows/release.yml` when a `vX.Y.Z` tag is
+  pushed. Bump the version in every `package.json`, `apps/mobile/app.json` (and its
+  `versionCode`) and `apps/server/src/config.ts`, write the notes in `docs/releases/X.Y.Z.md`,
+  commit, then push `main` and the tag.
 - The website in `site` is plain HTML, CSS and a little JavaScript: no frameworks, no trackers,
   no third-party scripts or fonts. Downloads use GitHub's `releases/latest` links, so it doesn't
   need a redeploy per release. Deploy (`bun run site:deploy`) only when asked.

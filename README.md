@@ -2,6 +2,9 @@
 
 # Rig
 
+> **Rig is in public beta.** It's used every day, but expect rough edges. Please
+> [report what breaks](https://github.com/github-bishwajeet/rigcode/issues/new/choose).
+
 **Every coding agent CLI in one app, and in your pocket.** Rig runs Claude Code, Codex, Gemini CLI,
 OpenCode and Cursor on your own machine, with their own sign-in. You see their edits as they
 happen and approve each change before it runs. You can also follow and approve from your phone.
