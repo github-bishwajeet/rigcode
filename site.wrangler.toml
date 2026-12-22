@@ -1,6 +1,6 @@
 # Rig's website at rig.jeetstack.com: the static files in site/, served by a Worker (free plan).
-# Deploy: bun run site:deploy. rigcode.pages.dev keeps serving the same files, but some networks
-# block *.pages.dev, so rig.jeetstack.com is the address to share.
+# Deploy: bun run site:deploy (scripts/deploy-site.mjs). Some internet providers block every
+# *.pages.dev site, so rigcode.pages.dev only redirects here; never link to it.
 name = "rig-site"
 compatibility_date = "2025-06-01"
 workers_dev = false

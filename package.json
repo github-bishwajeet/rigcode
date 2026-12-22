@@ -26,7 +26,7 @@
     "test": "turbo run test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "site:deploy": "bunx wrangler@4 deploy -c site.wrangler.toml && bunx wrangler@4 pages deploy site --project-name=rigcode --branch=main"
+    "site:deploy": "node scripts/deploy-site.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

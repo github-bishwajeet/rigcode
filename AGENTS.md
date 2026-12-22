@@ -94,7 +94,7 @@ Your job is the Rig code in this repository. Everything else on the machine belo
 | `apps/relay`                | Cloudflare Worker (free plan) that relays end-to-end encrypted phone traffic.                           |
 | `apps/github`               | Cloudflare Worker (free plan) holding the rig-code GitHub App key; trades sign-ins for one-repo tokens. |
 | `packages/contracts`        | Shared Zod schemas and types for every command and event.                                               |
-| `site`                      | Website at rig.jeetstack.com (a static Worker; rigcode.pages.dev mirrors it). No build.                 |
+| `site`                      | Website at rig.jeetstack.com (a static Worker). rigcode.pages.dev only redirects there. No build.       |
 | `scripts`                   | Release and setup scripts (maintainer use).                                                             |
 | `docs`                      | Extra docs (keyboard shortcuts, agent parity).                                                          |
 
