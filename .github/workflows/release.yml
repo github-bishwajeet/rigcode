@@ -50,7 +50,9 @@ jobs:
           java-version: 17
 
       - name: Install
-        run: bun install --frozen-lockfile
+        run: |
+          bun install --frozen-lockfile
+          bun install --frozen-lockfile --cwd apps/mobile
 
       - name: Build and sign the APK
         env:
