@@ -296,8 +296,13 @@ done
 t=$(curl -fsS -m 20 -X POST "$RIG_AGENT_URL/__rig/github-app/token" \\
   -H "x-rig-agent-key: $RIG_AGENT_KEY" \\
   --data-urlencode "cwd=$PWD" --data-urlencode "repo=$repo" 2>/dev/null)
+code=$?
 if [ -n "$t" ]; then GH_TOKEN="$t" exec gh "$@"; fi
-echo "rig-gh: the rig-code app isn't installed on this repo, so this runs as you." >&2
+if [ "$code" = 22 ]; then
+  echo "rig-gh: the rig-code app isn't installed on this repo, so this runs as you." >&2
+else
+  echo "rig-gh: couldn't reach Rig (a sandbox may be blocking the network), so this runs as you." >&2
+fi
 exec gh "$@"
 `;
   const cmd = `@echo off\r
@@ -345,6 +350,13 @@ export function withRigFooter(body: string): string {
 }
 
 /**
+ * Git and GitHub only read co-author lines in a commit message's last paragraph, and agents like
+ * to pass each one as its own `git commit -m` (each -m is a paragraph), which drops all but one.
+ */
+const TRAILER_FORMAT =
+  "Keep all Co-authored-by lines together as the last paragraph of a commit message, one per line with no blank lines between them. With git commit, put them all in a single -m (or use a heredoc), never one -m each.";
+
+/**
  * What agents are told: credit rig-code[bot] in commits (unless that's turned off), and when the
  * app is connected, post through `rig-gh` so it shows as rig-code[bot].
  */
@@ -356,6 +368,7 @@ export function agentGitHubNote(trailer = true): string {
     trailer && githubApp.credit
       ? `When you write a git commit message, end it with this trailer line (after any others): ${BOT_TRAILER}`
       : "",
+    githubApp.credit ? TRAILER_FORMAT : "",
   ]
     .filter(Boolean)
     .join("\n");

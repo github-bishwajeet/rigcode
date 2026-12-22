@@ -55,8 +55,10 @@ export function codexThreadPolicy(mode: ApprovalModeValue): CodexThreadPolicy {
   switch (mode) {
     case "full":
       return { approvalPolicy: "never", sandbox: "danger-full-access" };
+    // Auto: sandboxed, but Codex still asks when it needs out (git commit, since it keeps .git
+    // read-only, or the network), and Rig answers yes without showing it. With "never" those
+    // steps just failed.
     case "auto":
-      return { approvalPolicy: "never", sandbox: "workspace-write" };
     case "auto_edits":
     case "ask":
     default:

@@ -104,6 +104,10 @@ own service exactly as it does in a terminal. Rig sends nothing else unless you 
 - **Relay (off until you turn it on):** when the phone is away from your Wi‑Fi, its messages go
   through `relay.jeetstack.com` (`apps/relay`). They (chat images included) are end-to-end encrypted with a
   key only your computer and your paired phones have, so the relay can't read or change them.
+- **GitHub App (optional):** your GitHub sign-in is traded at `github.jeetstack.com` (`apps/github`)
+  for short-lived one-repo tokens. That service stores nothing.
+
+The full policy is at [rig.jeetstack.com/privacy](https://rig.jeetstack.com/privacy).
 
 ## Developing Rig
 

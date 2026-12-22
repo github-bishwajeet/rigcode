@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy: Rig</title>
+    <meta
+      name="description"
+      content="What Rig keeps on your computer, what it sends to which service, and how to turn each part off."
+    />
+    <link rel="canonical" href="https://rig.jeetstack.com/privacy" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <nav class="nav">
+      <a class="brand" href="/" aria-label="Rig home">
+        <img src="/icon.svg" alt="" width="28" height="28" />
+        <span>Rig</span>
+      </a>
+      <div class="nav-links">
+        <a href="/#download">Download</a>
+        <a class="gh" href="https://github.com/github-bishwajeet/rigcode">GitHub</a>
+      </div>
+    </nav>
+
+    <main class="section prose">
+      <h2>Privacy</h2>
+      <p>Last updated 22 December 2026. This covers the Rig desktop app, the Rig phone app, and the services Rig runs at jeetstack.com.</p>
+      <p>Rig is built so that your code and conversations stay on your computer. Rig has no ads and doesn't sell or share data. The app is open source, so everything below can be checked in the <a href="https://github.com/github-bishwajeet/rigcode">code</a>.</p>
+
+      <h2>What stays on your computer</h2>
+      <p>Threads, messages, history, settings, pairing codes and tokens are kept in Rig's data folder on your computer. Rig doesn't upload them anywhere.</p>
+      <p>The coding agents you use (Claude Code, Codex, Gemini CLI, Cursor and others) run on your computer with your own accounts. They send your prompts and the files they read to their own companies, under those companies' terms, exactly as they do when you run them in a terminal. Rig doesn't receive a copy.</p>
+
+      <h2>What Rig sends, and where</h2>
+      <p><strong>Rig account (optional).</strong> Signing in with Google or GitHub goes through Clerk at accounts.jeetstack.com. Rig gets your account id, email, name and picture, and keeps them on your computer so your phone can prove it belongs to the same account. You can use Rig without an account by pairing with a code.</p>
+      <p><strong>Relay (optional, for using your phone away from home).</strong> When your phone can't reach your computer directly, messages pass through Rig's relay at relay.jeetstack.com, which runs on Cloudflare. Everything is encrypted end to end between your phone and your computer, so the relay can't read it. The relay keeps no messages and no logs. It stores only a hash of your computer's relay key, so nobody else can pose as your computer.</p>
+      <p><strong>GitHub App (optional).</strong> If you sign in to the rig-code GitHub App, Rig sends your GitHub sign-in to github.jeetstack.com to get a short-lived token for one repository at a time. That service stores nothing. Pull requests and comments made this way are posted to GitHub as rig-code[bot].</p>
+      <p><strong>Usage count (off unless you turn it on).</strong> If you say yes, the desktop app tells jeetstack.com once a day that it was opened. That message holds a random install id, the Rig version, the operating system and which agents are ready. It never includes paths, prompts, code, names or accounts.</p>
+      <p><strong>Updates and public feeds.</strong> The desktop app checks GitHub for new releases, and it reads public pages such as service status pages for its news panel. Those sites see an ordinary request, as they do for any visitor.</p>
+      <p><strong>Integrations you connect.</strong> Services you connect yourself, such as GitHub, Linear or Jira, are reached with your own tokens, straight from your computer.</p>
+
+      <h2>The phone app</h2>
+      <p>The phone app talks only to your computers, and to the relay when you're away. It uses the camera only to scan a pairing code, and only when you ask it to.</p>
+
+      <h2>Turning things off and deleting data</h2>
+      <p>Each optional part above can be switched off or signed out of in Settings. Deleting Rig's data folder removes everything Rig keeps on your computer. Your Rig account stays with Clerk until it's deleted. To have your account or usage count deleted, open an issue on <a href="https://github.com/github-bishwajeet/rigcode/issues">GitHub</a>.</p>
+
+      <h2>Changes and questions</h2>
+      <p>If this policy changes, the date at the top changes too, and the change shows in the site's history on GitHub. For questions, open an issue on <a href="https://github.com/github-bishwajeet/rigcode/issues">GitHub</a>. For security problems, follow <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">SECURITY.md</a> instead.</p>
+    </main>
+
+    <footer class="footer">
+      <span>Rig is MIT licensed. Made by Bishwajeet Kumar and contributors.</span>
+      <span>
+        <a href="https://github.com/github-bishwajeet/rigcode">GitHub</a> ·
+        <a href="/privacy">Privacy</a> ·
+        <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">Security</a>
+      </span>
+    </footer>
+  </body>
+</html>

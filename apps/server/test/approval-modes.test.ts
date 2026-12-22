@@ -29,7 +29,7 @@ describe("approval modes", () => {
       sandbox: "workspace-write",
     });
     expect(codexThreadPolicy("auto")).toEqual({
-      approvalPolicy: "never",
+      approvalPolicy: "on-request",
       sandbox: "workspace-write",
     });
     expect(codexThreadPolicy("full")).toEqual({

@@ -1,0 +1,10 @@
+# Rig's website at rig.jeetstack.com: the static files in site/, served by a Worker (free plan).
+# Deploy: bun run site:deploy. rigcode.pages.dev keeps serving the same files, but some networks
+# block *.pages.dev, so rig.jeetstack.com is the address to share.
+name = "rig-site"
+compatibility_date = "2025-06-01"
+workers_dev = false
+routes = [{ pattern = "rig.jeetstack.com", custom_domain = true }]
+
+[assets]
+directory = "site"
