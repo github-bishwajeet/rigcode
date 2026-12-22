@@ -1,0 +1,40 @@
+# Re-runs a release whose jobs never got a machine. GitHub sometimes has no free macOS runner
+# and cancels the job after a while ("The job was not acquired by Runner..."), before any step
+# runs. That isn't a build problem, so it's safe to try again. Jobs that started and then failed
+# are left alone: those need a look, not a retry.
+name: Release retry
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN: ${{ github.event.workflow_run.id }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Re-run jobs that never started
+        run: |
+          # Jobs from the latest attempt that didn't succeed, and how many of their steps ran.
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=latest" \
+            --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+                   | {name, ran: ([.steps[]? | select(.status == "completed")] | length)}]')
+          echo "$jobs"
+          if [ "$(jq 'length' <<<"$jobs")" = 0 ]; then echo "Nothing to retry."; exit 0; fi
+          if [ "$(jq '[.[] | select(.ran > 0)] | length' <<<"$jobs")" != 0 ]; then
+            echo "A job started and then failed; not retrying."
+            exit 0
+          fi
+          echo "No machine picked these up; trying again."
+          gh run rerun "$RUN" --failed -R "$REPO"
