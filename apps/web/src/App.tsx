@@ -1,5 +1,5 @@
 import { Cloud } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -12,6 +12,12 @@ import { Intro } from "./components/Intro";
 import { LocalModelsPanel } from "./components/LocalModelsPanel";
 import { MenuButton } from "./components/mobile/MenuButton";
 import { ComputerOnly, PairPhone, PhoneStatus } from "./components/mobile/PairPhone";
+import {
+  PullIndicator,
+  refreshApp,
+  usePullToRefresh,
+  useRefreshKey,
+} from "./components/mobile/PullToRefresh";
 import { NewsPanel } from "./components/NewsPanel";
 import {
   CrashAsk,
@@ -88,6 +94,10 @@ function Main() {
   const paired = useComputers((s) => s.activeId !== null);
   // Phone app, first run: the welcome page already says it isn't connected.
   const welcome = mobile && !paired && !hasProjects && !thread && !(view in OWN_PAGES);
+  // Phone app: pull down from the top of any page to connect again and reload it.
+  const mainRef = useRef<HTMLElement>(null);
+  const pullState = usePullToRefresh(mainRef, refreshApp, mobile);
+  const refreshKey = useRefreshKey();
 
   // Detached windows: select ?threadId= / ?groupId= once the snapshot is in, and clear
   // the group's poppedOut flag when this window closes.
@@ -125,7 +135,11 @@ function Main() {
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {!popout && <SidebarFrame />}
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        <main
+          ref={mainRef}
+          className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background"
+        >
+          <PullIndicator {...pullState} />
           <NoticeStack>
             {mobile
               ? !welcome && <PhoneStatus />
@@ -161,41 +175,43 @@ function Main() {
               )}
             </div>
           )}
-          {mobile && status !== "connected" && view in COMPUTER_ONLY ? (
-            <ComputerOnly view={view} />
-          ) : view === "agents" ? (
-            <AgentsPanel />
-          ) : view === "skills" ? (
-            <SkillsPanel />
-          ) : view === "sync" ? (
-            <SyncPanel />
-          ) : view === "usage" ? (
-            <UsagePanel />
-          ) : view === "models" ? (
-            <LocalModelsPanel />
-          ) : view === "activity" ? (
-            <ActivityPanel />
-          ) : view === "cleanup" ? (
-            <CleanupPanel />
-          ) : view === "news" ? (
-            <NewsPanel />
-          ) : view === "settings" ? (
-            <SettingsPanel />
-          ) : thread ? (
-            <ThreadView key={thread.id} thread={thread} />
-          ) : mobile && !paired && !hasProjects ? (
-            <PairPhone />
-          ) : !server && !mobile ? (
-            <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
-              <span className="flex items-center gap-2">
-                <Spinner /> Connecting to Rig…
-              </span>
-            </div>
-          ) : hasProjects ? (
-            <ThreadEmptyState />
-          ) : (
-            <Onboarding />
-          )}
+          <Fragment key={refreshKey}>
+            {mobile && status !== "connected" && view in COMPUTER_ONLY ? (
+              <ComputerOnly view={view} />
+            ) : view === "agents" ? (
+              <AgentsPanel />
+            ) : view === "skills" ? (
+              <SkillsPanel />
+            ) : view === "sync" ? (
+              <SyncPanel />
+            ) : view === "usage" ? (
+              <UsagePanel />
+            ) : view === "models" ? (
+              <LocalModelsPanel />
+            ) : view === "activity" ? (
+              <ActivityPanel />
+            ) : view === "cleanup" ? (
+              <CleanupPanel />
+            ) : view === "news" ? (
+              <NewsPanel />
+            ) : view === "settings" ? (
+              <SettingsPanel />
+            ) : thread ? (
+              <ThreadView key={thread.id} thread={thread} />
+            ) : mobile && !paired && !hasProjects ? (
+              <PairPhone />
+            ) : !server && !mobile ? (
+              <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
+                <span className="flex items-center gap-2">
+                  <Spinner /> Connecting to Rig…
+                </span>
+              </div>
+            ) : hasProjects ? (
+              <ThreadEmptyState />
+            ) : (
+              <Onboarding />
+            )}
+          </Fragment>
         </main>
       </div>
     </div>

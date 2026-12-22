@@ -60,6 +60,7 @@ import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 import { request, run } from "../lib/connection";
 import { desktop } from "../lib/desktop";
+import { mobile } from "../lib/native";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
 import { shortcutMod } from "../lib/shortcuts";
@@ -82,6 +83,7 @@ import { AddProject } from "./AddProject";
 import { BetaBadge } from "./BetaBadge";
 import { confirmAction } from "./confirm";
 import { IconButton } from "./IconButton";
+import { PullIndicator, refreshApp, usePullToRefresh } from "./mobile/PullToRefresh";
 import { NewsAlertDot } from "./NewsPanel";
 import { ProviderIcon } from "./ProviderIcon";
 import { ProjectRenameInput, RenameInput } from "./RenameInput";
@@ -234,9 +236,9 @@ function WideSidebarFrame() {
         >
           {/* Drag strip under the traffic lights; mark + actions share the centered column. */}
           <div className="titlebar h-[52px] w-full shrink-0" />
-          <div className="flex size-7 items-center justify-center" aria-hidden>
+          <IconButton label="Home" side="right" onClick={() => selectThread(null)}>
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-5 opacity-80" />
-          </div>
+          </IconButton>
           <IconButton
             label="Add project"
             onClick={() => setOpen(true)}
@@ -360,16 +362,32 @@ export function Sidebar() {
     isStaleProject(p, Object.values(threads), now, selectedThreadId),
   );
   const freshProjects = sortedProjects.filter((p) => !staleProjects.includes(p));
+  // Phone app: pull the thread list down to connect again and reload.
+  const asideRef = useRef<HTMLElement>(null);
+  const pullState = usePullToRefresh(asideRef, refreshApp, mobile);
 
   return (
-    <aside className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground">
+    <aside
+      ref={asideRef}
+      className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground"
+    >
+      <PullIndicator {...pullState} />
       <div className="titlebar titlebar-mac-inset flex h-[52px] shrink-0 items-center gap-2 px-2 sm:px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-foreground">
-          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-5 shrink-0" />
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <Wordmark className="h-2.5 min-w-0" />
-            <BetaBadge />
-          </span>
+        {/* The logo goes home: the start screen with no thread open. */}
+        <div className="flex min-w-0 flex-1 items-center">
+          <button
+            type="button"
+            onClick={() => selectThread(null)}
+            aria-label="Home"
+            title="Home"
+            className="-ml-1 flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-5 shrink-0" />
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <Wordmark className="h-2.5 min-w-0" />
+              <BetaBadge />
+            </span>
+          </button>
         </div>
       </div>
       <div className="flex items-center gap-1 px-2 pb-2">
