@@ -302,6 +302,7 @@ export class Orchestrator {
       case "project.remove": {
         for (const t of this.store.listThreads().filter((t) => t.projectId === cmd.projectId))
           await this.deleteThread(t.id);
+        this.terminals.close(`p:${cmd.projectId}`);
         this.store.removeProject(cmd.projectId);
         this.broadcast({ type: "project.removed", projectId: cmd.projectId });
         return;
@@ -707,7 +708,6 @@ export class Orchestrator {
       case "system.check":
         return systemChecks();
       case "thread.delete":
-        this.terminals.close(`t:${cmd.threadId}`);
         return this.deleteThread(cmd.threadId);
       case "terminal.open": {
         // One per thread, in the folder its agent works in (its worktree, or the project).
@@ -1281,6 +1281,8 @@ export class Orchestrator {
 
   /** Returns a note when the thread's worktree had to be kept (uncommitted changes). */
   private async deleteThread(threadId: string): Promise<{ note: string | null }> {
+    // Its shell runs in the worktree about to be removed.
+    this.terminals.close(`t:${threadId}`);
     const run = this.running.get(threadId);
     if (run) {
       run.abort.abort();
@@ -1613,7 +1615,7 @@ export class Orchestrator {
     this.append(threadId, { type: "turn.started" });
     const title =
       thread.title === DEFAULT_TITLE
-        ? text.trim().split("\n")[0]?.slice(0, 60) || (images.length ? "Image" : DEFAULT_TITLE)
+        ? shortTitle(text) || (images.length ? "Image" : DEFAULT_TITLE)
         : thread.title;
     // Writing in an archived thread brings it back to the list.
     this.emitThread(
@@ -1691,8 +1693,12 @@ export class Orchestrator {
     };
     arm();
 
+    // Answering for the user (auto modes, Stop): a one-time choice, never "always" (Gemini
+    // lists "Allow All Edits" first, which would stop it asking even after the mode changes).
     const pick = (options: ApprovalOption[], kind: ApprovalDecision): ApprovalAnswer => {
-      const o = options.find((x) => x.kind === kind);
+      const o =
+        options.find((x) => x.kind === kind && !x.persistent) ??
+        options.find((x) => x.kind === kind);
       return { decision: kind, optionId: o?.id ?? kind };
     };
 
@@ -1876,4 +1882,13 @@ export class Orchestrator {
       }
     }
   }
+}
+
+/** A thread's title from its first message: the first line, cut at a word near 60 characters. */
+export function shortTitle(text: string): string {
+  const line = text.trim().split("\n")[0]?.trim() ?? "";
+  if (line.length <= 60) return line;
+  const cut = line.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 30 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, "")}…`;
 }

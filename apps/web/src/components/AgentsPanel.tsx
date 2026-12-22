@@ -167,13 +167,13 @@ async function openInTerminal(
   if (desktop?.runInTerminal && command) {
     const ok = await desktop.runInTerminal(command);
     if (ok) {
-      showToast("Opened Terminal — come back when it finishes.");
+      showToast("Opened Terminal. Come back here when it finishes.", "info");
       return true;
     }
   }
   try {
     await request({ type: "providers.runInTerminal", providerId, which });
-    showToast("Opened Terminal — come back when it finishes.");
+    showToast("Opened Terminal. Come back here when it finishes.", "info");
     return true;
   } catch (err) {
     showToast((err as Error).message);
@@ -189,7 +189,7 @@ async function runInAppSetup(
 ): Promise<boolean> {
   try {
     await request({ type: "providers.install", providerId });
-    showToast(signingIn ? `Signed in to ${name}.` : `${name} is installed.`);
+    showToast(signingIn ? `Signed in to ${name}.` : `${name} is installed.`, "info");
     return true;
   } catch (err) {
     showToast((err as Error).message);
@@ -743,9 +743,11 @@ function UpdateTokenDialog({
 }
 
 const STATUS_TONE = {
-  ready: "text-emerald-300 [text-shadow:0_0_10px_rgb(52_211_153/70%),0_0_22px_rgb(52_211_153/35%)]",
-  setup: "text-orange-200 [text-shadow:0_0_10px_rgb(251_146_60/65%),0_0_22px_rgb(251_146_60/30%)]",
-  soon: "text-zinc-300 [text-shadow:0_0_8px_rgb(161_161_170/50%),0_0_16px_rgb(161_161_170/25%)]",
+  ready:
+    "text-emerald-700 dark:text-emerald-300 dark:[text-shadow:0_0_10px_rgb(52_211_153/70%),0_0_22px_rgb(52_211_153/35%)]",
+  setup:
+    "text-orange-700 dark:text-orange-200 dark:[text-shadow:0_0_10px_rgb(251_146_60/65%),0_0_22px_rgb(251_146_60/30%)]",
+  soon: "text-zinc-600 dark:text-zinc-300 dark:[text-shadow:0_0_8px_rgb(161_161_170/50%),0_0_16px_rgb(161_161_170/25%)]",
 } as const;
 
 export function StatusPill({

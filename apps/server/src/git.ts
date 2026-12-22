@@ -3,7 +3,7 @@
  * Never pushes, never rewrites history, and only touches paths that `git status` reported.
  */
 import { execFile } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 import type { GitFile, GitStatus } from "@rigcode/contracts";
 
@@ -38,8 +38,15 @@ function git(cwd: string, args: string[], timeoutMs = 15_000): Promise<Result> {
           | (NodeJS.ErrnoException & { killed?: boolean; code?: number | string })
           | null;
         if (e?.code === "ENOENT")
+          // A missing folder fails the same way as a missing git.
           return reject(
-            new GitError("Git isn't installed. Install it with: xcode-select --install"),
+            new GitError(
+              !existsSync(cwd)
+                ? `The folder ${cwd} doesn't exist anymore. It may have been moved, deleted or cleaned up.`
+                : process.platform === "darwin"
+                  ? "Git isn't installed. Install it with: xcode-select --install"
+                  : "Git isn't installed. Install it from https://git-scm.com/downloads",
+            ),
           );
         if (e?.killed) return reject(new GitError(`git ${args[0]} took too long and was stopped`));
         resolve({
@@ -235,6 +242,15 @@ function safeRelative(path: string) {
   return n;
 }
 
+/**
+ * The repository's top folder. `git status` prints paths from there, so anything that takes
+ * those paths back (diff, add, commit) runs there too: a project can be a subfolder of a repo.
+ */
+async function repoRoot(cwd: string): Promise<string> {
+  const r = await git(cwd, ["rev-parse", "--show-toplevel"]);
+  return (r.code === 0 && r.stdout.trim()) || cwd;
+}
+
 const looksBinary = (buf: Buffer) => buf.subarray(0, 8000).includes(0);
 
 /** Unified diff of one changed file against HEAD (or nothing, for new files). */
@@ -247,9 +263,10 @@ export async function gitDiff(
   const file = status.files.find((f) => f.path === path);
   if (!file) throw new GitError(`${path} has no changes`);
   const rel = safeRelative(file.path);
+  const root = await repoRoot(cwd);
 
   if (file.kind === "untracked") {
-    const abs = join(cwd, rel);
+    const abs = join(root, rel);
     const st = statSync(abs);
     if (!st.isFile()) return { path, diff: "", binary: false, truncated: false };
     const buf = readFileSync(abs).subarray(0, MAX_UNTRACKED_BYTES + 1);
@@ -263,7 +280,15 @@ export async function gitDiff(
 
   const base = status.hasCommits ? "HEAD" : EMPTY_TREE;
   const paths = file.origPath ? [safeRelative(file.origPath), rel] : [rel];
-  const out = await gitOk(cwd, ["diff", "--no-color", "--no-ext-diff", "-M", base, "--", ...paths]);
+  const out = await gitOk(root, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "-M",
+    base,
+    "--",
+    ...paths,
+  ]);
   const binary = /^Binary files .* differ$/m.test(out);
   const truncated = out.length > MAX_DIFF_BYTES;
   return { path, diff: truncated ? out.slice(0, MAX_DIFF_BYTES) : out, binary, truncated };
@@ -283,7 +308,8 @@ export async function gitCommit(
   const status = await gitStatus(cwd);
   if (!status.isRepo) throw new GitError("This project isn't a Git repository");
   const changed = new Map(status.files.map((f) => [f.path, f]));
-  if (status.merging) return commitMerge(cwd, msg, status.files, paths);
+  const root = await repoRoot(cwd);
+  if (status.merging) return commitMerge(root, msg, status.files, paths);
   if (status.files.some((f) => f.kind === "conflicted"))
     throw new GitError("Resolve the merge conflicts before committing");
   if (!changed.size) throw new GitError("There's nothing to commit");
@@ -301,8 +327,8 @@ export async function gitCommit(
   }
   // Stage exactly these paths (including deletions and new files), then commit only them,
   // leaving anything else the user staged untouched.
-  await gitOk(cwd, ["add", "-A", "--", ...toAdd], 60_000);
-  const r = await git(cwd, ["commit", "--no-edit", "-m", msg, "--", ...pathspec], 120_000);
+  await gitOk(root, ["add", "-A", "--", ...toAdd], 60_000);
+  const r = await git(root, ["commit", "--no-edit", "-m", msg, "--", ...pathspec], 120_000);
   if (r.code !== 0) {
     const text = r.stderr.trim() || r.stdout.trim();
     if (/nothing (added )?to commit|no changes added/i.test(text))
@@ -359,9 +385,31 @@ export async function createWorktree(repo: string, root: string, name: string): 
   const status = await ensureGitRepo(repo, { emptyCommit: true });
   const branch = `rig/${name}`;
   const path = join(root, name);
-  const exists = await git(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
-  if (exists.code === 0) throw new GitError(`A branch named ${branch} already exists`);
-  await gitOk(repo, ["worktree", "add", "-b", branch, path, "HEAD"], 120_000);
+  if (await branchExists(repo, branch)) {
+    // Left from turning this thread's worktree off and on again: use it again, unless another
+    // worktree has it checked out.
+    await git(repo, ["worktree", "prune"]);
+    const list = await gitOk(repo, ["worktree", "list", "--porcelain"]);
+    if (list.split("\n").some((l) => l === `branch refs/heads/${branch}`))
+      throw new GitError(`A branch named ${branch} already exists`);
+    // No commits of its own: move it up to HEAD. Otherwise keep its commits.
+    const behind = await git(repo, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, "HEAD"]);
+    await gitOk(
+      repo,
+      behind.code === 0
+        ? ["worktree", "add", "-B", branch, path, "HEAD"]
+        : ["worktree", "add", path, branch],
+      120_000,
+    );
+    return { path, branch, baseBranch: status.branch };
+  }
+  try {
+    await gitOk(repo, ["worktree", "add", "-b", branch, path, "HEAD"], 120_000);
+  } catch (err) {
+    // `worktree add -b` makes the branch even when adding the folder fails.
+    await git(repo, ["branch", "-D", branch]).catch(() => {});
+    throw err;
+  }
   return { path, branch, baseBranch: status.branch };
 }
 

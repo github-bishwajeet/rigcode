@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { extname, join, relative, resolve } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { type ImageRef, type ImageUpload, MAX_IMAGE_BYTES } from "@rigcode/contracts";
 import { dataDir } from "./config.js";
@@ -171,16 +171,17 @@ export function resolveLocalMedia(
   raw: string,
   cwd?: string,
 ): { path: string; contentType: string } | null {
-  const expanded = raw.trim().replace(/^~(?=$|\/)/, homedir());
+  const expanded = raw.trim().replace(/^~(?=$|[\\/])/, homedir());
   const candidates: string[] = [];
-  if (expanded.startsWith("/")) candidates.push(expanded);
-  if (cwd && cwd.startsWith("/") && !expanded.startsWith("/")) {
-    candidates.push(resolve(cwd, expanded));
-  }
+  // isAbsolute, not startsWith("/"): Windows paths look like C:\Users\…
+  const abs = isAbsolute(expanded);
+  const base = cwd && isAbsolute(cwd) ? cwd : null;
+  if (abs) candidates.push(expanded);
+  if (base && !abs) candidates.push(resolve(base, expanded));
   // Absolute path that doesn't exist: also try basename under cwd (agent cwd vs save dir).
-  if (expanded.startsWith("/") && cwd && cwd.startsWith("/")) {
-    const base = expanded.split("/").pop();
-    if (base) candidates.push(resolve(cwd, base));
+  if (abs && base) {
+    const name = basename(expanded);
+    if (name) candidates.push(resolve(base, name));
   }
 
   for (const c of candidates) {
@@ -202,7 +203,7 @@ export function importImageFile(filePath: string, name?: string): ImageRef | nul
     if (data.length > MAX_IMAGE_BYTES) return null;
     return saveImages([
       {
-        name: name || media.path.split("/").pop() || "image",
+        name: name || basename(media.path) || "image",
         mediaType,
         data: data.toString("base64"),
       },

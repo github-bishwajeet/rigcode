@@ -15,7 +15,8 @@ function trimText(text: string): string {
   return `${t.slice(0, MAX_TEXT - 1).trimEnd()}…`;
 }
 
-function isNoiseUser(text: string): boolean {
+/** Text Claude Code / Codex put in user turns that the user didn't write. */
+export function isNoiseUser(text: string): boolean {
   if (!text.trim()) return true;
   if (text.startsWith("<environment_context>")) return true;
   if (text.startsWith("<session_context>")) return true;

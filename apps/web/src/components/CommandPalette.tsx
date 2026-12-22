@@ -32,7 +32,12 @@ import {
 import { request } from "../lib/connection";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
-import { FOCUS_COMPOSER_EVENT, SHIP_EVENT, TOGGLE_CHANGES_EVENT } from "../lib/shortcuts";
+import {
+  FOCUS_COMPOSER_EVENT,
+  SHIP_EVENT,
+  shortcutMod,
+  TOGGLE_CHANGES_EVENT,
+} from "../lib/shortcuts";
 import { toggleSidebar } from "../lib/sidebar-layout";
 import { get, selectThread, set, useRig } from "../store";
 
@@ -55,7 +60,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
+      if (!shortcutMod(e) || !e.shiftKey || e.altKey) return;
       if (e.key.toLowerCase() !== "p") return;
       e.preventDefault();
       setOpen((v) => !v);

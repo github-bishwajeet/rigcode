@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ensureGitRepo, gitCommit, gitDiff, gitStatus, parseStatus } from "../src/git.js";
+import {
+  createWorktree,
+  ensureGitRepo,
+  gitCommit,
+  gitDiff,
+  gitStatus,
+  parseStatus,
+} from "../src/git.js";
 import { Orchestrator } from "../src/orchestrator.js";
 import { fakeProvider } from "../src/providers/fake.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
@@ -221,6 +228,27 @@ describe("git commit", () => {
   });
 });
 
+describe("a project in a subfolder of a repo", () => {
+  it("shows diffs and commits changes", async () => {
+    const dir = repo();
+    const sub = join(dir, "apps", "web");
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, "x.txt"), "one\n");
+    sh(dir, "add", "-A");
+    sh(dir, "commit", "-qm", "sub");
+    writeFileSync(join(sub, "x.txt"), "two\n");
+    writeFileSync(join(sub, "new.txt"), "fresh\n");
+    const status = await gitStatus(sub);
+    const paths = status.files.map((f) => f.path).sort();
+    expect(paths).toEqual(["apps/web/new.txt", "apps/web/x.txt"]);
+    expect((await gitDiff(sub, "apps/web/x.txt")).diff).toMatch(/^\+two$/m);
+    expect((await gitDiff(sub, "apps/web/new.txt")).diff).toMatch(/^\+fresh$/m);
+    await gitCommit(sub, "only x", ["apps/web/x.txt"]);
+    expect(sh(dir, "log", "-1", "--format=%s").trim()).toBe("only x");
+    expect((await gitStatus(sub)).files.map((f) => f.path)).toEqual(["apps/web/new.txt"]);
+  });
+});
+
 describe("git commands via the orchestrator", () => {
   it("blocks commits while an agent works in the project", async () => {
     const dir = repo();
@@ -303,6 +331,52 @@ describe("worktree per thread", () => {
     }
     expect(req?.input.file_path.startsWith(worktree.path)).toBe(true);
     await c.orch.shutdown();
+  });
+
+  it("turns a thread's worktree off and on again (reusing its branch)", async () => {
+    const c = await setupWt();
+    const t = await c.newThread();
+    const first = await c.enable(t.id);
+    await c.orch.handle({ type: "thread.setWorktree", threadId: t.id, enabled: false });
+    expect(exists(first.worktree.path)).toBe(false);
+    // The project moved on meanwhile: the reused branch starts from the new HEAD.
+    writeFileSync(join(c.dir, "new.txt"), "x\n");
+    sh(c.dir, "add", "-A");
+    sh(c.dir, "commit", "-qm", "later");
+    const again = await c.enable(t.id);
+    expect(again.worktree.branch).toBe(first.worktree.branch);
+    expect(exists(join(again.worktree.path, "new.txt"))).toBe(true);
+    await c.orch.shutdown();
+  });
+
+  it("doesn't leave a branch behind when adding the worktree fails", async () => {
+    const dir = repo();
+    const root = mkdtempSync(join(tmpdir(), "rig-wt-root-"));
+    // A non-empty folder where the worktree should go makes `worktree add` fail.
+    mkdirSync(join(root, "taken"));
+    writeFileSync(join(root, "taken", "file"), "x");
+    await expect(createWorktree(dir, root, "taken")).rejects.toThrow();
+    expect(sh(dir, "branch", "--list", "rig/taken").trim()).toBe("");
+    // Once the folder is free, the same name works.
+    rmSync(join(root, "taken"), { recursive: true });
+    await expect(createWorktree(dir, root, "taken")).resolves.toMatchObject({
+      branch: "rig/taken",
+    });
+  });
+
+  it("refuses a leftover branch that another worktree has checked out", async () => {
+    const dir = repo();
+    const root = mkdtempSync(join(tmpdir(), "rig-wt-root-"));
+    await createWorktree(dir, root, "busy");
+    await expect(createWorktree(dir, join(root, "other"), "busy")).rejects.toThrow(
+      /already exists/,
+    );
+  });
+
+  it("says a folder is missing instead of blaming Git", async () => {
+    await expect(gitStatus(join(tmpdir(), "rig-no-such-folder-xyz"))).rejects.toThrow(
+      /doesn't exist anymore/,
+    );
   });
 
   it("keeps changes and commits separate from the project folder", async () => {

@@ -156,7 +156,7 @@ export function TerminalPanel(props: { projectId: string; threadId: string; onCl
         <span className="font-medium text-foreground/90">Terminal</span>
         {info && <span className="truncate font-mono text-2xs">{info.cwd}</span>}
         {exited !== undefined && (
-          <span className="shrink-0 text-amber-300">
+          <span className="shrink-0 text-amber-700 dark:text-amber-300">
             {exited === null ? "closed" : `exited (${exited})`}
           </span>
         )}

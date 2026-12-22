@@ -10,6 +10,26 @@ const stream = (delta: unknown) =>
   }) as unknown as SDKMessage;
 
 describe("claude translate", () => {
+  it("keeps the error text of a failed result (signed out, API errors)", () => {
+    const m = {
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: "Invalid API key · Please run /login",
+      duration_ms: 5,
+      total_cost_usd: 0,
+    } as unknown as Parameters<typeof translate>[0];
+    const [out] = [...translate(m)];
+    expect(out).toMatchObject({
+      kind: "event",
+      body: {
+        type: "turn.completed",
+        outcome: "error",
+        message: "Invalid API key · Please run /login",
+      },
+    });
+  });
+
   it("streams answer text and thinking separately", () => {
     expect([...translate(stream({ type: "text_delta", text: "Hi" }))]).toEqual([
       { kind: "delta", text: "Hi" },

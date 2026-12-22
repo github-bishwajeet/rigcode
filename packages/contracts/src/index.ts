@@ -85,6 +85,8 @@ export const ApprovalOption = z.object({
   id: z.string(),
   label: z.string(),
   kind: z.enum(["allow", "deny"]),
+  /** Applies beyond this request (the agent's "allow always"); never picked automatically. */
+  persistent: z.boolean().optional(),
 });
 export type ApprovalOption = z.infer<typeof ApprovalOption>;
 

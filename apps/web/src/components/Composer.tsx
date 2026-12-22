@@ -17,10 +17,19 @@ import {
 import { cn } from "@/lib/utils";
 import { request, run } from "../lib/connection";
 import { mobile } from "../lib/native";
-import { drainQueue, isDraftId } from "../lib/offline";
+import { drainQueue, isDraftId, retryQueued } from "../lib/offline";
 import { createThread } from "../lib/providers";
 import { FOCUS_COMPOSER_EVENT, PREFILL_COMPOSER_EVENT } from "../lib/shortcuts";
-import { get, type Queued, selectThread, set, showToast, useRig } from "../store";
+import {
+  composerDraft,
+  get,
+  type Queued,
+  saveComposerDraft,
+  selectThread,
+  set,
+  showToast,
+  useRig,
+} from "../store";
 import { PrBadge } from "./GitHubSection";
 import { PlanPanel } from "./PlanPanel";
 import { AgentModelPicker, ModeToggle, WorktreeToggle } from "./ThreadControls";
@@ -141,8 +150,9 @@ export function Composer(props: {
   footer?: ReactNode;
 }) {
   const { thread, agent, events, footer } = props;
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<ImageUpload[]>([]);
+  // Seeded from what was left unsent in this thread (the Composer remounts per thread).
+  const [text, setText] = useState(() => composerDraft(thread.id).text);
+  const [images, setImages] = useState<ImageUpload[]>(() => composerDraft(thread.id).images);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [highlight, setHighlight] = useState(0);
@@ -153,6 +163,10 @@ export function Composer(props: {
   const running = thread.status === "running";
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    saveComposerDraft(thread.id, { text, images });
+  }, [thread.id, text, images]);
 
   // Desktop: ready to type. Phone: opening a thread shouldn't pop the keyboard over it.
   useEffect(() => {
@@ -208,6 +222,10 @@ export function Composer(props: {
   const token = activeToken(text, caret);
   const tokenKey = token ? `${token.kind}:${token.start}` : null;
   const open = token !== null && tokenKey !== dismissed;
+
+  // A new @-mention starts empty, not with the last one's matches (Enter would pick those).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the token changes
+  useEffect(() => setFiles([]), [tokenKey]);
 
   useEffect(() => {
     if (token?.kind !== "mention") return;
@@ -282,7 +300,7 @@ export function Composer(props: {
       set((s) => ({
         queued: { ...s.queued, [thread.id]: [...(s.queued[thread.id] ?? []), item] },
       }));
-      if (mobile) drainQueue(thread.id);
+      drainQueue(thread.id);
       return;
     }
     if (!(await sendMessage(thread.id, item))) {
@@ -291,26 +309,14 @@ export function Composer(props: {
     }
   };
 
-  // Queued messages go out one at a time as soon as the agent is free.
-  const sending = useRef(false);
-  useEffect(() => {
-    const next = queue[0];
-    if (mobile) return; // the phone app sends its queue from lib/offline.ts
-    if (running || !connected || !next || sending.current) return;
-    sending.current = true;
-    void sendMessage(thread.id, next).then((ok) => {
-      sending.current = false;
-      if (ok)
-        set((s) => ({
-          queued: { ...s.queued, [thread.id]: (s.queued[thread.id] ?? []).slice(1) },
-        }));
-    });
-  }, [running, connected, queue, thread.id]);
-
-  const unqueue = (id: string) =>
+  // Queued messages go out one at a time as soon as the agent is free: drainQueue runs from the
+  // connection whenever the thread stops running, open or not.
+  const unqueue = (id: string) => {
     set((s) => ({
       queued: { ...s.queued, [thread.id]: (s.queued[thread.id] ?? []).filter((q) => q.id !== id) },
     }));
+    drainQueue(thread.id); // the one behind a removed, refused message can go now
+  };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (open && suggestions.length) {
@@ -383,7 +389,13 @@ export function Composer(props: {
                 className="flex items-center gap-2 rounded-lg border border-dashed bg-card/50 px-2.5 py-1.5 text-xs text-muted-foreground"
               >
                 <ListPlus className="size-3.5 shrink-0" />
-                <span className="shrink-0">{i === 0 ? "Next" : `Then`}</span>
+                {q.failed ? (
+                  <span className="shrink-0 text-destructive" title={q.failed}>
+                    Not sent
+                  </span>
+                ) : (
+                  <span className="shrink-0">{i === 0 ? "Next" : `Then`}</span>
+                )}
                 <span className="truncate text-foreground/80">
                   {q.text || `${q.images.length} image${q.images.length === 1 ? "" : "s"}`}
                 </span>
@@ -392,11 +404,23 @@ export function Composer(props: {
                     +{q.images.length} image{q.images.length === 1 ? "" : "s"}
                   </span>
                 )}
+                {q.failed && (
+                  <button
+                    type="button"
+                    onClick={() => retryQueued(thread.id, q.id)}
+                    className="ml-auto shrink-0 rounded px-1 font-medium text-foreground hover:bg-accent"
+                  >
+                    Retry
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label="Remove from queue"
                   onClick={() => unqueue(q.id)}
-                  className="ml-auto rounded p-0.5 hover:bg-accent hover:text-foreground"
+                  className={cn(
+                    "rounded p-0.5 hover:bg-accent hover:text-foreground",
+                    !q.failed && "ml-auto",
+                  )}
                 >
                   <X className="size-3.5" />
                 </button>
@@ -462,7 +486,8 @@ export function Composer(props: {
             onKeyDown={onKeyDown}
             onPaste={(e) => {
               const pasted = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
-              if (!pasted.length) return;
+              // Copied cells or rich text often carry a picture of themselves too: paste the text.
+              if (!pasted.length || e.clipboardData.getData("text/plain")) return;
               e.preventDefault();
               void addFiles(pasted);
             }}

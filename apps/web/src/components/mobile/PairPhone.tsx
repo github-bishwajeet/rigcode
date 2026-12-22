@@ -129,7 +129,7 @@ export function PairPhone() {
               </li>
               <li className="flex gap-3">
                 <Wifi className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span>Turn on Wi‑Fi pairing, with both on the same Wi‑Fi.</span>
+                <span>Turn on Allow phones on Wi‑Fi, with both on the same Wi‑Fi.</span>
               </li>
               <li className="flex gap-3">
                 <QrCode className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -333,13 +333,13 @@ export function PhoneStatus() {
     const cloud = clouds.find((c) => c.cloud?.autoSwitch);
     if (!cloud) return;
     autoSwitched = true;
-    showToast(`${paired.name} is offline. Switched to ${cloud.name}.`);
+    showToast(`${paired.name} is offline. Switched to ${cloud.name}.`, "info");
     switchComputer(cloud.id);
   }, [paired, status, clouds]);
   // Back home by itself once the computer is online again.
   useEffect(() => {
     if (homeOnline && home && paired?.cloud?.autoSwitch && status !== "connecting") {
-      showToast(`${home.name} is back. Switched to it.`);
+      showToast(`${home.name} is back. Switched to it.`, "info");
       switchComputer(home.id);
     }
   }, [homeOnline, home, paired, status]);
@@ -350,7 +350,7 @@ export function PhoneStatus() {
     );
     if (status === "connected")
       return (
-        <StatusPill action={back}>
+        <StatusPill icon={null} action={back}>
           <span className="flex items-center gap-1.5">
             <CloudIcon className="size-3.5" /> {paired.name}
             {homeOnline ? ` · ${home?.name} is online` : ""}

@@ -159,15 +159,19 @@ function ToolRow({
   step,
   cwd,
   showMedia = true,
+  live,
 }: {
   step: ToolStep;
   cwd: string;
+  /** The turn is still going: a step with no result yet is in progress, not cut off. */
+  live: boolean;
   /** When false, parent ToolGroup owns the MediaGrid (avoids duplicates). */
   showMedia?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { name, input, result } = step;
-  const running = !result;
+  const running = !result && live;
+  const cutOff = !result && !live;
   const isEdit = EDITS.includes(name);
   const media = useMemo(
     () => (showMedia ? extractMediaFromSteps([{ input, result }], cwd) : []),
@@ -185,6 +189,7 @@ function ToolRow({
             {summary(name, input, cwd)}
           </span>
           {result?.isError && <span className="shrink-0 text-2xs text-red-400">failed</span>}
+          {cutOff && <span className="shrink-0 text-2xs text-muted-foreground/70">no result</span>}
           <ChevronRight
             size={12}
             className={cn(
@@ -241,11 +246,13 @@ export function ToolGroup({ steps, cwd, live }: { steps: ToolStep[]; cwd: string
   const media = useMemo(() => extractMediaFromSteps(steps, cwd), [steps, cwd]);
   const current = live ? steps.findLast((s) => !s.result) : undefined;
   const failed = steps.filter((s) => s.result?.isError).length;
+  // Past tense only for steps that finished: an edit waiting for approval hasn't edited anything.
+  const finished = live ? steps.filter((s) => s.result) : steps;
   return (
     <div>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="group/grp flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-          <span>{groupSummary(steps)}</span>
+          <span>{finished.length ? groupSummary(finished) : "Working"}</span>
           {failed > 0 && <span className="text-2xs text-muted-foreground">{failed} failed</span>}
           <ChevronRight
             size={12}
@@ -255,13 +262,13 @@ export function ToolGroup({ steps, cwd, live }: { steps: ToolStep[]; cwd: string
         <CollapsibleContent>
           <div className="mt-0.5 ml-1.5 border-l pl-1.5">
             {steps.map((s) => (
-              <ToolRow key={s.id} step={s} cwd={cwd} showMedia={false} />
+              <ToolRow key={s.id} step={s} cwd={cwd} showMedia={false} live={live} />
             ))}
           </div>
         </CollapsibleContent>
         {!open && current && (
           <div className="ml-1.5 border-l pl-1.5">
-            <ToolRow step={current} cwd={cwd} showMedia={false} />
+            <ToolRow step={current} cwd={cwd} showMedia={false} live={live} />
           </div>
         )}
       </Collapsible>

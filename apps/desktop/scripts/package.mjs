@@ -123,18 +123,20 @@ const claudeBin = join(binaryPkgDir, claudeBinName);
 if (!existsSync(claudeBin)) throw new Error(`Missing ${claudeBin} in ${sdkName}`);
 const claudeSha = createHash("sha256").update(readFileSync(claudeBin)).digest("hex");
 // xz makes it about a third smaller than npm's gzip. Slow (a minute), so it's cached by hash.
-const claudeArchiveName = `rig-claude-${claudeVersion}-${platform}-${arch}.tar.xz`;
+// Windows extracts with its built-in tar.exe (apps/desktop/src/runtime.ts), which reads gzip but
+// not xz, so the Windows archive is a .tar.gz.
+const useXz = platform !== "win32";
+const claudeArchiveName = `rig-claude-${claudeVersion}-${platform}-${arch}.tar.${useXz ? "xz" : "gz"}`;
 const cachedArchive = join(cacheDir, `${claudeSha.slice(0, 16)}-${claudeArchiveName}`);
 if (!existsSync(cachedArchive)) {
-  console.log("  compressing (about a minute)…");
+  console.log(`  compressing${useXz ? " (about a minute)" : ""}…`);
   execFileSync(
     "tar",
     [
-      "-cJf",
+      useXz ? "-cJf" : "-czf",
       `${cachedArchive}.tmp`,
       "--no-mac-metadata",
-      "--options",
-      "xz:compression-level=9,xz:threads=0",
+      ...(useXz ? ["--options", "xz:compression-level=9,xz:threads=0"] : []),
       "-C",
       binaryPkgDir,
       claudeBinName,
@@ -259,7 +261,7 @@ if (platform === "darwin") {
   const { files, packs } = buildPacks(join(stableApp, "Rig.app"), join(release, "packs"));
   for (const p of packs)
     console.log(`  ${p.name.padEnd(9)} ${(p.size / 1e6).toFixed(1).padStart(6)} MB  ${p.file}`);
-  // Mobile + Windows sit on the same channel. Attach APK/IPA/zip after packaging when needed.
+  // Windows sits on the same channel (attach it by packaging for win32 afterwards).
   const previous = existsSync(join(release, "latest.json"))
     ? JSON.parse(readFileSync(join(release, "latest.json"), "utf8"))
     : {};
@@ -270,10 +272,9 @@ if (platform === "darwin") {
     size: bytes.length,
     packs: packs.map((p) => ({ ...p, url: `${base}/${p.file}` })),
     files,
-    mobile: previous.mobile ?? {
-      ios: { version: pkg.version, url: `${base}/Rig-ios.ipa` },
-      android: { version: pkg.version, url: `${base}/Rig-android.apk` },
-    },
+    // Phone builds are only listed once they're actually attached (release.mjs --android, or
+    // scripts/attach-mobile-release.mjs); until then release.mjs carries over the previous ones.
+    ...(previous.mobile ? { mobile: previous.mobile } : {}),
     windows: previous.windows,
   };
   writeFileSync(join(release, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);

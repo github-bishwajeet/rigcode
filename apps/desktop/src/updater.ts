@@ -40,6 +40,8 @@ export type Manifest = {
   notes?: string;
   packs?: Pack[];
   files?: ManifestFile[];
+  /** The Windows zip (Windows can't install itself yet; it's offered as a download). */
+  windows?: { version: string; url: string; sha256?: string; size?: number; arch?: string };
 };
 
 /** A .tar.gz of part of Rig.app (see apps/desktop/scripts/packs.mjs). */
@@ -122,6 +124,8 @@ function currentBundle(): string | null {
   return m?.[1] ?? null;
 }
 
+const isPackagedWindows = () => app.isPackaged && process.platform === "win32";
+
 export class Updater {
   state: UpdateState = { status: "idle" };
   private staged: { app: string; version: string } | null = null;
@@ -140,7 +144,7 @@ export class Updater {
   ) {}
 
   get enabled() {
-    return currentBundle() !== null || !!process.env.RIG_UPDATE_FEED;
+    return currentBundle() !== null || isPackagedWindows() || !!process.env.RIG_UPDATE_FEED;
   }
 
   start() {
@@ -168,6 +172,7 @@ export class Updater {
       const res = await fetch(FEED, { headers: { "cache-control": "no-cache" } });
       if (!res.ok) throw new Error(`Update check failed (${res.status})`);
       const m = (await res.json()) as Manifest;
+      if (isPackagedWindows()) return this.offerWindowsDownload(m);
       if (!m.version || !m.url || !/^[0-9a-f]{64}$/.test(m.sha256))
         throw new Error("The update information is incomplete");
       if (compareVersions(m.version, app.getVersion()) <= 0) {
@@ -187,6 +192,29 @@ export class Updater {
     } finally {
       this.busy = false;
     }
+    return this.state;
+  }
+
+  /** Windows: a newer zip is shown with a Download button (the UI's "unsupported" card). */
+  private offerWindowsDownload(m: Manifest): UpdateState {
+    const w = m.windows;
+    const ok =
+      w &&
+      typeof w.version === "string" &&
+      typeof w.url === "string" &&
+      /^https:\/\//.test(w.url) &&
+      (!w.arch || w.arch === process.arch);
+    if (!ok || compareVersions(w.version, app.getVersion()) <= 0) {
+      this.set({ status: "current" });
+      return this.state;
+    }
+    this.log(`Update ${w.version} available for Windows`);
+    this.set({
+      status: "unsupported",
+      version: w.version,
+      reason: "Download the new version, then replace this Rig folder with the one in the zip",
+      url: w.url,
+    });
     return this.state;
   }
 

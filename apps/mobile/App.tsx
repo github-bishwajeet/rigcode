@@ -97,6 +97,8 @@ function ShellWithClerk() {
 
 type Call = { id: string; method: string; args: Record<string, unknown> };
 
+const isPairLink = (url: string) => /^(rigcode|ai\.rigcode\.mobile):\/\/pair/.test(url);
+
 function Shell({ clerk }: { clerk: ClerkApi | null }) {
   const web = useRef<WebView>(null);
   const [dark, setDark] = useState(true);
@@ -230,28 +232,38 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
   }, [emit]);
 
   // rigcode://pair?… links (from another app's QR reader) pair the same way as scanning here.
+  // While the app is open they're handed to the page as an event.
   useEffect(() => {
-    const open = (url: string | null) => {
-      if (!url || !/^(rigcode|ai\.rigcode\.mobile):\/\/pair/.test(url)) return;
-      send(
-        `window.__rigPairLink=${JSON.stringify(url)};window.__rigNative&&window.__rigNative.event("pair",${JSON.stringify(url)})`,
-      );
-    };
-    const sub = Linking.addEventListener("url", ({ url }) => open(url));
-    void Linking.getInitialURL().then(open);
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      if (!isPairLink(url)) return;
+      send(`window.__rigNative&&window.__rigNative.event("pair",${JSON.stringify(url)})`);
+    });
     return () => sub.remove();
   }, [send]);
 
-  // Pairing saved by the old native screens (≤ 0.6.53), handed to the web UI once.
-  const [legacyPair, setLegacyPair] = useState<string | null | undefined>(undefined);
+  // Read before the web view exists: pairing saved by the old native screens (≤ 0.6.53), and the
+  // pair link that opened the app, if any. Both go in before the page's own scripts run (the page
+  // reads `__rigPairLink` once at start); an event sent now would reach no page.
+  const [boot, setBoot] = useState<{ legacyPair: string | null; pairLink: string | null }>();
   useEffect(() => {
-    void AsyncStorage.getItem("rig.pair")
-      .then((v) => setLegacyPair(v))
-      .catch(() => setLegacyPair(null));
+    void Promise.all([
+      AsyncStorage.getItem("rig.pair").catch(() => null),
+      Linking.getInitialURL().catch(() => null),
+    ]).then(([legacyPair, initial]) =>
+      setBoot({ legacyPair, pairLink: initial && isPairLink(initial) ? initial : null }),
+    );
+  }, []);
+
+  // Android may kill the web view's renderer while Rig is in the background (and iOS its content
+  // process). The dead view stays blank, so mount a fresh one.
+  const [webKey, setWebKey] = useState(0);
+  const restartWeb = useCallback(() => {
+    setScan(null); // the call it would answer died with the old page
+    setWebKey((k) => k + 1);
   }, []);
 
   const bg = dark ? "#0a0a0a" : "#ffffff";
-  if (legacyPair === undefined) return <View style={{ flex: 1, backgroundColor: bg }} />;
+  if (!boot) return <View style={{ flex: 1, backgroundColor: bg }} />;
 
   return (
     <View
@@ -266,6 +278,7 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
     >
       <StatusBar style={dark ? "light" : "dark"} />
       <WebView
+        key={webKey}
         ref={web}
         source={{ uri: WEB_UI }}
         style={{ flex: 1, backgroundColor: bg }}
@@ -283,10 +296,16 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         injectedJavaScriptBeforeContentLoaded={`window.rigNativeShell=${JSON.stringify({
           platform: Platform.OS,
           version: VERSION,
-          legacyPair: legacyPair ?? null,
-        })};true;`}
+          legacyPair: boot.legacyPair,
+        })};${boot.pairLink ? `window.__rigPairLink=${JSON.stringify(boot.pairLink)};` : ""}true;`}
         onMessage={onMessage}
-        onLoadEnd={() => void SplashScreen.hideAsync().catch(() => {})}
+        onLoadEnd={() => {
+          void SplashScreen.hideAsync().catch(() => {});
+          // Used once: a reloaded page mustn't pair again.
+          if (boot.pairLink) setBoot({ ...boot, pairLink: null });
+        }}
+        onRenderProcessGone={restartWeb}
+        onContentProcessDidTerminate={restartWeb}
         onShouldStartLoadWithRequest={(req) => {
           // The UI is the local file; links out (GitHub, docs) open in the browser.
           if (req.url.startsWith("file://") || req.url.startsWith("about:")) return true;
@@ -299,7 +318,7 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         <View style={{ position: "absolute", inset: 0 }}>
           <ScanScreen
             onCode={(text) => {
-              if (!/^(rigcode|ai\.rigcode\.mobile):\/\/pair/.test(text)) return false;
+              if (!isPairLink(text)) return false;
               reply(scan.id, true, text);
               setScan(null);
               return true;

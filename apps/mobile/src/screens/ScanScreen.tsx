@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { StatusBar } from "expo-status-bar";
-import { useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Linking, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, styles } from "../theme";
 
@@ -16,9 +16,17 @@ export function ScanScreen({
   onCode: (text: string) => boolean;
   onCancel: () => void;
 }) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [hint, setHint] = useState<string | null>(null);
   const done = useRef(false);
+
+  // Back from the phone's settings (where the camera may have just been allowed): check again.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void getPermission().catch(() => {});
+    });
+    return () => sub.remove();
+  }, [getPermission]);
 
   if (!permission) return <SafeAreaView style={styles.root} />;
 

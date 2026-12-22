@@ -490,6 +490,8 @@ const ago = (ms: number) => {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+const NO_RECYCLE_BIN = "Rig can't use the Recycle Bin yet. Delete it in File Explorer.";
+
 export class Cleanup {
   private last = new Map<string, Found>();
   private scanning: Promise<CleanupScan> | null = null;
@@ -876,9 +878,9 @@ export class Cleanup {
             detail: `In ${relative(this.home, dir) || "your home folder"}, downloaded ${ago(age)}. Apps you installed from it keep working.`,
             paths: [p],
             bytes: st.size,
-            safe: age > 3 * DAY,
+            safe: age > 3 * DAY && this.platform !== "win32",
             lastUsedAt: st.mtimeMs,
-            blocked: null,
+            blocked: this.platform === "win32" ? NO_RECYCLE_BIN : null,
             trash: true,
             action: { kind: "trash", paths: [p] },
           });
@@ -1145,10 +1147,7 @@ export class Cleanup {
         bytes: st.size,
         safe: false,
         lastUsedAt: st.mtimeMs,
-        blocked:
-          this.platform === "win32"
-            ? "Rig can't use the Recycle Bin yet. Delete it in File Explorer."
-            : this.busy(p),
+        blocked: this.platform === "win32" ? NO_RECYCLE_BIN : this.busy(p),
         trash: true,
         kind: fileKind(p),
         action: { kind: "trash", paths: [p] },
@@ -1187,6 +1186,8 @@ export class Cleanup {
 
   /** Moves a file or folder to the Trash under a name that's free there. */
   private async toTrash(p: string): Promise<void> {
+    // There's no ~/.local/share/Trash on Windows: moving files there would just hide them.
+    if (this.platform === "win32") throw new Error(NO_RECYCLE_BIN);
     const dir =
       this.platform === "darwin"
         ? join(this.home, ".Trash")

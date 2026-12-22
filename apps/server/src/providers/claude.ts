@@ -272,7 +272,14 @@ export function* translate(
         body: {
           type: "turn.completed",
           outcome: m.subtype === "success" && !m.is_error ? "success" : "error",
-          message: m.subtype === "success" ? undefined : m.subtype.replaceAll("_", " "),
+          // A failed request (signed out, expired login, API error) still says "success": its
+          // text is the error, which the orchestrator needs to spot a sign-in problem.
+          message:
+            m.subtype !== "success"
+              ? m.subtype.replaceAll("_", " ")
+              : m.is_error
+                ? m.result?.trim().slice(0, 2_000) || "Claude Code reported an error."
+                : undefined,
           costUsd: m.total_cost_usd,
           ...(tokens > 0 ? { tokens } : {}),
           durationMs: m.duration_ms,
@@ -300,13 +307,17 @@ export function claudeExecutable(): string | null {
 
 /** The Claude binary shipped inside the Agent SDK (works even when `claude` isn't installed). */
 function sdkClaudeBinary(): string | null {
-  const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`;
+  const base = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`;
+  // Same names the SDK itself looks for: claude.exe on Windows, a musl build on some Linuxes.
+  const pkgs = process.platform === "linux" ? [base, `${base}-musl`] : [base];
+  const exe = process.platform === "win32" ? "claude.exe" : "claude";
   const tryResolve = (from: string) => {
-    try {
-      return join(dirname(createRequire(from).resolve(pkg)), "claude");
-    } catch {
-      return null;
-    }
+    for (const pkg of pkgs)
+      try {
+        const bin = join(dirname(createRequire(from).resolve(`${pkg}/package.json`)), exe);
+        if (existsSync(bin)) return bin;
+      } catch {}
+    return null;
   };
   const fromHere = tryResolve(import.meta.url);
   if (fromHere) return fromHere;
@@ -871,6 +882,18 @@ class ClaudeSession {
   }
 }
 
+/** What Claude Code says when asked to resume a session it no longer has. */
+const MISSING_SESSION = /no conversation found|session (id )?.{0,80}not found/i;
+
+class MissingSessionError extends Error {}
+
+function isMissingSession(err: unknown): boolean {
+  return (
+    err instanceof MissingSessionError ||
+    (err instanceof Error && MISSING_SESSION.test(err.message))
+  );
+}
+
 /** Claude processes by Rig thread (keyed by Claude session id once known). Exported for tests. */
 export class ClaudeSessions {
   private open = new Map<string, ClaudeSession>();
@@ -922,7 +945,34 @@ export class ClaudeSessions {
     return s;
   }
 
+  /**
+   * Claude Code deletes old transcripts (after 30 days by default), and a session can be gone
+   * for other reasons too. Resuming one fails before anything starts: start a new session
+   * instead of failing every message in the thread from now on.
+   */
   async *runTurn(input: TurnInput): AsyncGenerator<ProviderOutput> {
+    let sawSession = false;
+    try {
+      for await (const out of this.runOnce(input)) {
+        if (out.kind === "session") sawSession = true;
+        yield out;
+      }
+    } catch (err) {
+      if (!input.sessionId || sawSession || input.signal.aborted || !isMissingSession(err))
+        throw err;
+      yield {
+        kind: "event",
+        body: {
+          type: "notice",
+          level: "warning",
+          text: "The previous Claude Code session couldn't be found (Claude Code removes old conversations), so this message starts a new one. Earlier context isn't available to Claude.",
+        },
+      };
+      yield* this.runOnce({ ...input, sessionId: null });
+    }
+  }
+
+  private async *runOnce(input: TurnInput): AsyncGenerator<ProviderOutput> {
     const s = this.take(input);
     s.busy();
     s.turn = { requestApproval: input.requestApproval };
@@ -938,6 +988,7 @@ export class ClaudeSessions {
     if (input.signal.aborted) stop();
     input.signal.addEventListener("abort", stop, { once: true });
     let finished = false;
+    let sawInit = false;
     try {
       // Settings the user changed since the last message, applied to the open process.
       const mode = claudePermissionMode(input.mode);
@@ -959,6 +1010,7 @@ export class ClaudeSessions {
         }
         const m = r.value;
         if (m.type === "system" && m.subtype === "init") {
+          sawInit = true;
           s.tasks = sessionTasks.get(m.session_id) ?? s.tasks;
           sessionTasks.set(m.session_id, s.tasks);
           if (s.sessionId !== m.session_id || s.key !== m.session_id) {
@@ -968,6 +1020,16 @@ export class ClaudeSessions {
           s.sessionId = m.session_id;
         }
         s.watch(m);
+        // Resuming a session that's gone can come back as an error result before any init.
+        if (
+          m.type === "result" &&
+          s.resumed &&
+          !sawInit &&
+          m.is_error &&
+          m.subtype === "success" &&
+          MISSING_SESSION.test(m.result ?? "")
+        )
+          throw new MissingSessionError(m.result);
         if (m.type === "result") {
           const extra = s.finish(m);
           for (const out of translate(m, s.tasks))
@@ -982,6 +1044,7 @@ export class ClaudeSessions {
     } catch (err) {
       s.close();
       if (input.signal.aborted) return; // orchestrator records the interruption
+      if (err instanceof MissingSessionError) throw err;
       const detail = s.stderr.join("").trim().split("\n").slice(-5).join("\n");
       const message = err instanceof Error ? err.message : String(err);
       const raw = detail ? `${message}\n${detail}` : message;

@@ -5,7 +5,7 @@
 
 /** True when an agent error looks like a missing, expired, or rejected login. */
 export function isAuthFailure(message: string): boolean {
-  return /not signed in|not logged in|login required|please log in|please login|login expired|login reached its time limit|authentication (failed|required|error)|unauthori[sz]ed|invalid.?token|expired.?token|token.?expired|session.?expired|missing bearer|expired.?access.?token|UnrecognizedClientException|InvalidSignatureException|\b401\b|\b403\b|api.?key.*(invalid|missing|expired)|bedrock.*(expired|unauthori)|credential.*(invalid|expired|missing)/i.test(
+  return /not signed in|not logged in|login required|please log in|please login|login expired|login reached its time limit|authentication (failed|required|error)|unauthori[sz]ed|invalid.?token|expired.?token|token.?expired|session.?expired|missing bearer|expired.?access.?token|UnrecognizedClientException|InvalidSignatureException|\b401\b|\b403\b|api.?key.*(invalid|missing|expired)|invalid.?api.?key|run \/login|token has expired|bedrock.*(expired|unauthori)|credential.*(invalid|expired|missing)/i.test(
     message,
   );
 }

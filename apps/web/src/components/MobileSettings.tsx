@@ -264,14 +264,9 @@ export function MobileSettings() {
         </div>
       ) : (
         <div className="px-4 py-3 text-xs text-muted-foreground">
-          Turn on Wi‑Fi pairing to show a QR code and pairing code for Rig Mobile.
+          Turn on Allow phones on Wi‑Fi to show a QR code and pairing code for Rig Mobile.
         </div>
       )}
-
-      <div className="px-4 py-3 text-xs text-muted-foreground">
-        Push: this computer can register device tokens locally (`push.register`). Apple/Google
-        delivery (APNs/FCM) is not wired yet — notifications stay on this machine.
-      </div>
     </div>
   );
 }

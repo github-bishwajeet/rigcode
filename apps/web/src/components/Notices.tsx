@@ -25,10 +25,13 @@ export function NoticeStack({ children }: { children: ReactNode }) {
 /** A small pill: what's going on with the connection, and maybe one action. */
 export function StatusPill({
   busy,
+  icon,
   children,
   action,
 }: {
   busy?: boolean;
+  /** Shown when not busy. Defaults to the offline icon; null for none. */
+  icon?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
 }) {
@@ -39,8 +42,10 @@ export function StatusPill({
     >
       {busy ? (
         <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
-      ) : (
+      ) : icon === undefined ? (
         <WifiOff className="size-3.5 shrink-0 text-muted-foreground" />
+      ) : (
+        icon
       )}
       <span className={cn("min-w-0 truncate py-1", !action && "pr-2")}>{children}</span>
       {action}

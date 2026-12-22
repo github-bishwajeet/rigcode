@@ -21,6 +21,9 @@ describe("auth failure detection", () => {
     expect(isAuthFailure("Bedrock API key expired")).toBe(true);
     expect(isAuthFailure("authentication required")).toBe(true);
     expect(isAuthFailure("missing bearer token")).toBe(true);
+    // Claude Code's own wording when it's signed out.
+    expect(isAuthFailure("Invalid API key · Please run /login")).toBe(true);
+    expect(isAuthFailure("OAuth token has expired. Please obtain a new token")).toBe(true);
     expect(isAuthFailure("The agent timed out")).toBe(false);
     expect(isAuthFailure("ENOENT: no such file")).toBe(false);
   });

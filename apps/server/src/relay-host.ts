@@ -173,17 +173,33 @@ export class RelayHost {
     }
   }
 
-  private send(ch: number, payload: Uint8Array) {
+  /**
+   * Sends on the current socket, only while it's open. With `c`, only while that channel is
+   * still the live one: a reply that finishes after a reconnect belongs to a phone that's gone
+   * (and sending on a socket that is still connecting throws).
+   */
+  private send(ch: number, payload: Uint8Array, c?: Channel) {
+    if (c && this.channels.get(ch) !== c) return;
     const out = new Uint8Array(payload.length + 4);
     new DataView(out.buffer).setUint32(0, ch);
     out.set(payload, 4);
-    this.ws?.send(out);
+    this.sendRaw(out);
+  }
+
+  private sendRaw(data: string | Uint8Array) {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(data);
+    } catch {
+      // Closed under us: the reconnect takes over.
+    }
   }
 
   private drop(ch: number) {
     this.channels.get(ch)?.client?.close();
     this.channels.delete(ch);
-    this.ws?.send(JSON.stringify({ t: "close", ch }));
+    this.sendRaw(JSON.stringify({ t: "close", ch }));
   }
 
   private async data(buf: Uint8Array) {
@@ -201,7 +217,7 @@ export class RelayHost {
           c.hostNonce,
           "host",
         );
-        this.send(ch, frame(ACK, c.hostNonce));
+        this.send(ch, frame(ACK, c.hostNonce), c);
         return;
       }
       if (payload[0] !== DATA || !c.session) throw new Error("unexpected frame");
@@ -211,7 +227,11 @@ export class RelayHost {
         // The first frame decrypted, so the phone has the secret: it's one of ours.
         const session = c.session;
         c.client = this.attach({
-          send: (data) => void session.seal(data).then((f) => this.send(ch, f)),
+          send: (data) =>
+            void session
+              .seal(data)
+              .then((f) => this.send(ch, f, c))
+              .catch(() => {}),
         });
         return; // the first frame is only the phone's hello
       }

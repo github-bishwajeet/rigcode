@@ -350,6 +350,8 @@ export function acpApproval(
       id: str(o.optionId),
       label: str(o.name) || str(o.optionId),
       kind: str(o.kind).startsWith("allow") ? "allow" : "deny",
+      // allow_always / reject_always change the agent's own settings for the session.
+      ...(str(o.kind).endsWith("_always") ? { persistent: true } : {}),
     }));
   // Agents often use the absolute path as the title; show something readable instead.
   let title = merged.title;

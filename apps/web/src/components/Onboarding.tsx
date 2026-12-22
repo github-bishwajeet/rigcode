@@ -28,8 +28,9 @@ export function Onboarding() {
             Welcome to Rig <BetaBadge />
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Point Rig at a project folder. Your coding agent works inside it, and you approve file
-            edits and commands before they run.
+            Point Rig at a project folder. Your coding agent works inside it and runs edits and
+            commands on its own. To approve each one first, pick Ask first in the mode menu under
+            the message box, or make it the default in Settings, General, Approvals.
           </p>
           <div className="mt-4 flex items-center gap-3 opacity-80">
             {AGENTS.map((id) => (

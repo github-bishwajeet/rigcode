@@ -178,10 +178,16 @@ export async function install(
       await pipeline(body, createWriteStream(archive));
       onState({ status: "installing" });
 
-      // macOS tar reads both .tar.xz and .tgz.
+      // macOS tar reads both .tar.xz and .tgz; Windows' own tar.exe reads .tar.gz (not .xz), which
+      // is why Windows builds publish a .tar.gz. Windows uses that tar.exe by full path: a GNU tar
+      // from Git or MSYS earlier on PATH reads "C:\…" as a remote host and fails.
       const out = join(work, "out");
       mkdirSync(out);
-      await run("tar", ["-xf", archive, "-C", out, source.path]);
+      const tar =
+        process.platform === "win32"
+          ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+          : "tar";
+      await run(tar, ["-xf", archive, "-C", out, source.path]);
       rmSync(archive, { force: true });
       const bin = join(out, source.path);
       if (statSync(bin).size !== claude.size || (await sha256File(bin)) !== claude.sha256)

@@ -61,6 +61,7 @@ import { request, run } from "../lib/connection";
 import { desktop } from "../lib/desktop";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
+import { shortcutMod } from "../lib/shortcuts";
 import {
   clampSidebarWidth,
   readCollapsedProjects,
@@ -337,7 +338,7 @@ export function Sidebar() {
   // ⌘K / Ctrl+K focuses search from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (shortcutMod(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();

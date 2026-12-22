@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { isNoiseUser } from "./history.js";
 import type { DiscoveredSession } from "./types.js";
 import {
   clip,
@@ -35,10 +36,16 @@ export function scanClaude(): DiscoveredSession[] {
           const t = Date.parse(obj.timestamp);
           if (Number.isFinite(t)) updatedAt = Math.max(updatedAt, t);
         }
-        if (obj.type === "user" && !title) {
+        // The first thing the user typed: not meta lines (command caveats, hooks), command
+        // output or tool results.
+        if (obj.type === "user" && !title && obj.isMeta !== true) {
           const msg = obj.message as { content?: unknown } | undefined;
-          const text = contentText(msg?.content ?? obj.content);
-          if (text) {
+          const raw = msg?.content ?? obj.content;
+          const toolResult =
+            Array.isArray(raw) &&
+            raw.some((b) => (b as { type?: unknown } | null)?.type === "tool_result");
+          const text = toolResult ? "" : contentText(raw);
+          if (text && !isNoiseUser(text)) {
             title = clip(text, 72);
             preview = clip(text, 120);
           }

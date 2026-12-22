@@ -174,6 +174,15 @@ describe("ACP adapter (fake agent)", () => {
     expect(c.logs.filter((l) => l.includes("hologram_update"))).toHaveLength(1);
   });
 
+  it("answers for the user with a one-time allow, not the agent's 'always'", async () => {
+    const c = setup();
+    const t = await c.thread();
+    await c.orch.handle({ type: "thread.setMode", threadId: t, mode: "full" });
+    const evs = await c.turn(t, "tool alwaysfirst");
+    expect(evs.find((e) => e.type === "approval.requested")).toBeUndefined();
+    expect(evs.find((e) => e.type === "assistant.text")).toMatchObject({ text: "option=once" });
+  });
+
   it("sets the thread's model through the session config", async () => {
     const c = setup();
     const t = await c.thread("m/two");

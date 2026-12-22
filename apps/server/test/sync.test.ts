@@ -31,3 +31,56 @@ describe("sync", () => {
     expect(match?.alreadyImported).toBe(true);
   });
 });
+
+describe("Cursor workspace path", () => {
+  it("keeps Windows paths whole", async () => {
+    const { workspacePathIn } = await import("../src/sync/cursor.js");
+    const blob = JSON.stringify({
+      content: "Info\nWorkspace Path: C:\\Users\\me\\proj\nOS: win32",
+    });
+    expect(workspacePathIn(blob)).toBe("C:\\Users\\me\\proj");
+    expect(workspacePathIn("Workspace Path: C:\\Users\\me\\proj\nmore")).toBe(
+      "C:\\Users\\me\\proj",
+    );
+    const nested = JSON.stringify({ parts: ["Workspace Path: C:\\Users\\me\\proj\nOS"] });
+    expect(workspacePathIn(nested)).toBe("C:\\Users\\me\\proj");
+    expect(workspacePathIn(JSON.stringify({ content: "Workspace Path: /home/me/app\n" }))).toBe(
+      "/home/me/app",
+    );
+  });
+});
+
+describe("Claude session titles", () => {
+  it("skip meta, command and tool-result lines", async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const home = mkdtempSync(join(tmpdir(), "rig-sync-home-"));
+    const old = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const dir = join(home, ".claude", "projects", "-x");
+      mkdirSync(dir, { recursive: true });
+      const lines = [
+        {
+          type: "user",
+          cwd: home,
+          isMeta: true,
+          message: { content: "<local-command-caveat>Caveat: the messages below…" },
+        },
+        { type: "user", message: { content: "<command-name>/model</command-name>" } },
+        {
+          type: "user",
+          message: { content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] },
+        },
+        { type: "user", message: { content: "Fix the login bug" } },
+      ];
+      writeFileSync(join(dir, "abc.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n"));
+      const { scanClaude } = await import("../src/sync/claude.js");
+      expect(scanClaude().map((s) => s.title)).toEqual(["Fix the login bug"]);
+    } finally {
+      process.env.HOME = old;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

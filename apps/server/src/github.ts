@@ -238,10 +238,18 @@ export function toPullRequest(p: GhPr): PullRequest {
 
 const PR_FIELDS = "number,url,title,state,isDraft,baseRefName,reviewDecision,statusCheckRollup";
 
-async function prFor(cwd: string, branch: string): Promise<PullRequest | null> {
+/** `--repo owner/repo`: without it gh guesses, and with a fork it picks the upstream remote. */
+const repoFlag = (repo: GitHubRepo) => ["--repo", `${repo.owner}/${repo.repo}`];
+
+async function prFor(cwd: string, repo: GitHubRepo, branch: string): Promise<PullRequest | null> {
   const gh = ghPath();
   if (!gh) return null;
-  const r = await exec(gh, ["pr", "view", branch, "--json", PR_FIELDS], cwd, 15_000);
+  const r = await exec(
+    gh,
+    ["pr", "view", branch, ...repoFlag(repo), "--json", PR_FIELDS],
+    cwd,
+    15_000,
+  );
   if (r.code !== 0) return null; // no PR for this branch
   try {
     return toPullRequest(JSON.parse(r.stdout) as GhPr);
@@ -254,7 +262,7 @@ export async function githubStatus(cwd: string): Promise<GitHubStatus> {
   const [repo, branch] = await Promise.all([origin(cwd), currentBranch(cwd)]);
   if (!repo) return { repo: null, gh: "missing", branch, defaultBranch: null, pr: null };
   const [gh, base] = await Promise.all([ghState(cwd), defaultBranch(cwd)]);
-  const pr = gh === "ready" && branch ? await prFor(cwd, branch) : null;
+  const pr = gh === "ready" && branch ? await prFor(cwd, repo, branch) : null;
   return { repo, gh, branch, defaultBranch: base, pr };
 }
 
@@ -289,19 +297,28 @@ export async function createPr(
 ): Promise<CreatePrResult> {
   const repo = await origin(cwd);
   if (!repo) throw new GitError(NO_REMOTE);
-  const { branch } = await push(cwd);
-  if (branch === opts.base)
+  // Refuse before pushing: pushing the base branch to GitHub isn't what was asked for.
+  const current = await currentBranch(cwd);
+  if (current && current === opts.base)
     throw new GitError(
-      `You're on ${branch}, the base branch. Use a separate branch for a pull request.`,
+      `You're on ${current}, the base branch. Use a separate branch for a pull request.`,
     );
+  const { branch } = await push(cwd);
+  // The branch went to this remote's repo; `owner:branch` names it from any repo (a fork's PR).
+  const pushedTo = (await githubRemote(cwd))?.repo ?? repo;
+  const head =
+    pushedTo.owner.toLowerCase() === repo.owner.toLowerCase()
+      ? branch
+      : `${pushedTo.owner}:${branch}`;
   const gh = ghPath();
   const compare = `${repo.url}/compare/${encodeURIComponent(opts.base)}...${encodeURIComponent(branch)}?expand=1&title=${encodeURIComponent(opts.title)}&body=${encodeURIComponent(opts.body)}`;
   if (!gh || (await ghState(cwd)) !== "ready") return { url: compare, created: false };
   const args = [
     "pr",
     "create",
+    ...repoFlag(repo),
     "--head",
-    branch,
+    head,
     "--base",
     opts.base,
     "--title",

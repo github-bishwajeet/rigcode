@@ -143,9 +143,12 @@ function ReadAloudSettings() {
 const SETTINGS_TAB_KEY = "rig.settings.tab";
 let openTab: SettingsTab | null = null;
 /** Opens Settings on a tab. */
+const SETTINGS_TAB_EVENT = "rig:settings-tab";
 export function openSettingsTab(tab: SettingsTab) {
   openTab = tab;
   set({ view: "settings" });
+  // Settings already open: it switches tabs from this event (and clears openTab).
+  window.dispatchEvent(new CustomEvent<SettingsTab>(SETTINGS_TAB_EVENT, { detail: tab }));
 }
 const SETTINGS_TABS = [
   "general",
@@ -181,6 +184,14 @@ export function SettingsPanel() {
   const providers = useRig((st) => st.providers);
   const server = useRig((st) => st.server);
   const [tab, setTab] = useState<SettingsTab>(loadSettingsTab);
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      openTab = null;
+      setTab((e as CustomEvent<SettingsTab>).detail);
+    };
+    window.addEventListener(SETTINGS_TAB_EVENT, onTab);
+    return () => window.removeEventListener(SETTINGS_TAB_EVENT, onTab);
+  }, []);
 
   return (
     <div className="flex-1 overflow-y-auto">

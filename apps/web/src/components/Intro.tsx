@@ -165,7 +165,7 @@ function InstallStatus({ state, onHide }: { state: RuntimeState; onHide: () => v
       <p className="-mt-1.5 text-xs text-muted-foreground">
         Downloading Claude Code, a one time step
       </p>
-      <Progress value={pct} className="h-0.5 bg-white/10" />
+      <Progress value={pct} className="h-0.5 bg-foreground/10" />
       <p className="text-2xs text-muted-foreground tabular-nums">
         {state.status === "downloading" && state.total
           ? `${pct}% · ${mb(state.received)} of ${mb(state.total)}`

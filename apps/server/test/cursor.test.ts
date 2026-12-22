@@ -128,6 +128,17 @@ describe("Cursor adapter (fake CLI)", () => {
     expect(last(evs)).toMatchObject({ outcome: "success" });
   });
 
+  it("keeps the chat when resuming fails for another reason (signed out)", async () => {
+    const c = setup();
+    const t = await c.thread();
+    await c.turn(t, "one");
+    const before = c.store.getThread(t)?.sessionId;
+    const evs = await c.turn(t, "unauth");
+    expect(evs.find((e) => e.type === "notice" && /resumed/.test(String(e.text)))).toBeUndefined();
+    expect(last(evs)).toMatchObject({ outcome: "error" });
+    expect(c.store.getThread(t)?.sessionId).toBe(before);
+  });
+
   it("explains sign-in problems and other failures with stderr", async () => {
     const c = setup();
     const t = await c.thread();

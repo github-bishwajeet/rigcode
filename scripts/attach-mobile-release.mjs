@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 /**
- * Upload mobile builds into an existing Rig GitHub release and refresh latest.json.
+ * Upload mobile builds into an existing Rig GitHub release and refresh latest.json. Starts from
+ * apps/desktop/release/latest.json, which scripts/release.mjs leaves as the published feed.
+ * (scripts/release.mjs --android does the same in one step; the release workflow uses that.)
  *
  *   # After `eas build --platform android --profile production` (download the APK):
  *   node scripts/attach-mobile-release.mjs --android path/to/app.apk
@@ -48,6 +50,14 @@ if (!existsSync(manifestPath)) {
 
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const version = manifest.version;
+// Phones compare the feed's version with the one built into the app: they must be the same, or
+// every phone is offered this "update" forever.
+const appVersion = JSON.parse(readFileSync(join(root, "apps/mobile/app.json"), "utf8")).expo
+  .version;
+if (appVersion !== version) {
+  console.error(`apps/mobile/app.json is ${appVersion} but the release is ${version}.`);
+  process.exit(1);
+}
 const tag = tagFlag ?? `v${version}`;
 const base = `https://github.com/${REPO}/releases/download/${tag}`;
 
@@ -92,9 +102,13 @@ if (ios) {
 }
 
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-uploads.push(manifestPath);
 
+// The app files first, then latest.json, so the feed never points at a file that isn't up yet
+// (gh uploads several files in parallel).
 execFileSync("gh", ["release", "upload", tag, ...uploads, "--repo", REPO, "--clobber"], {
+  stdio: "inherit",
+});
+execFileSync("gh", ["release", "upload", tag, manifestPath, "--repo", REPO, "--clobber"], {
   stdio: "inherit",
 });
 console.log(`✔ Uploaded to ${tag} and refreshed latest.json`);

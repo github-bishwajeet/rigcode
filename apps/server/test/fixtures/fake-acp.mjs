@@ -98,11 +98,18 @@ async function prompt(id, sessionId, text) {
           status: "pending",
           rawInput: { command: "ls -la" },
         },
-        options: [
-          { optionId: "once", kind: "allow_once", name: "Allow once" },
-          { optionId: "always", kind: "allow_always", name: "Always allow" },
-          { optionId: "reject", kind: "reject_once", name: "Reject" },
-        ],
+        // "alwaysfirst": list "always" first, as Gemini does for edits.
+        options: text.includes("alwaysfirst")
+          ? [
+              { optionId: "always", kind: "allow_always", name: "Allow All Edits" },
+              { optionId: "once", kind: "allow_once", name: "Allow once" },
+              { optionId: "reject", kind: "reject_once", name: "Reject" },
+            ]
+          : [
+              { optionId: "once", kind: "allow_once", name: "Allow once" },
+              { optionId: "always", kind: "allow_always", name: "Always allow" },
+              { optionId: "reject", kind: "reject_once", name: "Reject" },
+            ],
       }),
       cancelled.then(() => ({ result: { outcome: { outcome: "cancelled" } } })),
     ]);

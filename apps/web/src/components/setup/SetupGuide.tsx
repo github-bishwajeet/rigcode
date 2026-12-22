@@ -95,8 +95,9 @@ export function SetupGuide() {
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="mb-3 size-10" />
         <h2 className="text-lg font-semibold">Set up Rig</h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-          Rig drives the coding agents on this Mac with their own sign-in. You need one agent that's
-          installed and signed in, and Git for diffs. Finish a step and this page notices by itself.
+          Rig drives the coding agents on this computer with their own sign-in. You need one agent
+          that's installed and signed in, and Git for diffs. Finish a step and this page notices by
+          itself.
         </p>
 
         <div className="mt-6 space-y-6">

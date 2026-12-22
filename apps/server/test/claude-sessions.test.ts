@@ -4,20 +4,36 @@ import { ClaudeSessions } from "../src/providers/claude.js";
 import type { TurnInput } from "../src/providers/types.js";
 
 /** A fake Claude Code: answers each message with a text delta and a result. */
-function fakeClaude() {
+function fakeClaude(gone: { ids?: string[]; as?: "exit" | "result" } = {}) {
   const started: { resume?: string; cwd: string }[] = [];
   let closed = 0;
   const start = ((params: {
     prompt: AsyncIterable<SDKUserMessage>;
-    options: { resume?: string; cwd: string };
+    options: { resume?: string; cwd: string; stderr?: (d: string) => void };
   }) => {
     started.push({ resume: params.options.resume, cwd: params.options.cwd });
     const id = params.options.resume ?? `s${started.length}`;
     let alive = true;
+    const missing = !!params.options.resume && !!gone.ids?.includes(params.options.resume);
     async function* run(): AsyncGenerator<SDKMessage> {
       let first = true;
       for await (const m of params.prompt) {
         if (!alive) return;
+        if (missing) {
+          const text = `No conversation found with session ID: ${id}`;
+          if (gone.as === "result") {
+            yield {
+              type: "result",
+              subtype: "success",
+              is_error: true,
+              result: text,
+              duration_ms: 1,
+            } as unknown as SDKMessage;
+            continue;
+          }
+          params.options.stderr?.(text);
+          throw new Error("Claude Code process exited with code 1");
+        }
         if (first)
           yield {
             type: "system",
@@ -109,6 +125,43 @@ describe("Claude sessions", () => {
     expect(fake.closedCount()).toBe(1);
     await collect(pool.runTurn(turn("after", "s1")));
     expect(fake.started.map((s) => s.resume)).toEqual([undefined, "s1"]);
+    pool.closeAll();
+  });
+
+  for (const as of ["exit", "result"] as const)
+    it(`starts a new session when the stored one is gone (${as})`, async () => {
+      const fake = fakeClaude({ ids: ["old"], as });
+      const pool = new ClaudeSessions(fake.start);
+      const out = (await collect(pool.runTurn(turn("hi", "old")))) as {
+        kind: string;
+        sessionId?: string;
+        text?: string;
+        body?: { type: string; outcome?: string; text?: string };
+      }[];
+      expect(fake.started.map((s) => s.resume)).toEqual(["old", undefined]);
+      const notice = out.find((o) => o.body?.type === "notice");
+      expect(notice?.body?.text).toMatch(/couldn't be found/);
+      expect(out.find((o) => o.kind === "session")?.sessionId).toBe("s2");
+      expect(out).toContainEqual({ kind: "delta", text: "re:hi" });
+      expect(out.find((o) => o.body?.type === "turn.completed")?.body?.outcome).toBe("success");
+      pool.closeAll();
+    });
+
+  it("doesn't drop the session for other failures", async () => {
+    const start = ((params: { options: { stderr?: (d: string) => void } }) => {
+      // biome-ignore lint/correctness/useYield: fails before its first message, as Claude Code does
+      async function* run(): AsyncGenerator<SDKMessage> {
+        params.options.stderr?.("API Error: 529 overloaded");
+        throw new Error("Claude Code process exited with code 1");
+      }
+      return Object.assign(run(), {
+        setPermissionMode: async () => {},
+        setModel: async () => {},
+        close: () => {},
+      });
+    }) as unknown as ConstructorParameters<typeof ClaudeSessions>[0];
+    const pool = new ClaudeSessions(start);
+    await expect(collect(pool.runTurn(turn("hi", "old")))).rejects.toThrow(/overloaded/);
     pool.closeAll();
   });
 

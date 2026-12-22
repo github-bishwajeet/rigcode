@@ -23,20 +23,35 @@ function blobText(data: unknown): string {
   return "";
 }
 
+/**
+ * The "Workspace Path:" line in a chat blob. Exported for tests. Parsed text runs to the end of
+ * the line (a Windows path is full of backslashes); in raw JSON a backslash is an escape.
+ */
+export function workspacePathIn(raw: string): string | null {
+  const line = (text: string) => /Workspace Path:[ \t]*([^\r\n]+)/.exec(text)?.[1]?.trim() || null;
+  let parsed: { content?: unknown } | null = null;
+  try {
+    parsed = JSON.parse(raw) as { content?: unknown };
+  } catch {
+    return line(raw); // plain text
+  }
+  if (typeof parsed?.content === "string") {
+    const found = line(parsed.content);
+    if (found) return found;
+  }
+  // Somewhere else in the JSON: a backslash there is an escape.
+  const m = /Workspace Path:[ \t]*((?:[^\r\n"\\]|\\\\)+)/.exec(raw);
+  return m?.[1]?.replace(/\\\\/g, "\\").trim() || null;
+}
+
 function workspaceFromBlobs(db: DatabaseSync): string | null {
   try {
     const rows = db.prepare("SELECT data FROM blobs").all() as { data: unknown }[];
     for (const row of rows) {
       const raw = blobText(row.data);
       if (!raw.includes("Workspace Path")) continue;
-      try {
-        const j = JSON.parse(raw) as { content?: string };
-        const m = /Workspace Path:\s*([^\n\\]+)/.exec(j.content ?? raw);
-        if (m?.[1]) return m[1].trim();
-      } catch {
-        const m = /Workspace Path:\s*([^\n\\]+)/.exec(raw);
-        if (m?.[1]) return m[1].trim();
-      }
+      const found = workspacePathIn(raw);
+      if (found) return found;
     }
   } catch {
     // ignore

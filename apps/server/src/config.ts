@@ -2,7 +2,7 @@ import { existsSync, renameSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const VERSION = "0.6.83";
+export const VERSION = "0.6.84";
 export const APP_ID = "rigcode";
 
 /** Where Rig keeps its database and runtime files. Override with RIG_DATA_DIR. */
@@ -30,7 +30,8 @@ export function migrateLegacyDataDir(dir: string, legacy: string): boolean {
       const old = join(dir, `loom.db${suffix}`);
       if (existsSync(old)) renameSync(old, join(dir, `rig.db${suffix}`));
     }
-    symlinkSync(dir, legacy);
+    // A junction needs no admin rights or Developer Mode on Windows (a directory symlink does).
+    symlinkSync(dir, legacy, process.platform === "win32" ? "junction" : undefined);
     return true;
   } catch {
     return false;

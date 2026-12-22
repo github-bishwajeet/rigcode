@@ -1,3 +1,4 @@
+import { Cloud } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
@@ -58,7 +59,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={400}>
       <Main />
-      <SetupGuide />
+      {!mobile && <SetupGuide />}
       <ConfirmHost />
       <CommandPalette />
       <Toaster position={mobile ? "top-center" : "bottom-right"} />
@@ -235,7 +236,10 @@ function CloudWorkNotice() {
   if (!waiting.length) return null;
   const names = waiting.map((p) => projects[p.projectId]?.name ?? p.repo.repo).join(", ");
   return (
-    <StatusPill action={<PillButton onClick={() => openSettingsTab("cloud")}>Review</PillButton>}>
+    <StatusPill
+      icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
+      action={<PillButton onClick={() => openSettingsTab("cloud")}>Review</PillButton>}
+    >
       The cloud computer worked on {names} while you were away
     </StatusPill>
   );

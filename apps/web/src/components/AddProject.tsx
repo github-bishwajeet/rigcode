@@ -71,10 +71,12 @@ export function AddProject({ autoFocus, onDone }: { autoFocus?: boolean; onDone?
     />
   );
 
-  /** Browser has no native picker — create ~/Documents/<name> instead. */
+  /** Browser has no native picker: a full path opens that folder, a name creates ~/Documents/<name>. */
   const submitCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    const folder = name.trim().replace(/[/\\]/g, "-");
+    const typed = name.trim();
+    if (/^(~|\/|[A-Za-z]:[\\/])/.test(typed)) return void add(typed);
+    const folder = typed.replace(/[/\\]/g, "-");
     if (!folder) return;
     void add(`~/Documents/${folder}`, true);
   };
@@ -99,19 +101,19 @@ export function AddProject({ autoFocus, onDone }: { autoFocus?: boolean; onDone?
       {accessGuide}
       <form onSubmit={submitCreate} className="space-y-2">
         <p className="text-2xs text-muted-foreground">
-          Creates a new folder in Documents. Localhost has no folder picker.
+          Type a name to create a folder in Documents, or paste the full path of an existing one.
         </p>
         <div className="flex gap-2">
           <Input
             ref={nameRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="my-app"
-            aria-label="New folder name"
+            placeholder="my-app or ~/code/my-app"
+            aria-label="Folder name or path"
           />
           <Button type="submit" disabled={busy || !name.trim()}>
             {busy ? <Spinner /> : null}
-            Create
+            {/^(~|\/|[A-Za-z]:[\\/])/.test(name.trim()) ? "Open" : "Create"}
           </Button>
         </div>
       </form>

@@ -74,8 +74,8 @@ export function ComputersSettings() {
       <div className="px-4 py-4">
         {computers.length === 0 && (
           <p className="mb-3 text-xs text-muted-foreground">
-            On your Mac or PC, open Rig, go to Settings → Mobile and turn on Wi‑Fi pairing. Then
-            scan the QR code it shows.
+            On your Mac or PC, open Rig, go to Settings → Mobile and turn on Allow phones on Wi‑Fi.
+            Then scan the QR code it shows.
           </p>
         )}
         <PairControls />

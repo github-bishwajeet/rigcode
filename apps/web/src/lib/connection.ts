@@ -8,7 +8,7 @@ import type {
   ThreadEvent,
   ThreadGroupsListResult,
 } from "@rigcode/contracts";
-import { get, mergeEvents, selectThread, set, showToast } from "../store";
+import { get, mergeEvents, moveComposerDraft, selectThread, set, showToast } from "../store";
 import { wakeCloud, wakeDone } from "./cloud-wake";
 import { activeComputer, saveCloudComputers, updateComputer, useComputers } from "./computers";
 import { useRelayed } from "./media-src";
@@ -211,7 +211,7 @@ async function openPaired(): Promise<Sock> {
     setProblem(
       c.relay
         ? `Can't reach ${c.name}. Check Rig is open there; it connects as soon as it's back.`
-        : `Can't reach ${c.name}. Check it's on the same Wi‑Fi, Rig is open there, and Wi‑Fi pairing is on in Settings → Mobile.`,
+        : `Can't reach ${c.name}. Check it's on the same Wi‑Fi, Rig is open there, and Allow phones on Wi‑Fi is on in Settings → Mobile there.`,
     );
     throw err;
   }
@@ -627,12 +627,15 @@ function onMessage(msg: ServerMessage) {
       if (msg.thread.status !== "running") drainQueue(msg.thread.id);
       return;
     case "thread.removed":
+      moveComposerDraft(msg.threadId, null);
       set((s) => {
         const { [msg.threadId]: _, ...threads } = s.threads;
         const { [msg.threadId]: __, ...events } = s.events;
+        const { [msg.threadId]: ___, ...queued } = s.queued;
         return {
           threads,
           events,
+          queued,
           selectedThreadId: s.selectedThreadId === msg.threadId ? null : s.selectedThreadId,
         };
       });

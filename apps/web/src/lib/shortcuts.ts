@@ -3,7 +3,23 @@ import { request } from "./connection";
 import { createThread } from "./providers";
 import { toggleSidebar } from "./sidebar-layout";
 
-const mod = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl";
+const isMac = navigator.platform.startsWith("Mac");
+const mod = isMac ? "⌘" : "Ctrl";
+
+/**
+ * True when the key event carries Rig's shortcut modifier: ⌘ on a Mac, where Ctrl+N, Ctrl+K,
+ * Ctrl+B and the like are text editing keys, and Ctrl elsewhere. Ctrl keys typed in the built-in
+ * terminal belong to the shell (Ctrl+F, Ctrl+L, Ctrl+U…), so they're never shortcuts.
+ */
+export function shortcutMod(e: KeyboardEvent): boolean {
+  if (isMac) return e.metaKey && !e.ctrlKey;
+  return e.ctrlKey && !e.metaKey && !inTerminal(e);
+}
+
+/** The event comes from inside the built-in terminal (xterm.js). */
+export function inTerminal(e: Event): boolean {
+  return e.target instanceof Element && !!e.target.closest(".xterm");
+}
 
 /** Custom events for thread-scoped actions (listeners live in ThreadView / Composer / GitHubSection). */
 export const FOCUS_COMPOSER_EVENT = "rig:focus-composer";
@@ -70,7 +86,7 @@ function toggleView(
 
 export function installShortcuts() {
   window.addEventListener("keydown", (e) => {
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    if (!shortcutMod(e) || e.altKey) return;
     const { selectedThreadId, threads, providers } = get();
     const thread = selectedThreadId ? threads[selectedThreadId] : undefined;
     const key = e.key.toLowerCase();

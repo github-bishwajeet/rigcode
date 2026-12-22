@@ -43,67 +43,34 @@ function isRigOrigin(url: string) {
   }
 }
 
-function hostEndsWith(host: string, suffix: string) {
-  return host === suffix || host.endsWith(`.${suffix}`);
-}
-
-function isOauthProviderHost(host: string) {
-  const h = host.toLowerCase();
-  if (
-    h === "clerk.jeetstack.com" ||
-    h === "accounts.jeetstack.com" ||
-    hostEndsWith(h, "clerk.com") ||
-    hostEndsWith(h, "accounts.dev")
-  ) {
-    return true;
-  }
-  if (hostEndsWith(h, "github.com") || hostEndsWith(h, "githubusercontent.com")) return true;
-  if (
-    hostEndsWith(h, "google.com") ||
-    hostEndsWith(h, "googleusercontent.com") ||
-    hostEndsWith(h, "gstatic.com") ||
-    hostEndsWith(h, "googleapis.com") ||
-    hostEndsWith(h, "youtube.com")
-  ) {
-    return true;
-  }
-  return false;
+/** Opens a link in the system handler: only web pages and email, never file:, javascript: or apps. */
+function openExternalSafe(url: string) {
+  try {
+    const { protocol } = new URL(url);
+    if (protocol === "http:" || protocol === "https:" || protocol === "mailto:")
+      void shell.openExternal(url);
+  } catch {}
 }
 
 /**
  * Google/GitHub/Clerk run in the system browser so saved passwords and passkeys work.
  * The app stays on loopback and receives `rigcode://oauth-callback` when Clerk is done.
+ * Windows only ever show Rig's own pages (they carry the preload bridge): everything else is
+ * denied, and http, https and mailto links go to the system instead.
  */
 function attachOauthGuards(contents: Electron.WebContents) {
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) void shell.openExternal(url);
+    openExternalSafe(url);
     return { action: "deny" };
   });
-  contents.on("will-navigate", (e, url) => {
-    const current = contents.getURL();
-    if (current.startsWith("data:")) return;
-    let dest: URL;
-    try {
-      dest = new URL(url);
-    } catch {
-      e.preventDefault();
-      return;
-    }
-    if (isOauthProviderHost(dest.hostname)) {
-      e.preventDefault();
-      void shell.openExternal(url);
-      return;
-    }
+  const guard = (e: Electron.Event, url: string) => {
     if (isRigOrigin(url)) return;
-    try {
-      if (dest.origin !== new URL(current).origin) {
-        e.preventDefault();
-        if (/^https?:/.test(url)) void shell.openExternal(url);
-      }
-    } catch {
-      e.preventDefault();
-    }
-  });
+    e.preventDefault();
+    openExternalSafe(url);
+  };
+  contents.on("will-navigate", guard);
+  // A Rig page that redirects elsewhere mustn't take the bridge with it either.
+  contents.on("will-redirect", guard);
 }
 
 function registerRigProtocol() {
@@ -198,7 +165,7 @@ function defaultDataDir(): string {
         const old = join(dir, `loom.db${suffix}`);
         if (existsSync(old)) renameSync(old, join(dir, `rig.db${suffix}`));
       }
-      symlinkSync(dir, legacy);
+      symlinkSync(dir, legacy, process.platform === "win32" ? "junction" : undefined);
     } catch {
       // Best effort: start fresh rather than refuse to open.
     }
@@ -294,14 +261,28 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win?.show());
-  win.webContents.on("render-process-gone", (_e, details) => {
-    if (details.reason !== "clean-exit") recordCrash(`Window process gone: ${details.reason}`);
-  });
+  reloadAfterCrash(win);
   win.on("closed", () => {
     win = null;
   });
 
   void win.loadURL(LOADING_HTML);
+}
+
+/**
+ * Reloads a window whose page crashed or was killed, so it doesn't sit blank. At most once a
+ * minute per window: a page that crashes straight away again is left alone instead of looping.
+ */
+function reloadAfterCrash(w: BrowserWindow) {
+  let lastReload = 0;
+  w.webContents.on("render-process-gone", (_e, details) => {
+    if (details.reason === "clean-exit") return;
+    recordCrash(`Window process gone: ${details.reason}`);
+    if (w.isDestroyed() || Date.now() - lastReload < 60_000) return;
+    lastReload = Date.now();
+    log(`window page gone (${details.reason}), reloading`);
+    w.webContents.reload();
+  });
 }
 
 function appBaseUrl(): string {
@@ -368,6 +349,7 @@ function openPopOutWindow(opts: { threadId?: string; groupId?: string }): {
     },
   });
   popOutWindows.set(key, child);
+  reloadAfterCrash(child);
   child.once("ready-to-show", () => child.show());
   child.on("closed", () => {
     if (popOutWindows.get(key) === child) popOutWindows.delete(key);

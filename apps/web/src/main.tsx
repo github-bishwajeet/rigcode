@@ -37,6 +37,7 @@ if (mobile) {
     void native("exitApp", {}).catch(() => {});
   });
 }
+if (!mobile) installOffline(); // keeps the queue across a reload
 startCrashReports();
 connect();
 startUsageCounts();

@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { spawnTarget } from "./win-spawn.js";
 
 /** Lines longer than this are dropped (protects memory from a runaway agent). */
@@ -131,7 +132,7 @@ export class AgentProcess {
   private signal(sig: NodeJS.Signals) {
     if (this.pid <= 0) return;
     try {
-      if (process.platform === "win32") this.child.kill(sig);
+      if (process.platform === "win32") killTreeWindows(this.pid, sig);
       else process.kill(-this.pid, sig);
     } catch {
       // Already gone.
@@ -159,12 +160,24 @@ export class AgentProcess {
   }
 }
 
+/**
+ * npm CLIs on Windows are `.cmd` shims: the child is cmd.exe and the agent runs under it, so
+ * killing the child alone leaves the agent running. taskkill /T ends the whole tree. SIGTERM
+ * asks politely first (no /F); anything else forces it. Synchronous so killAll works on exit.
+ */
+export function killTreeWindows(pid: number, sig: NodeJS.Signals, run = spawnSync) {
+  const args = ["/pid", String(pid), "/T", ...(sig === "SIGTERM" ? [] : ["/F"])];
+  run("taskkill", args, { stdio: "ignore", windowsHide: true, timeout: 5_000 });
+}
+
 /** Splits a byte stream into lines, handling partial chunks, CRLF, and oversized lines. */
 export function lineSplitter(onLine: (line: string) => void, onWarning: (msg: string) => void) {
   let buf = "";
   let skipping = false;
+  // Decode across chunks: a multi-byte character can be split between two reads.
+  const decoder = new StringDecoder("utf8");
   const feed = (chunk: Buffer | string) => {
-    buf += chunk.toString();
+    buf += typeof chunk === "string" ? chunk : decoder.write(chunk);
     for (;;) {
       const i = buf.indexOf("\n");
       if (i < 0) break;
@@ -184,6 +197,7 @@ export function lineSplitter(onLine: (line: string) => void, onWarning: (msg: st
   };
   /** Emits a final line that had no trailing newline. */
   const flush = () => {
+    buf += decoder.end();
     const line = buf.replace(/\r$/, "");
     buf = "";
     if (line.length && !skipping) onLine(line);

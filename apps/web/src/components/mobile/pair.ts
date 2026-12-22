@@ -1,7 +1,7 @@
 import { forget, parsePairCode, savePaired, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { hasNative, mobile, native } from "@/lib/native";
-import { clearPhoneCache } from "@/lib/offline";
+import { clearPhoneCache, dropOutbox } from "@/lib/offline";
 import { get, showToast } from "../../store";
 
 /** Pairs with the Mac in a scanned or pasted code and connects to it. */
@@ -15,7 +15,7 @@ export function pairWithCode(raw: string): boolean {
   }
   const before = useComputers.getState().activeId;
   const computer = savePaired(parsed);
-  if (before && computer.id !== before) clearPhoneCache();
+  if (before && computer.id !== before) clearPhoneCache(before);
   reconnect();
   showToast(`Paired with ${computer.name}`, "info");
   return true;
@@ -48,24 +48,27 @@ export async function findWithAccount(quiet = false): Promise<boolean> {
   }
   const before = useComputers.getState().activeId;
   const computer = savePaired({ hosts: [hit.host], port: hit.port, token: "", name: hit.name });
-  if (before && computer.id !== before) clearPhoneCache();
+  if (before && computer.id !== before) clearPhoneCache(before);
   reconnect();
   if (!quiet) showToast(`Connected to ${computer.name}`, "info");
   return true;
 }
 
 export function switchComputer(id: string) {
-  if (useComputers.getState().activeId !== id) {
+  const before = useComputers.getState().activeId;
+  if (before !== id) {
     useComputers.setState({ activeId: id, problem: null });
-    clearPhoneCache();
+    clearPhoneCache(before);
   }
   reconnect();
 }
 
 export function forgetComputer(id: string) {
-  const wasActive = useComputers.getState().activeId === id;
-  forget(id);
-  if (wasActive) clearPhoneCache();
+  const { activeId: before, computers } = useComputers.getState();
+  const gone = computers.filter((c) => c.id === id || c.cloud?.from === id).map((c) => c.id);
+  forget(id); // also drops its cloud computers, which may have been the active one
+  for (const g of gone) dropOutbox(g);
+  if (useComputers.getState().activeId !== before) clearPhoneCache(null);
   reconnect();
 }
 

@@ -5,7 +5,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { compareVersions, findBinary, parseVersion } from "../src/agents/detect.js";
 import { JsonRpcPeer, METHOD_NOT_FOUND, RpcError } from "../src/agents/json-rpc.js";
-import { AgentProcess, lineSplitter, MAX_LINE_BYTES } from "../src/agents/process.js";
+import {
+  AgentProcess,
+  killTreeWindows,
+  lineSplitter,
+  MAX_LINE_BYTES,
+} from "../src/agents/process.js";
 import { fakeProvider } from "../src/providers/fake.js";
 import { cliDetector, ProviderRegistry } from "../src/providers/registry.js";
 
@@ -52,6 +57,22 @@ function startAgent(extraArgs: string[] = [], onRequest?: (m: string, p: unknown
   return { proc, peer, warnings, notes };
 }
 
+describe("killTreeWindows", () => {
+  it("kills the whole tree, forcing it unless it's a polite SIGTERM", () => {
+    const calls: string[][] = [];
+    const run = ((cmd: string, args: string[]) => {
+      calls.push([cmd, ...args]);
+      return {};
+    }) as unknown as typeof import("node:child_process").spawnSync;
+    killTreeWindows(42, "SIGTERM", run);
+    killTreeWindows(42, "SIGKILL", run);
+    expect(calls).toEqual([
+      ["taskkill", "/pid", "42", "/T"],
+      ["taskkill", "/pid", "42", "/T", "/F"],
+    ]);
+  });
+});
+
 describe("lineSplitter", () => {
   it("joins partial chunks, strips CRLF, and skips blank lines", () => {
     const lines: string[] = [];
@@ -64,6 +85,19 @@ describe("lineSplitter", () => {
     feed("two\nthr");
     feed("ee\n");
     expect(lines).toEqual(['{"a":1}', "two", "three"]);
+  });
+
+  it("keeps multi-byte characters split across chunks intact", () => {
+    const lines: string[] = [];
+    const feed = lineSplitter(
+      (l) => lines.push(l),
+      () => {},
+    );
+    const bytes = Buffer.from('{"t":"héllo ✓ 日本 🎉"}\nnext ✓', "utf8");
+    // Feed one byte at a time: every multi-byte character is split.
+    for (let i = 0; i < bytes.length; i++) feed(bytes.subarray(i, i + 1));
+    feed.flush();
+    expect(lines).toEqual(['{"t":"héllo ✓ 日本 🎉"}', "next ✓"]);
   });
 
   it("flushes a final line without a trailing newline", () => {

@@ -4,7 +4,15 @@
  * you start threads and write messages, and sends them once the Mac is reachable again.
  */
 import type { Command, Thread, ThreadEvent } from "@rigcode/contracts";
-import { get, type Queued, selectThread, set, showToast, useRig } from "../store";
+import {
+  get,
+  moveComposerDraft,
+  type Queued,
+  selectThread,
+  set,
+  showToast,
+  useRig,
+} from "../store";
 import { activeComputer } from "./computers";
 import { request } from "./connection";
 import { mobile } from "./native";
@@ -55,9 +63,33 @@ function read<T>(key: string, fallback: T): T {
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Call once at startup, before connecting. Does nothing outside the phone app. */
+const DESKTOP_QUEUE_KEY = "rig.queue";
+
+/**
+ * The desktop window keeps its queue across a reload (or the reload after a crash). Only the text
+ * is kept: images can be large, so a queued message with images keeps only its text.
+ */
+function keepDesktopQueue() {
+  const saved = read<Record<string, Queued[]>>(DESKTOP_QUEUE_KEY, {});
+  if (Object.keys(saved).length) set({ queued: saved });
+  useRig.subscribe((s, prev) => {
+    if (s.queued === prev.queued) return;
+    const queued = Object.fromEntries(
+      Object.entries(s.queued)
+        .filter(([, q]) => q.length)
+        .map(([id, q]) => [id, q.map((m) => ({ ...m, images: [] }))]),
+    );
+    try {
+      if (Object.keys(queued).length)
+        localStorage.setItem(DESKTOP_QUEUE_KEY, JSON.stringify(queued));
+      else localStorage.removeItem(DESKTOP_QUEUE_KEY);
+    } catch {}
+  });
+}
+
+/** Call once at startup, before connecting. Outside the phone app it only keeps the queue. */
 export function installOffline() {
-  if (!mobile) return;
+  if (!mobile) return keepDesktopQueue();
   const drafts = read<Record<string, Thread>>(DRAFTS_KEY, {});
   set((s) => ({
     threads: { ...s.threads, ...drafts },
@@ -74,21 +106,58 @@ export function installOffline() {
   });
 }
 
-/** Forget what one Mac sent (when switching to another or forgetting it). */
-export function clearPhoneCache() {
+const outboxKey = (computerId: string) => `rig.phone.outbox.${computerId}`;
+type Outbox = { drafts: Record<string, Thread>; queued: Record<string, Queued[]> };
+
+/**
+ * Forget what one Mac sent (when switching to another or forgetting it). What was written offline
+ * for `fromId` (threads started offline and queued messages) is set aside under that computer and
+ * comes back when the phone switches to it again; pass null to drop it (forgetting a computer).
+ */
+export function clearPhoneCache(fromId: string | null) {
+  const s = get();
+  if (fromId) {
+    const drafts = draftsOf(s.threads);
+    const queued = Object.fromEntries(Object.entries(s.queued).filter(([, q]) => q.length));
+    try {
+      if (Object.keys(drafts).length || Object.keys(queued).length)
+        localStorage.setItem(
+          outboxKey(fromId),
+          JSON.stringify({ drafts, queued } satisfies Outbox),
+        );
+      else localStorage.removeItem(outboxKey(fromId));
+    } catch {
+      showToast(
+        "Couldn't keep the unsent messages for that computer: the phone's storage is full.",
+      );
+    }
+  }
   for (const key of [EVENTS_KEY, QUEUE_KEY, DRAFTS_KEY, "rig.workspace"])
     try {
       localStorage.removeItem(key);
+    } catch {}
+  const toId = activeComputer()?.id;
+  const kept = toId ? read<Outbox>(outboxKey(toId), { drafts: {}, queued: {} }) : null;
+  if (toId)
+    try {
+      localStorage.removeItem(outboxKey(toId));
     } catch {}
   set({
     server: null,
     providers: [],
     projects: {},
-    threads: {},
+    threads: kept?.drafts ?? {},
     events: {},
-    queued: {},
+    queued: kept?.queued ?? {},
     selectedThreadId: null,
   });
+}
+
+/** Drops what was set aside for a computer that's been forgotten. */
+export function dropOutbox(computerId: string) {
+  try {
+    localStorage.removeItem(outboxKey(computerId));
+  } catch {}
 }
 
 // ---------- Commands while offline ----------
@@ -191,13 +260,17 @@ function removeLocal(id: string) {
 
 const sending = new Set<string>();
 
-/** Phone app: sends the next queued message of a thread once its agent is free. */
+/**
+ * Sends the next queued message of a thread once its agent is free. Runs on the phone (where every
+ * message goes through this outbox) and on desktop (messages written while the agent was busy),
+ * from the connection whenever a thread stops running, so it doesn't matter which thread is open.
+ */
 export function drainQueue(threadId: string) {
-  if (!mobile) return; // desktop's Composer sends its own queue
   const s = get();
   const thread = s.threads[threadId];
   const next = s.queued[threadId]?.[0];
-  if (!thread || !next || thread.status === "running" || s.status !== "connected") return;
+  if (!thread || !next || next.failed || thread.status === "running" || s.status !== "connected")
+    return;
   if (isDraftId(threadId) || sending.has(threadId)) return;
   sending.add(threadId);
   request({
@@ -215,11 +288,30 @@ export function drainQueue(threadId: string) {
         },
       })),
     )
-    // Lost the connection on the way: it stays in the outbox and goes when the computer is back.
     .catch((err: Error) => {
-      if (get().status === "connected") showToast(err.message);
+      // Lost the connection on the way: it stays in the outbox and goes when the computer is back.
+      if (get().status !== "connected") return;
+      // Refused (agent signed out, too many running): hold it, and the queue behind it, until
+      // the user retries or removes it, instead of retrying on every thread update.
+      showToast(err.message);
+      setQueued(threadId, next.id, { failed: err.message });
     })
     .finally(() => sending.delete(threadId));
+}
+
+function setQueued(threadId: string, id: string, patch: Partial<Queued>) {
+  set((st) => ({
+    queued: {
+      ...st.queued,
+      [threadId]: (st.queued[threadId] ?? []).map((q) => (q.id === id ? { ...q, ...patch } : q)),
+    },
+  }));
+}
+
+/** Tries a queued message again after it was refused. */
+export function retryQueued(threadId: string, id: string) {
+  setQueued(threadId, id, { failed: undefined });
+  drainQueue(threadId);
 }
 
 let syncing = false;
@@ -240,6 +332,7 @@ export async function syncDrafts() {
           projectId: draft.projectId,
           provider: draft.provider,
           model: draft.model,
+          saveTokens: draft.saveTokens,
         });
         if (real.mode !== draft.mode)
           await request({ type: "thread.setMode", threadId: real.id, mode: draft.mode });
@@ -248,6 +341,7 @@ export async function syncDrafts() {
         const queue = get().queued[draft.id] ?? [];
         const wasSelected = get().selectedThreadId === draft.id;
         removeLocal(draft.id);
+        moveComposerDraft(draft.id, real.id);
         set((s) => ({
           threads: { ...s.threads, [real.id]: s.threads[real.id] ?? real },
           queued: { ...s.queued, [real.id]: [...(s.queued[real.id] ?? []), ...queue] },

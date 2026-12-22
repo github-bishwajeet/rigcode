@@ -12,7 +12,13 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 /** A message waiting for the agent to finish its turn. */
-export type Queued = { id: string; text: string; images: ImageUpload[] };
+export type Queued = {
+  id: string;
+  text: string;
+  images: ImageUpload[];
+  /** Why the computer refused it. Held (with the rest of the queue) until retried or removed. */
+  failed?: string;
+};
 
 export type ConnStatus = "connecting" | "connected" | "disconnected";
 
@@ -95,6 +101,7 @@ function readWorkspace(): Workspace | null {
       data.view !== "usage" &&
       data.view !== "models" &&
       data.view !== "activity" &&
+      data.view !== "cleanup" &&
       data.view !== "news" &&
       data.view !== "settings"
     )
@@ -196,6 +203,52 @@ export function selectThread(id: string | null, focusSeq?: number) {
     drawerOpen: false,
     focus: id && focusSeq ? { threadId: id, seq: focusSeq } : null,
   });
+}
+
+// ---------- Composer drafts ----------
+
+/** Unsent composer text and images, per thread. The text survives a reload; images stay in memory. */
+export type ComposerDraft = { text: string; images: ImageUpload[] };
+const COMPOSER_KEY = "rig.composerDrafts";
+const composerDrafts = new Map<string, ComposerDraft>();
+try {
+  const raw = JSON.parse(localStorage.getItem(COMPOSER_KEY) ?? "{}") as Record<string, unknown>;
+  for (const [id, text] of Object.entries(raw))
+    if (typeof text === "string" && text) composerDrafts.set(id, { text, images: [] });
+} catch {}
+
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+function persistComposerDrafts() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    const texts: Record<string, string> = {};
+    for (const [id, d] of composerDrafts) if (d.text) texts[id] = d.text;
+    try {
+      localStorage.setItem(COMPOSER_KEY, JSON.stringify(texts));
+    } catch {}
+  }, 300);
+}
+
+export function composerDraft(threadId: string): ComposerDraft {
+  return composerDrafts.get(threadId) ?? { text: "", images: [] };
+}
+
+export function saveComposerDraft(threadId: string, draft: ComposerDraft) {
+  const before = composerDrafts.get(threadId);
+  if (!draft.text && !draft.images.length) {
+    if (!before) return;
+    composerDrafts.delete(threadId);
+  } else composerDrafts.set(threadId, draft);
+  if ((before?.text ?? "") !== draft.text) persistComposerDrafts();
+}
+
+/** A thread went away, or became another one (a phone draft thread created on the computer). */
+export function moveComposerDraft(from: string, to: string | null) {
+  const d = composerDrafts.get(from);
+  if (!d) return;
+  composerDrafts.delete(from);
+  if (to && !composerDrafts.has(to)) composerDrafts.set(to, d);
+  persistComposerDrafts();
 }
 
 export function showToast(message: string, kind: "error" | "info" = "error") {

@@ -9,6 +9,7 @@ import { findBinary, runQuick } from "../agents/detect.js";
 import { AgentProcess } from "../agents/process.js";
 import { AsyncQueue } from "../agents/queue.js";
 import { importImageFile, saveImages } from "../files.js";
+import { isAuthFailure } from "./auth.js";
 import { cliDetector } from "./registry.js";
 import {
   type Detection,
@@ -17,6 +18,10 @@ import {
   promptWithImagePaths,
   type TurnInput,
 } from "./types.js";
+
+/** What cursor-agent says when `--resume` names a chat it doesn't have. */
+const CHAT_GONE =
+  /(chat|session|conversation)\b.{0,80}\b(not found|doesn'?t exist|does not exist|no longer exists)|no (such )?(chat|session|conversation)|unknown (chat|session)/i;
 
 const MAX_OUTPUT_CHARS = 20_000;
 const BINARIES = ["cursor-agent"];
@@ -414,7 +419,15 @@ export function createCursorProvider(opts: CursorOptions = {}): ProviderAdapter 
       const first = yield* attempt(input, input.sessionId);
       if (!first.failed) return;
       // The saved chat may be gone (deleted, other machine): retry once in a new chat.
-      if (input.sessionId && !first.sawInit && !input.signal.aborted) {
+      // Only when Cursor says the chat is gone: a network or sign-in failure must not throw
+      // away the chat's context by starting over.
+      if (
+        input.sessionId &&
+        !first.sawInit &&
+        !input.signal.aborted &&
+        CHAT_GONE.test(first.failed) &&
+        !isAuthFailure(first.failed)
+      ) {
         yield ev({
           type: "notice",
           level: "warning",

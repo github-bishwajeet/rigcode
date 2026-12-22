@@ -41,7 +41,13 @@ import { collectThreadMedia, extractMediaFromText } from "../lib/media";
 import { useMacInset, useNarrow } from "../lib/narrow";
 import { linkifyPaths } from "../lib/pathify";
 import { isPopOutWindow, popOutThread } from "../lib/pop-out";
-import { armShipNow, SHIP_EVENT, SHIP_NOW_EVENT, TOGGLE_CHANGES_EVENT } from "../lib/shortcuts";
+import {
+  armShipNow,
+  SHIP_EVENT,
+  SHIP_NOW_EVENT,
+  shortcutMod,
+  TOGGLE_CHANGES_EVENT,
+} from "../lib/shortcuts";
 import { selectThread, set, showToast, useRig } from "../store";
 import { ChangesPanel } from "./ChangesPanel";
 import { Composer } from "./Composer";
@@ -396,7 +402,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: jumpFind reads refs; rebind only when find opens or closes
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
+      const mod = shortcutMod(e);
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
         toggleTerminalRef.current();
@@ -631,7 +637,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                               <ToolGroup
                                 steps={item.steps}
                                 cwd={cwd}
-                                live={running && row.index === items.length - 1}
+                                live={running && isLastWork(items, row.index)}
                               />
                               {item.done ? <TurnDoneLine done={item.done} /> : null}
                             </div>
@@ -771,6 +777,15 @@ type TurnDone = {
   billing?: "subscription" | "api";
   turnRef?: string;
 };
+
+/** Nothing but approval prompts after this item: its steps are still in progress (one may be waiting for an answer). */
+function isLastWork(items: Item[], index: number): boolean {
+  for (let i = index + 1; i < items.length; i++) {
+    const it = items[i];
+    if (it?.kind !== "event" || it.event.type !== "approval.requested") return false;
+  }
+  return true;
+}
 
 type Item =
   | { kind: "event"; event: ThreadEvent; done?: TurnDone }
@@ -958,6 +973,9 @@ function Activity(props: {
   }, []);
   const seconds = Math.max(0, Math.round((now - since) / 1000));
   const overdue = seconds >= 120;
+  // A boolean, not the text: reasoning streams many times a second and each change would re-run
+  // the check below (which re-probes every agent CLI on the server).
+  const hasThinking = !!thinking.trim();
   useEffect(() => {
     if (!overdue) {
       setHealthChecking(false);
@@ -983,7 +1001,7 @@ function Activity(props: {
         const p = providers.find((x) => x.id === thread.provider);
         if (!p?.ready) {
           setHealthIssue(p?.detail ?? `${agent} isn't ready right now`);
-        } else if (noAgentOutput && !thinking.trim()) {
+        } else if (noAgentOutput && !hasThinking) {
           setHealthIssue(`${agent} hasn't responded yet — Stop and try again if it looks stuck`);
         } else {
           setHealthIssue(null);
@@ -1000,7 +1018,7 @@ function Activity(props: {
       cancelled = true;
       clearInterval(t);
     };
-  }, [overdue, thread.provider, agent, connStatus, noAgentOutput, thinking]);
+  }, [overdue, thread.provider, agent, connStatus, noAgentOutput, hasThinking]);
   if (last?.type === "tool.call" && !results.has(last.toolUseId)) return null;
   if (last?.type === "approval.requested") return null;
   const tail = thinking.trim().split("\n").filter(Boolean).slice(-3).join("\n");
@@ -1023,7 +1041,10 @@ function Activity(props: {
       </div>
       {overdue && (healthChecking || liveIssue) && (
         <div
-          className={cn("text-2xs", liveIssue ? "text-amber-300/90" : "text-muted-foreground/70")}
+          className={cn(
+            "text-2xs",
+            liveIssue ? "text-amber-700 dark:text-amber-300/90" : "text-muted-foreground/70",
+          )}
         >
           {liveIssue ?? "Checking connection…"}
         </div>
@@ -1330,7 +1351,7 @@ const EventItem = memo(function EventItem(props: {
         <div
           className={cn(
             "flex items-start gap-2 text-xs",
-            e.level === "warning" ? "text-amber-300" : "text-muted-foreground",
+            e.level === "warning" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
           )}
         >
           <Info className="mt-0.5 size-3.5 shrink-0" /> {e.text}
@@ -1407,7 +1428,7 @@ function ApprovalCard({
   return (
     <Card size="sm" className="gap-3 bg-amber-500/5 ring-amber-500/30">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-[13px] font-normal text-amber-200">
+        <CardTitle className="flex items-center gap-2 text-[13px] font-normal text-amber-800 dark:text-amber-200">
           <ShieldAlert className="size-4 shrink-0" />
           {event.title ? (
             <span>
@@ -1420,7 +1441,13 @@ function ApprovalCard({
           )}
         </CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-2">
+        {/* Which file an edit or write goes to: the preview only shows its contents. */}
+        {typeof (event.input as { file_path?: unknown } | undefined)?.file_path === "string" && (
+          <div className="font-mono text-xs break-all text-muted-foreground">
+            {(event.input as { file_path: string }).file_path}
+          </div>
+        )}
         <ToolPreview name={event.toolName} input={(event.input ?? {}) as Record<string, unknown>} />
       </CardContent>
       <CardFooter className="flex-wrap gap-2 border-amber-500/20 bg-transparent">

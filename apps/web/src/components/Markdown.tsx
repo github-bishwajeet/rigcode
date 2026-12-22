@@ -108,6 +108,7 @@ function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   if (href && (isLocalPath(href) || looksLikeRelativeMediaPath(href))) {
     return <PathChip path={normalizeLocalPath(href)} cwd={cwd} />;
   }
+  if (!href) return <span>{children}</span>; // no link, or one with an unsafe scheme
   return (
     <a href={href} target="_blank" rel="noreferrer">
       {children}
@@ -179,6 +180,24 @@ const components = {
   code: MdCode,
 };
 
+const SAFE_SCHEME = /^(?:https?|mailto|file)$/i;
+
+/**
+ * Links and images in agent output keep only safe schemes: http(s), mailto, file (shown as a path
+ * chip), data: images, and anything without a scheme (relative paths, /__rig/ files, ~/ paths,
+ * #anchors, Windows drive paths). Everything else, such as javascript:, becomes no link at all.
+ */
+function safeUrl(url: string, key: string): string {
+  const colon = url.indexOf(":");
+  if (colon === -1) return url;
+  const scheme = url.slice(0, colon);
+  if (/[/?#]/.test(scheme)) return url; // the colon is in the path, not a scheme
+  if (/^[a-z]$/i.test(scheme) && /^[\\/]/.test(url.slice(colon + 1))) return url; // C:\ or C:/
+  if (SAFE_SCHEME.test(scheme)) return url;
+  if (key === "src" && /^data:image\//i.test(url)) return url;
+  return "";
+}
+
 /** One stretch of markdown. Memoized, so finished blocks of a streaming reply aren't redone. */
 const Block = memo(function Block({ text, plain }: { text: string; plain?: boolean }) {
   return (
@@ -188,7 +207,7 @@ const Block = memo(function Block({ text, plain }: { text: string; plain?: boole
       // frame is the slowest part of streaming. It's colored once it's finished.
       rehypePlugins={plain ? undefined : rehypePlugins}
       components={components}
-      urlTransform={(url) => url}
+      urlTransform={safeUrl}
     >
       {text}
     </ReactMarkdown>

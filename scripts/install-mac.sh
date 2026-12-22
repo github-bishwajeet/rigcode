@@ -16,7 +16,8 @@ if [ "$(uname -s)" != Darwin ]; then
   echo "Rig is a Mac app. This installer only runs on macOS." >&2
   exit 1
 fi
-if [ "$(uname -m)" != arm64 ]; then
+# uname -m says x86_64 in a Terminal running under Rosetta, so ask the hardware.
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != 1 ]; then
   echo "Rig needs an Apple Silicon Mac (M1 or newer)." >&2
   exit 1
 fi
@@ -39,21 +40,47 @@ fi
 if [ -z "${RIG_INSTALL_DIR:-}" ] && pgrep -xq Rig; then
   echo "Quitting the running copy of Rig…"
   osascript -e 'quit app "Rig"' >/dev/null 2>&1 || true
-  sleep 2
+  i=0
+  while pgrep -xq Rig; do
+    i=$((i + 1))
+    if [ "$i" -gt 60 ]; then
+      echo "Rig is still running. Quit it, then run this again." >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
 fi
+# A Rig that quit with an update downloaded swaps it in right after; let that finish first.
+i=0
+while pgrep -f "/updates/install.sh" >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -gt 60 ] && break
+  sleep 0.5
+done
 
 echo "Installing to $APP"
 mkdir -p "$DIR"
-if [ -w "$DIR" ]; then
-  rm -rf "$APP"
-  ditto "$tmp/mnt/Rig.app" "$APP"
-else
-  echo "$DIR needs your password to write to."
-  sudo rm -rf "$APP"
-  sudo ditto "$tmp/mnt/Rig.app" "$APP"
+as_needed() {
+  if [ -w "$DIR" ]; then "$@"; else sudo "$@"; fi
+}
+[ -w "$DIR" ] || echo "$DIR needs your password to write to."
+# Copy next to the old app first and swap at the end, so a failed copy leaves the old Rig working.
+NEW="$DIR/.Rig.app.installing"
+as_needed rm -rf "$NEW" "$APP.old"
+if ! as_needed ditto "$tmp/mnt/Rig.app" "$NEW"; then
+  as_needed rm -rf "$NEW"
+  echo "Couldn't copy Rig into $DIR (is the disk full?). Your current Rig is unchanged." >&2
+  exit 1
 fi
+if [ -e "$APP" ]; then as_needed mv "$APP" "$APP.old"; fi
+if ! as_needed mv "$NEW" "$APP"; then
+  [ -e "$APP.old" ] && as_needed mv "$APP.old" "$APP"
+  echo "Couldn't install Rig into $DIR." >&2
+  exit 1
+fi
+as_needed rm -rf "$APP.old"
 # In case the app was copied from a quarantined download before.
-xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+as_needed xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 
 if [ -d "$DIR/Loom.app" ]; then
   echo "Note: Loom.app is the old name of Rig. Your data moves over when Rig opens; you can delete Loom."

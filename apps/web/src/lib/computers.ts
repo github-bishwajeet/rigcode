@@ -127,10 +127,14 @@ export function savePaired(p: PairCode): Computer {
 
 export function forget(id: string) {
   const s = useComputers.getState();
-  const computers = s.computers.filter((c) => c.id !== id);
+  // Its cloud computers go too: they hold its GitHub token, and connecting to one wakes it.
+  const computers = s.computers.filter((c) => c.id !== id && c.cloud?.from !== id);
+  const stillThere = computers.some((c) => c.id === s.activeId);
   useComputers.setState({
     computers,
-    activeId: s.activeId === id ? (computers[0]?.id ?? null) : s.activeId,
+    activeId: stillThere
+      ? s.activeId
+      : (computers.find((c) => !c.cloud)?.id ?? computers[0]?.id ?? null),
     problem: null,
   });
 }

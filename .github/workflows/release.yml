@@ -98,7 +98,12 @@ jobs:
         id: version
         run: |
           version=$(node -p "require('./apps/desktop/package.json').version")
+          mobile=$(node -p "require('./apps/mobile/app.json').expo.version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$mobile" != "$version" ]; then
+            echo "::error::apps/mobile/app.json is $mobile but the desktop app is $version"
+            exit 1
+          fi
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $version"
             exit 1
@@ -122,12 +127,13 @@ jobs:
           else git log -1 --format=%b > "$RUNNER_TEMP/notes.md"; fi
           cat "$RUNNER_TEMP/notes.md"
 
+      # The APK goes up in the same release, before latest.json points at it. Safe to re-run: it
+      # finishes a partly published release and leaves a complete one alone.
       - name: Publish
         if: github.ref_type == 'tag'
         run: |
           v=${{ steps.version.outputs.version }}
-          node scripts/release.mjs --notes "$RUNNER_TEMP/notes.md"
-          node scripts/attach-mobile-release.mjs --android "apps/mobile/release/Rig-android-$v.apk" --tag "v$v"
+          node scripts/release.mjs --notes "$RUNNER_TEMP/notes.md" --android "apps/mobile/release/Rig-android-$v.apk"
 
       - name: Keep the build (dry run)
         if: github.ref_type != 'tag'
