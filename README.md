@@ -9,7 +9,7 @@
 OpenCode and Cursor on your own machine, with their own sign-in. You see their edits as they
 happen and approve each change before it runs. You can also follow and approve from your phone.
 
-<img src="docs/screenshot.webp" alt="Rig with threads on Claude Code, Cursor, Gemini, OpenCode and Codex in the sidebar and an agent reply open">
+<img src="docs/screenshot.webp" alt="Rig with Claude Code, Codex, Cursor and OpenCode threads in the sidebar, an agent reply open, and the Changes panel showing the diff with commit and pull request buttons">
 
 - **One window for every agent.** Pick the agent and model per thread and switch whenever you like.
   Rig drives the CLIs you already use, so your plans, limits and API keys stay the same.
