@@ -1,6 +1,6 @@
 {
   "name": "@rigcode/mobile",
-  "version": "0.6.85",
+  "version": "0.6.86",
   "private": true,
   "main": "expo/AppEntry.js",
   "scripts": {
