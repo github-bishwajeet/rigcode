@@ -232,13 +232,17 @@ function useConnectionBanner(status: ConnStatus) {
 function CloudWorkNotice() {
   const cloud = useRig((s) => s.cloud);
   const projects = useRig((s) => s.projects);
+  const [closed, setClosed] = useState<string | null>(null);
   const waiting = cloud?.projects.filter((p) => p.pendingWork) ?? [];
   if (!waiting.length) return null;
   const names = waiting.map((p) => projects[p.projectId]?.name ?? p.repo.repo).join(", ");
+  // Closed for this list of projects; new work brings it back.
+  if (closed === names) return null;
   return (
     <StatusPill
       icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
       action={<PillButton onClick={() => openSettingsTab("cloud")}>Review</PillButton>}
+      onDismiss={() => setClosed(names)}
     >
       The cloud computer worked on {names} while you were away
     </StatusPill>
