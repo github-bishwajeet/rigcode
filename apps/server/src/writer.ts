@@ -82,7 +82,11 @@ export class Writer {
     if (!provider) throw new Error("No agent is signed in. Set one up in Rig first.");
     const ac = new AbortController();
     this.running.set(id, ac);
-    const timer = setTimeout(() => ac.abort(), 120_000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, 120_000);
     try {
       const prompt = writerPrompt(r);
       const cwd = join(dataDir(), "writer");
@@ -92,9 +96,14 @@ export class Writer {
         provider === "claude"
           ? await this.claude(prompt, cwd, model, ac.signal)
           : await this.agent(provider, prompt, cwd, model, ac.signal);
+      if (ac.signal.aborted) throw new Error(timedOut ? "The agent took too long" : "Stopped");
       const answer = cleanAnswer(text);
       if (!answer) throw new Error("The agent didn't write anything");
       return { text: answer, provider };
+    } catch (e) {
+      // Stopped from the button (or it took too long): the agent's own wording isn't useful.
+      if (ac.signal.aborted) throw new Error(timedOut ? "The agent took too long" : "Stopped");
+      throw e;
     } finally {
       clearTimeout(timer);
       this.running.delete(id);

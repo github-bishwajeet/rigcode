@@ -216,6 +216,14 @@ func blur() {
 
 // ---------- Reading the text around the field ----------
 
+/// Where the text cursor is in the field (characters from the start), or -1.
+func cursorIn(_ el: AXUIElement) -> Int {
+  guard let v = attr(el, kAXSelectedTextRangeAttribute), CFGetTypeID(v) == AXValueGetTypeID()
+  else { return -1 }
+  var r = CFRange()
+  return AXValueGetValue(v as! AXValue, .cfRange, &r) ? r.location : -1
+}
+
 func context(_ id: Int) {
   guard let el = field else { return emit(["id": id, "error": "No text field"]) }
   let window = element(el, kAXWindowAttribute) ?? element(el, kAXTopLevelUIElementAttribute)
@@ -273,6 +281,7 @@ func context(_ id: Int) {
     "window": window.flatMap { str($0, kAXTitleAttribute) } ?? "",
     "url": url ?? "",
     "value": splitAtField ? (str(el, kAXValueAttribute) ?? "") : "",
+    "cursor": cursorIn(el),
     "selection": selected,
     "placeholder": str(el, kAXPlaceholderValueAttribute) ?? "",
     "label": str(el, kAXDescriptionAttribute) ?? str(el, kAXTitleAttribute) ?? "",

@@ -187,7 +187,7 @@ public static class RigWriter {
     var a = after.ToString();
     Emit(new Dictionary<string, object> {
       {"id", id}, {"app", app}, {"window", title}, {"url", url},
-      {"value", split ? (value ?? "") : ""}, {"selection", selected},
+      {"value", split ? (value ?? "") : ""}, {"selection", selected}, {"cursor", -1},
       {"placeholder", ""}, {"label", label ?? ""},
       {"before", b.Length > 12000 ? b.Substring(b.Length - 12000) : b},
       {"after", a.Length > 2000 ? a.Substring(0, 2000) : a} });

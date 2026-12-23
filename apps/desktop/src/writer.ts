@@ -73,6 +73,11 @@ let n=0;document.getElementById("b").addEventListener("mousedown",e=>{e.preventD
 window.setState=(s,msg)=>{document.body.className=s;const m=document.getElementById("m");m.textContent=msg||"";m.title=msg||"";document.getElementById("b").title=s==="busy"?"Writing… click to stop":"Write it with Rig (⌃⌥Space)"};
 </script></body></html>`;
 
+/** More than a few lines of notes: a document or a reply with quoted text, kept as it is. */
+export function isDocument(value: string) {
+  return value.length > 400 || value.split("\n").filter((l) => l.trim()).length > 4;
+}
+
 export class WritingHelp {
   private settings: WriterSettings;
   private helper: ChildProcess | null = null;
@@ -519,6 +524,17 @@ addEventListener("keydown",e=>{if(e.key==="Escape")document.title="close"+(++n)}
       };
       // Some apps report their placeholder as the value.
       if (request.value && request.value === request.placeholder) request.value = "";
+      // A long field is a document, or a reply with the quoted email under it (Mail, Notes,
+      // TextEdit): it's context, not notes to rewrite, and the new text goes in at the cursor.
+      const doc = !request.selection.trim() && isDocument(request.value);
+      if (doc) {
+        const at =
+          typeof ctx.cursor === "number" && ctx.cursor >= 0 ? ctx.cursor : request.value.length;
+        const v = request.value;
+        request.before = `${request.before}\n${v.slice(0, at)}`.slice(-50_000);
+        request.after = `${v.slice(at)}\n${request.after}`.slice(0, 10_000);
+        request.value = "";
+      }
       const result = await new Promise<Extract<WriterIpc, { type: "writer.result" }>>((resolve) => {
         this.serverPending.set(id, resolve);
         if (!this.toServer({ type: "writer.write", id, request })) {
@@ -532,7 +548,7 @@ addEventListener("keydown",e=>{if(e.key==="Escape")document.title="close"+(++n)}
         this.showCard(result.text ?? "", anchor);
       } else {
         // A selection is replaced by the paste itself; notes in the field are replaced whole.
-        const replace = !request.selection.trim() && request.value.trim() !== "";
+        const replace = !doc && !request.selection.trim() && request.value.trim() !== "";
         const done = await this.ask("insert", { text: result.text ?? "", replace }, 10_000);
         if (done.error) throw new Error(String(done.error));
       }
