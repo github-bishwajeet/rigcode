@@ -49,21 +49,25 @@ export type WriterStatus = {
 };
 
 const SHORTCUT = "Control+Alt+Space";
-const SIZE = 26;
+const SIZE = 30;
 const DEFAULTS: WriterSettings = { enabled: false, provider: null, model: null };
 
-/** The floating button: idle, writing (click to stop) or a short error. */
+/** The floating button: Rig's logo with a sparkle; writing (click to stop), or a short error. */
 const OVERLAY_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;background:transparent;overflow:hidden;font:12px -apple-system,system-ui,"Segoe UI",sans-serif;user-select:none}
-#b{position:absolute;right:1px;top:1px;width:${SIZE - 2}px;height:${SIZE - 2}px;border-radius:7px;border:0;padding:0;cursor:pointer;
-background:#18181b;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.35);opacity:.92}
-#b:hover{opacity:1;background:#27272a}
-#s{display:none;width:12px;height:12px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:r .7s linear infinite}
+#b{position:absolute;right:0;top:0;width:${SIZE}px;height:${SIZE}px;border:0;padding:0;background:none;cursor:pointer}
+#l{position:absolute;left:1px;bottom:1px;width:${SIZE - 6}px;height:${SIZE - 6}px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));transition:transform .12s}
+#b:hover #l{transform:scale(1.06)}
+#k{position:absolute;right:0;top:0;width:14px;height:14px}
+#s{display:none;position:absolute;right:1px;top:1px;width:8px;height:8px;border:2px solid rgba(0,113,227,.35);border-top-color:#0071e3;border-radius:50%;background:#fff;animation:r .7s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}
-.busy #i{display:none}.busy #s{display:block}
-#m{display:none;position:absolute;right:${SIZE + 3}px;top:1px;width:236px;box-sizing:border-box;height:${SIZE - 2}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;border-radius:7px;background:#7f1d1d;color:#fff;line-height:16px}
+.busy #k{display:none}.busy #s{display:block}
+#m{display:none;position:absolute;right:${SIZE + 3}px;top:3px;width:236px;box-sizing:border-box;height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;border-radius:7px;background:#7f1d1d;color:#fff;line-height:16px}
 .err #m{display:block}
-</style></head><body><button id="b" title="Write it with Rig (⌃⌥Space)"><svg id="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><div id="s"></div></button><div id="m"></div>
+</style></head><body><button id="b" title="Write it with Rig (⌃⌥Space)">
+<svg id="l" viewBox="0 0 1024 1024"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="724" y1="300" x2="300" y2="724"><stop offset=".5" stop-color="#0071e3"/><stop offset=".5" stop-color="#fff"/></linearGradient></defs><rect width="1024" height="1024" rx="228" fill="#000"/><rect x="12" y="12" width="1000" height="1000" rx="218" fill="none" stroke="#3f3f46" stroke-width="24"/><path fill="url(#g)" fill-rule="evenodd" d="M300 300H724V724H300Z M456 384H580V472H456Z M456 724V590L590 724Z M724 520L640 590L724 660Z"/></svg>
+<svg id="k" viewBox="0 0 24 24"><path d="M12 1.5l2.6 7.2 7.4 2.8-7.4 2.8L12 21.5l-2.6-7.2L2 11.5l7.4-2.8z" fill="#0071e3" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg>
+<div id="s"></div></button><div id="m"></div>
 <script>
 let n=0;document.getElementById("b").addEventListener("mousedown",e=>{e.preventDefault();document.title="c"+(++n)});
 window.setState=(s,msg)=>{document.body.className=s;const m=document.getElementById("m");m.textContent=msg||"";m.title=msg||"";document.getElementById("b").title=s==="busy"?"Writing… click to stop":"Write it with Rig (⌃⌥Space)"};
