@@ -1,0 +1,63 @@
+# Rig reviews every pull request and approves it as rig-code[bot] when nothing blocks it
+# (scripts/review-pr.mjs). Main needs one approval, so this plus a green CI is enough to merge.
+#
+# Secrets (Actions and Dependabot): RIG_APP_PRIVATE_KEY, the rig-code app's key, and
+# AWS_BEARER_TOKEN_BEDROCK for Claude. PRs from forks don't get secrets, so they aren't reviewed here.
+name: Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+concurrency:
+  group: review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Rig review
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          app-id: 6329474
+          private-key: ${{ secrets.RIG_APP_PRIVATE_KEY }}
+
+      # The base branch, never the PR's files: nothing from the PR runs in this job.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref || 'main' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          CLAUDE_CODE_USE_BEDROCK: "1"
+          AWS_REGION: us-east-1
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          ANTHROPIC_MODEL: us.anthropic.claude-opus-5-5
+        run: node scripts/review-pr.mjs
