@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { activeComputer } from "../lib/computers";
 import { crashAskAvailable } from "../lib/crash";
-import { desktop, type UpdateState } from "../lib/desktop";
+import { desktop, type UpdateState, type WriterStatus } from "../lib/desktop";
 import { mobile, nativeVersion } from "../lib/native";
 import { displayName } from "../lib/providers";
 import {
@@ -58,6 +58,83 @@ function Row(props: { label: string; hint?: string; children: ReactNode }) {
       </div>
       <div className="shrink-0">{props.children}</div>
     </div>
+  );
+}
+
+/**
+ * A Rig button by the text cursor in any app's text field: it reads what's around the field and
+ * writes the reply, follow-up or message (apps/desktop/src/writer.ts).
+ */
+function WritingHelpSettings() {
+  const providers = useRig((st) => st.providers);
+  const [status, setStatus] = useState<WriterStatus | null>(null);
+  useEffect(() => {
+    const w = desktop?.writer;
+    if (!w) return;
+    void w.status().then(setStatus);
+    return w.onChange(setStatus);
+  }, []);
+  const w = desktop?.writer;
+  if (!w || !status) return null;
+  if (!status.supported)
+    return (
+      <div className="px-4 py-3 text-xs text-muted-foreground">
+        Writing help works on macOS and Windows.
+      </div>
+    );
+  const update = (next: Parameters<typeof w.update>[0]) => void w.update(next).then(setStatus);
+  const mac = desktop?.platform === "darwin";
+  return (
+    <>
+      <Row
+        label="Write in any app"
+        hint={`A small Rig button shows by text fields in other apps, and by text you select. Click it, or press ${status.shortcut}: your agent reads what's on screen and writes the reply, follow-up or message into the field. Notes in the field ("no, offer Monday") get written up; selected text in a field gets rewritten; selected text anywhere else gets a reply to copy. Undo takes it back.`}
+      >
+        <Switch
+          checked={status.settings.enabled}
+          onCheckedChange={(on) => update({ enabled: on })}
+        />
+      </Row>
+      {status.settings.enabled && mac && !status.trusted && (
+        <div className="space-y-2 bg-amber-500/5 px-4 py-3 text-[13px]">
+          <p>
+            macOS needs to let Rig see and type into other apps: turn Rig on in System Settings →
+            Privacy & Security → Accessibility.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void w.permission()}>
+            Open Accessibility settings
+          </Button>
+        </div>
+      )}
+      {status.settings.enabled && (
+        <Row
+          label="Agent"
+          hint="Who writes. It gets only the text on screen: no tools, files or commands."
+        >
+          <Select
+            value={status.settings.provider ?? "auto"}
+            onValueChange={(v) =>
+              update({ provider: v === "auto" ? null : (v as ProviderId), model: null })
+            }
+          >
+            <SelectTrigger size="sm" className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">The first one set up</SelectItem>
+              {providers.map((p) => (
+                <SelectItem key={p.id} value={p.id} disabled={!p.ready}>
+                  <ProviderIcon id={p.id} size={14} />
+                  {displayName(p, p.id)}
+                  {!p.ready && " (not set up)"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Row>
+      )}
+      {status.error && <div className="px-4 py-3 text-xs text-destructive">{status.error}</div>}
+    </>
   );
 }
 
@@ -307,6 +384,12 @@ export function SettingsPanel() {
                     onCheckedChange={(on) => setSetting("sound", on)}
                   />
                 </Row>
+              </Section>
+            )}
+
+            {!mobile && desktop?.writer && (
+              <Section title="Writing help">
+                <WritingHelpSettings />
               </Section>
             )}
           </TabsContent>

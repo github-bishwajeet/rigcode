@@ -1,3 +1,5 @@
+import type { WriterSettings } from "@rigcode/contracts";
+
 /** Mirrors UpdateState in apps/desktop/src/updater.ts. */
 export type UpdateState =
   | { status: "idle" | "checking" | "current" }
@@ -12,6 +14,16 @@ export type RuntimeState =
   | { status: "downloading"; received: number; total: number }
   | { status: "installing" }
   | { status: "error"; message: string };
+
+/** Mirrors WriterStatus in apps/desktop/src/writer.ts. */
+export type WriterStatus = {
+  settings: WriterSettings;
+  supported: boolean;
+  trusted: boolean;
+  running: boolean;
+  shortcut: string;
+  error: string | null;
+};
 
 /** Present only when running inside the Rig desktop app (see apps/desktop/src/preload.ts). */
 type RigDesktop = {
@@ -35,6 +47,13 @@ type RigDesktop = {
     state: () => Promise<RuntimeState>;
     retry: () => Promise<void>;
     onChange: (fn: (state: RuntimeState) => void) => () => void;
+  };
+  /** Writing help in other apps' text fields; missing before 0.6.88. */
+  writer?: {
+    status: () => Promise<WriterStatus>;
+    update: (next: Partial<WriterSettings>) => Promise<WriterStatus>;
+    permission: () => Promise<void>;
+    onChange: (fn: (status: WriterStatus) => void) => () => void;
   };
   /** Self-updater; missing in builds older than 0.5.1. */
   updates?: {

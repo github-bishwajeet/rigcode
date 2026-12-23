@@ -27,6 +27,19 @@ contextBridge.exposeInMainWorld("rigDesktop", {
       };
     },
   },
+  /** Writing help in other apps' text fields (src/writer.ts). */
+  writer: {
+    status: (): Promise<unknown> => ipcRenderer.invoke("rig:writer-status"),
+    update: (next: unknown): Promise<unknown> => ipcRenderer.invoke("rig:writer-update", next),
+    permission: (): Promise<void> => ipcRenderer.invoke("rig:writer-permission"),
+    onChange: (fn: (status: unknown) => void) => {
+      const listener = (_e: unknown, status: unknown) => fn(status);
+      ipcRenderer.on("rig:writer", listener);
+      return () => {
+        ipcRenderer.removeListener("rig:writer", listener);
+      };
+    },
+  },
   updates: {
     state: (): Promise<unknown> => ipcRenderer.invoke("rig:update-state"),
     check: (): Promise<unknown> => ipcRenderer.invoke("rig:update-check"),

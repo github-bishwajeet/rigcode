@@ -113,6 +113,20 @@ await build({
 step("Bundling Electron main + preload");
 run("node", ["scripts/build.mjs", stage], desktopDir);
 
+// Writing help's native helper (src/writer.ts): built for macOS, a script for Windows.
+mkdirSync(join(stage, "native"), { recursive: true });
+if (platform === "darwin") {
+  step("Building the writing help helper");
+  const target = `${arch === "x64" ? "x86_64" : "arm64"}-apple-macos12`;
+  run(
+    "swiftc",
+    ["-O", "-target", target, "native/writer-mac.swift", "-o", join(stage, "native/writer-mac")],
+    desktopDir,
+  );
+} else if (platform === "win32") {
+  cpSync(join(desktopDir, "native/writer-win.ps1"), join(stage, "native/writer-win.ps1"));
+}
+
 step(`Preparing the Claude binary for ${platform}-${arch}${cross ? " (cross)" : ""}`);
 const sdkName = `@anthropic-ai/claude-agent-sdk-${platform}-${arch}`;
 const cacheDir = join(desktopDir, ".cache");

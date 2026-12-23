@@ -21,6 +21,7 @@ import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from "electr
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
 import { loadShellEnv } from "./shell-env";
 import { Updater, type UpdateState } from "./updater";
+import { WritingHelp } from "./writer";
 
 const isDev = !app.isPackaged;
 /**
@@ -201,6 +202,18 @@ const updater = new Updater(
   },
 );
 let server: ChildProcess | null = null;
+/** Writing help in other apps' text fields (src/writer.ts). */
+const writer = new WritingHelp(
+  dataDir,
+  (msg) => {
+    try {
+      return server?.send?.(msg) ?? false;
+    } catch {
+      return false;
+    }
+  },
+  (line) => log(`[writer] ${line}`),
+);
 let quitting = false;
 /** Avoid stacking crash dialogs (and a second one while Restart is booting). */
 let crashDialogOpen = false;
@@ -264,6 +277,9 @@ function createWindow() {
   reloadAfterCrash(win);
   win.on("closed", () => {
     win = null;
+    // Writing help's floating button is a window too: quit once only it is left (not on macOS).
+    if (process.platform !== "darwin" && BrowserWindow.getAllWindows().every((w) => writer.owns(w)))
+      app.quit();
   });
 
   void win.loadURL(LOADING_HTML);
@@ -399,6 +415,7 @@ function startServer(env: NodeJS.ProcessEnv): Promise<number> {
     child.stdout?.on("data", onOutput);
     child.stderr?.on("data", onOutput);
     child.on("message", (msg: { type: string; port?: number; message?: string }) => {
+      writer.onServerMessage(msg);
       if (msg.type === "ready" && msg.port && !settled) {
         settled = true;
         resolve(msg.port);
@@ -650,6 +667,24 @@ if (!app.requestSingleInstanceLock()) {
     return true;
   });
 
+  ipcMain.handle("rig:writer-status", () => writer.status());
+  ipcMain.handle("rig:writer-update", (_e, raw: unknown) => {
+    const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const next: Parameters<typeof writer.update>[0] = {};
+    if (typeof r.enabled === "boolean") next.enabled = r.enabled;
+    if (r.provider === null || typeof r.provider === "string")
+      next.provider = r.provider as typeof next.provider;
+    if (r.model === null || typeof r.model === "string") next.model = r.model as string | null;
+    writer.update(next);
+    return writer.status();
+  });
+  ipcMain.handle("rig:writer-permission", () => writer.askPermission());
+  writer.watch(() => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (!w.isDestroyed() && w.webContents.getURL().startsWith("http"))
+        w.webContents.send("rig:writer", writer.status());
+  });
+
   app.on("web-contents-created", (_e, contents) => {
     attachOauthGuards(contents);
   });
@@ -664,6 +699,7 @@ if (!app.requestSingleInstanceLock()) {
     const env = isDev ? process.env : await loadShellEnv();
     await boot(env);
     updater.start();
+    writer.start();
     // Cloud computer: leave a fresh snapshot behind before the computer sleeps or shuts down.
     const goingAway = () => {
       try {
@@ -685,12 +721,14 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
   });
+  app.on("will-quit", () => writer.stop());
 
   app.on("before-quit", () => {
     quitting = true;
     updater.stop();
     // A downloaded update goes in now, so the next launch is the new version.
     updater.installOnExit(false);
+    writer.stop();
     server?.kill("SIGTERM");
   });
 }

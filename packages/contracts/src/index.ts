@@ -1933,3 +1933,44 @@ export type DiscoverInfo = {
   accountEmail: string | null;
   pairingEnabled: boolean;
 };
+
+// ---------- Writing help (desktop) ----------
+
+/**
+ * Writing help: what the desktop app read around a text field in another app, sent to the server
+ * so an agent writes what goes in it (apps/server/src/writer.ts).
+ */
+export const WriterRequest = z.object({
+  provider: ProviderId.nullable(),
+  model: z.string().nullable(),
+  app: z.string().max(200),
+  window: z.string().max(1000),
+  url: z.string().max(4000),
+  label: z.string().max(1000),
+  placeholder: z.string().max(1000),
+  /** What the field has in it now: empty, or the user's draft or notes. */
+  value: z.string().max(50_000),
+  /**
+   * Text the user selected. In a field (`inField`): the part to rewrite, replaced by the answer.
+   * Anywhere else: what to write a reply to, shown to copy.
+   */
+  selection: z.string().max(50_000).default(""),
+  inField: z.boolean().default(true),
+  /** On-screen text before the field and after it, in order. */
+  before: z.string().max(50_000),
+  after: z.string().max(10_000),
+});
+export type WriterRequest = z.infer<typeof WriterRequest>;
+
+/** Settings → Writing help. Kept by the desktop app, in <data>/writer.json. */
+export type WriterSettings = {
+  enabled: boolean;
+  provider: ProviderId | null;
+  model: string | null;
+};
+
+/** Between the desktop app and its server, over the child process channel. */
+export type WriterIpc =
+  | { type: "writer.write"; id: number; request: WriterRequest }
+  | { type: "writer.cancel"; id: number }
+  | { type: "writer.result"; id: number; text?: string; provider?: ProviderId; error?: string };

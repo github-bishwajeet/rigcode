@@ -1,7 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createAdaptorServer } from "@hono/node-server";
-import type { ProviderId, ServerInfo } from "@rigcode/contracts";
+import {
+  type ProviderId,
+  type ServerInfo,
+  type WriterIpc,
+  WriterRequest,
+} from "@rigcode/contracts";
 import { AgentProcess } from "./agents/process.js";
 import { DEFAULT_PORT, dataDir, migrateDefaultDataDir, VERSION } from "./config.js";
 import { installCrashHandlers } from "./crash-reports.js";
@@ -46,6 +51,7 @@ import { ProviderRegistry, upcomingProviders } from "./providers/registry.js";
 import type { ProviderAdapter } from "./providers/types.js";
 import { installRelay } from "./relay-host.js";
 import { Store } from "./store.js";
+import { Writer } from "./writer.js";
 
 const log = (s: string) => console.log(`[rig] ${s}`);
 
@@ -163,6 +169,23 @@ if (cloudConfig) {
   // The desktop app says when the computer is about to sleep or quit: snapshot right away.
   process.on("message", (msg: { type?: string }) => {
     if (msg?.type === "sleep") void cloud.syncAll("sleep").catch(() => {});
+  });
+}
+// Writing help: the desktop app asks for the text to put in a field in another app.
+{
+  const writer = new Writer(providers);
+  process.on("message", (raw: unknown) => {
+    const msg = raw as WriterIpc;
+    if (msg?.type === "writer.cancel") writer.cancel(msg.id);
+    if (msg?.type !== "writer.write") return;
+    const parsed = WriterRequest.safeParse(msg.request);
+    const reply = (r: Omit<Extract<WriterIpc, { type: "writer.result" }>, "type" | "id">) =>
+      process.send?.({ type: "writer.result", id: msg.id, ...r } satisfies WriterIpc);
+    if (!parsed.success) return reply({ error: "Bad request" });
+    writer.write(msg.id, parsed.data).then(
+      (r) => reply(r),
+      (e: Error) => reply({ error: e.name === "AbortError" ? "Stopped" : e.message }),
+    );
   });
 }
 // Detect installed agents in the background; clients get the result when it's ready.
