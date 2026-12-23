@@ -1,7 +1,8 @@
 # Re-runs a release whose jobs never got a machine. GitHub sometimes has no free macOS runner
 # and cancels the job after a while ("The job was not acquired by Runner..."), before any step
 # runs. That isn't a build problem, so it's safe to try again. Jobs that started and then failed
-# are left alone: those need a look, not a retry.
+# are left alone: those need a look, not a retry. So is a release a newer one replaced (someone
+# cancelled it on purpose).
 name: Release retry
 
 on:
@@ -23,9 +24,13 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RUN: ${{ github.event.workflow_run.id }}
       REPO: ${{ github.repository }}
+      TAG: ${{ github.event.workflow_run.head_branch }}
     steps:
       - name: Re-run jobs that never started
         run: |
+          # Only the newest release: an older one was replaced on purpose.
+          newest=$(gh api "repos/$REPO/tags?per_page=100" --jq '[.[].name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last')
+          if [ "$TAG" != "$newest" ]; then echo "$TAG isn't the newest release ($newest); not retrying."; exit 0; fi
           # Jobs from the latest attempt that didn't succeed, and how many of their steps ran.
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=latest" \
             --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
