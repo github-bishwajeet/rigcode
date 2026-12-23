@@ -1,10 +1,15 @@
 # Rig's website at rig.jeetstack.com: the static files in site/, served by a Worker (free plan).
 # Deploy: bun run site:deploy (scripts/deploy-site.mjs). Some internet providers block every
 # *.pages.dev site, so rigcode.pages.dev only redirects here; never link to it.
+# site.worker.js handles POST /webhook (GitHub Marketplace events); everything else is a file.
+# Secret (wrangler secret put -c site.wrangler.toml): MARKETPLACE_WEBHOOK_SECRET.
 name = "rig-site"
+main = "site.worker.js"
 compatibility_date = "2025-06-01"
 workers_dev = false
 routes = [{ pattern = "rig.jeetstack.com", custom_domain = true }]
 
 [assets]
 directory = "site"
+binding = "ASSETS"
+run_worker_first = ["/webhook"]
