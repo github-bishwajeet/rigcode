@@ -77,12 +77,42 @@ func editable(_ el: AXUIElement) -> Bool {
 }
 
 // Electron and Chromium apps (Slack, Discord, VS Code, Chrome) only show their text to
-// Accessibility once asked.
-var askedApps = Set<pid_t>()
-func wakeAccessibility(_ pid: pid_t, _ app: AXUIElement) {
-  if askedApps.contains(pid) { return }
-  askedApps.insert(pid)
+// Accessibility once asked, and can take a moment after that. Asked again every few seconds
+// while their text field can't be found.
+var askedApps: [pid_t: Date] = [:]
+func wakeAccessibility(_ pid: pid_t, _ app: AXUIElement, force: Bool = false) {
+  if !force, askedApps[pid] != nil { return }
+  if let last = askedApps[pid], Date().timeIntervalSince(last) < 3 { return }
+  askedApps[pid] = Date()
   AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  // Chromium also listens to this one (what screen readers set). Only for apps that are
+  // Electron or Chromium, as other apps animate their windows differently with it on.
+  if isChromium(pid) {
+    AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+  }
+}
+
+var chromium: [pid_t: Bool] = [:]
+func isChromium(_ pid: pid_t) -> Bool {
+  if let known = chromium[pid] { return known }
+  var yes = false
+  if let url = NSRunningApplication(processIdentifier: pid)?.bundleURL {
+    let frameworks = url.appendingPathComponent("Contents/Frameworks")
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: frameworks.path)) ?? []
+    yes = names.contains { $0.hasPrefix("Electron Framework") || $0.hasSuffix("Chromium Framework.framework") || $0 == "Google Chrome Framework.framework" }
+      || NSRunningApplication(processIdentifier: pid)?.bundleIdentifier?.hasPrefix("com.google.Chrome") == true
+  }
+  chromium[pid] = yes
+  return yes
+}
+
+/// What went wrong last, per app, so the log says it once.
+var noted: [pid_t: String] = [:]
+func note(_ pid: pid_t, _ what: String) {
+  if noted[pid] == what { return }
+  noted[pid] = what
+  let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?"
+  FileHandle.standardError.write("\(name): \(what)\n".data(using: .utf8)!)
 }
 
 var trusted = AXIsProcessTrusted()
@@ -164,6 +194,20 @@ func selectionIn(_ el: AXUIElement) -> (text: String, rect: CGRect?)? {
   return nil
 }
 
+/// The app whose window is in front: the window server's list, top first (normal windows only,
+/// so Rig's floating button doesn't count). Else Accessibility's answer.
+func frontPid() -> pid_t? {
+  let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+    as? [[String: Any]] ?? []
+  for w in list where (w[kCGWindowLayer as String] as? Int) == 0 {
+    if let pid = w[kCGWindowOwnerPID as String] as? Int { return pid_t(pid) }
+  }
+  guard let app = element(systemWide, kAXFocusedApplicationAttribute) else { return nil }
+  var pid: pid_t = 0
+  AXUIElementGetPid(app, &pid)
+  return pid
+}
+
 func poll() {
   let now = AXIsProcessTrusted()
   if now != trusted {
@@ -171,14 +215,24 @@ func poll() {
     emit(["ev": "trusted", "value": now])
   }
   guard trusted else { return }
-  guard let app = element(systemWide, kAXFocusedApplicationAttribute) else { return blur() }
-  var pid: pid_t = 0
-  AXUIElementGetPid(app, &pid)
+  // The app in front, from the window server (Accessibility's own answer can time out while an
+  // Electron app builds its tree).
+  guard let pid = frontPid() else { return blur() }
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 1.0)
   // Rig itself (its button, or its own window): leave the last field as it is.
   if pid == rigPid { return }
   wakeAccessibility(pid, app)
-  guard let el = element(app, kAXFocusedUIElementAttribute) else { return blur() }
+  var focusedRef: CFTypeRef?
+  let err = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+  guard err == .success, let focusedRef, CFGetTypeID(focusedRef) == AXUIElementGetTypeID() else {
+    note(pid, "no focused element (\(err.rawValue))")
+    wakeAccessibility(pid, app, force: true)
+    return blur()
+  }
+  let el = focusedRef as! AXUIElement
   let role = str(el, kAXRoleAttribute) ?? ""
+  noted[pid] = nil
   if role == "AXSecureTextField" || str(el, kAXSubroleAttribute) == "AXSecureTextField" {
     return blur()
   }
