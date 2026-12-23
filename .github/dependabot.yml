@@ -6,3 +6,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # The workspace installs with bun from the one bun.lock at the root. Without this, security
+  # updates come as npm updates of a single package.json and leave bun.lock behind, so CI's
+  # frozen install fails. Only security updates (no routine version bumps).
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
