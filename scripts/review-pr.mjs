@@ -79,6 +79,9 @@ The working tree is the base branch (${base}). The PR is at the git ref refs/rig
 - git diff refs/rig/base...refs/rig/pr  (the change; add -- <path> for one file)
 - git show refs/rig/pr:<path>  (a file as the PR leaves it)
 - Read, Grep and Glob for the rest of the code base as it is on ${base}.
+Read, Grep and Glob see ${base}, not the PR: for any file the PR changes (including lockfiles),
+check the PR's version with git show refs/rig/pr:<path>. When the PR changes a package.json,
+check that the PR's own bun.lock matches it.
 
 Files changed:
 ${files}
@@ -118,13 +121,41 @@ try {
   throw new Error("Claude didn't give a review");
 }
 
+/** The PR's other checks (CI) once they've finished: Rig never approves a commit CI didn't pass. */
+async function checks() {
+  const until = Date.now() + 25 * 60 * 1000;
+  for (;;) {
+    const runs = api(`repos/${REPO}/commits/${head}/check-runs?per_page=100`).check_runs.filter(
+      (r) => r.name !== "Rig review",
+    );
+    const done = runs.length > 0 && runs.every((r) => r.status === "completed");
+    if (done || Date.now() > until) {
+      const ok = ["success", "neutral", "skipped"];
+      return {
+        failed: runs.filter((r) => r.status === "completed" && !ok.includes(r.conclusion)),
+        pending: runs.filter((r) => r.status !== "completed"),
+        none: runs.length === 0,
+      };
+    }
+    await new Promise((r) => setTimeout(r, 20_000));
+  }
+}
+const ci = await checks();
+const ciProblem = ci.none
+  ? "No CI ran on this commit, so Rig didn't approve it."
+  : ci.failed.length
+    ? `CI failed (${ci.failed.map((r) => r.name).join(", ")}), so Rig didn't approve it.`
+    : ci.pending.length
+      ? `CI hadn't finished (${ci.pending.map((r) => r.name).join(", ")}), so Rig didn't approve it.`
+      : null;
+
 const important = review.findings.filter((f) => f.severity === "important");
 const ownPr = pr.user.login === BOT;
 const event = ownPr
   ? "COMMENT"
   : important.length
     ? "REQUEST_CHANGES"
-    : review.verdict === "approve"
+    : review.verdict === "approve" && !ciProblem
       ? "APPROVE"
       : "COMMENT";
 
@@ -132,7 +163,7 @@ const link = (f) =>
   `[\`${f.file}:${f.line}\`](https://github.com/${REPO}/blob/${head}/${f.file.split("/").map(encodeURIComponent).join("/")}#L${f.line})`;
 const section = (title, list) =>
   list.length ? `\n\n**${title}**\n\n${list.map((f) => `- ${link(f)}: ${f.body}`).join("\n")}` : "";
-const body = `${review.summary}${section("Needs fixing", important)}${section(
+const body = `${review.summary}${ciProblem ? `\n\n${ciProblem}` : ""}${section("Needs fixing", important)}${section(
   "Nits",
   review.findings.filter((f) => f.severity === "nit"),
 )}\n\n<sub>Reviewed by Rig at ${head.slice(0, 7)}.${
