@@ -2,7 +2,7 @@ import { existsSync, renameSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const VERSION = "0.6.86";
+export const VERSION = "0.6.87";
 export const APP_ID = "rigcode";
 
 /** Where Rig keeps its database and runtime files. Override with RIG_DATA_DIR. */
