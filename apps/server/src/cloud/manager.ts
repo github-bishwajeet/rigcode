@@ -1,11 +1,20 @@
 /**
- * This computer's side of the cloud computer: sets a project's codespace up, keeps its snapshot
- * current (every 15 minutes, a few minutes after changes, and before sleep), takes in the work the
- * cloud did while this computer was away, and removes it all again.
+ * This computer's side of its cloud computer: one GitHub Codespace, on the user's private
+ * rig-cloud repo, that stands in for this computer with every project while it's off.
  *
- * Records live in <data>/cloud.json; snapshots are staged in <data>/cloud/<key>/ before upload.
+ * - Sets the cloud computer up (by itself once a phone is paired, or from Settings), and
+ *   removes it again.
+ * - Keeps it current: the list of projects (`index` branch), each project's snapshot
+ *   (`snapshot/<key>`), the code of projects that aren't on GitHub (`code/<key>`) and the agents'
+ *   sign-ins, encrypted (`signins/computer`). Every 15 minutes, a few minutes after changes, and
+ *   before sleep.
+ * - Takes in the work the cloud did while this computer was away (`cloud/<key>`: threads, agent
+ *   sessions and a git bundle of changed files) and refreshed sign-ins (`signins/cloud`).
+ *
+ * Before Rig 0.6.87 each project had its own codespace; those are taken in and replaced
+ * (migrateLegacy). Records live in <data>/cloud.json; files are staged in <data>/cloud/.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type {
@@ -26,7 +35,16 @@ import { accountFor, listGitHubAccounts, tokenFor } from "../github-accounts.js"
 import { newRelayConfig, type RelayConfig } from "../pairing.js";
 import type { Store } from "../store.js";
 import {
+  codeBranch,
+  exportBranch,
+  INDEX_BRANCH,
+  SIGNINS_FROM_CLOUD,
+  SIGNINS_FROM_COMPUTER,
+  snapshotBranch,
+} from "./branches.js";
+import {
   CLOUD_BRANCH,
+  COMPUTER_BRANCH,
   createCodespace,
   DEVCONTAINER,
   deleteBranch,
@@ -35,7 +53,6 @@ import {
   ensureSnapshotRepo,
   type Gh,
   getCodespace,
-  getRepo,
   ghCodespace,
   git,
   gitOk,
@@ -46,8 +63,19 @@ import {
   waitAvailable,
 } from "./gh.js";
 import { deleteRemoteBranch, pullFolder, pushFolder } from "./repo-folder.js";
+import type { CloudConfig, IndexEntry } from "./runtime.js";
 import { importSessionFiles } from "./sessions.js";
-import { buildSnapshot, type ThreadsFile } from "./snapshot.js";
+import {
+  applySignIns,
+  bundleHash,
+  newSignInKey,
+  openBundle,
+  readSignIns,
+  type SignInBundle,
+  sealBundle,
+  signedInNames,
+} from "./signins.js";
+import { buildSnapshot, type CodeSource, describeComputer, type ThreadsFile } from "./snapshot.js";
 import {
   CLOUD_HOME,
   CLOUD_README,
@@ -62,28 +90,58 @@ const SYNC_AFTER_CHANGE_MS = 3 * 60_000;
 const CHECK_CLOUD_EVERY_MS = 10 * 60_000;
 /** GitHub's own idle stop, a safety net: Rig stops the codespace itself well before. */
 const GITHUB_IDLE_MINUTES = 240;
+/** A failed automatic setup is tried again this much later. */
+const AUTO_RETRY_MS = 60 * 60_000;
 
-export type CloudRecord = {
-  projectId: string;
-  owner: string;
-  repo: string;
+type ComputerRecord = {
   account: string;
   codespace: string;
   relay: RelayConfig;
   setupAt: number;
+  signInKey: string;
+};
+
+type ProjectRecord = {
+  key: string;
   lastSyncAt: number | null;
   lastSyncError: string | null;
   /** Cloud export this computer has taken in. */
   importedExport: string | null;
   pendingWork: CloudWork | null;
+  /** Work left by a per-project codespace (before 0.6.87) is on this repo's branch. */
+  legacyRepo?: { owner: string; repo: string; account: string };
+  /** Commit last pushed to rig-cloud for a project that isn't on GitHub. */
+  codePushed?: string | null;
 };
 
-type CloudFile = { settings: CloudSettings; projects: Record<string, CloudRecord> };
+/** A per-project cloud computer from before Rig 0.6.87. */
+type LegacyRecord = {
+  projectId: string;
+  owner: string;
+  repo: string;
+  account: string;
+  codespace: string;
+  importedExport: string | null;
+  pendingWork: CloudWork | null;
+};
+
+type CloudFile = {
+  v: 2;
+  settings: CloudSettings;
+  computer: ComputerRecord | null;
+  projects: Record<string, ProjectRecord>;
+  /** Last time a phone asked for the cloud computer: one is paired. */
+  phoneSeenAt: number | null;
+  /** Keychain items the user wouldn't let Rig read; it doesn't ask again. */
+  keychainDenied: string[];
+  legacy: Record<string, LegacyRecord>;
+};
 
 /** What the cloud leaves for this computer (cloud/<key> branch, meta.json). */
 export type CloudExportMeta = {
   exportId: string;
   at: number;
+  /** The work's ref: inside work.bundle (0.6.87 and later), else a branch of the project repo. */
   branch: string;
   base: string;
   head: string;
@@ -92,22 +150,39 @@ export type CloudExportMeta = {
   fromSeq: Record<string, number>;
   threadsChanged: string[];
   snapshotGeneration: number;
+  bundle?: boolean;
 };
 
-export const keyOf = (owner: string, repo: string) => `${owner}__${repo}`.toLowerCase();
-export const snapshotBranch = (key: string) => `snapshot/${key}`;
-export const exportBranch = (key: string) => `cloud/${key}`;
+/** Key of a per-project codespace (before 0.6.87). */
+const legacyKey = (owner: string, repo: string) => `${owner}__${repo}`.toLowerCase();
 
-const DEFAULT_SETTINGS: CloudSettings = { idleMinutes: 15, autoSwitch: true };
+/** A project's folder name in the cloud: readable, and unique by its id. */
+export const projectKey = (p: Pick<Project, "id" | "name">) =>
+  `${
+    p.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "project"
+  }-${p.id
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 8)
+    .toLowerCase()}`;
+
+const DEFAULT_SETTINGS: CloudSettings = { idleMinutes: 15, autoSwitch: true, autoSetup: true };
 
 export class CloudManager {
   private file: CloudFile;
-  private progress: Record<string, string> = {};
-  private errors: Record<string, string> = {};
-  private states = new Map<string, { at: number; state: string | null; webUrl: string | null }>();
+  private progress: string | null = null;
+  private error: string | null = null;
+  private state: { at: number; state: string | null; webUrl: string | null } | null = null;
   private syncing = new Map<string, Promise<void>>();
   private changeTimers = new Map<string, NodeJS.Timeout>();
   private timers: NodeJS.Timeout[] = [];
+  private unavailable: Record<string, string> = {};
+  private lastSignIns: { names: string[]; problems: string[] } = { names: [], problems: [] };
+  private sentSignIns: string | null = null;
+  private autoTriedAt = 0;
 
   constructor(
     private store: Store,
@@ -120,18 +195,36 @@ export class CloudManager {
   private path = () => join(dataDir(), "cloud.json");
 
   private read(): CloudFile {
+    const empty = (): CloudFile => ({
+      v: 2,
+      settings: { ...DEFAULT_SETTINGS },
+      computer: null,
+      projects: {},
+      phoneSeenAt: null,
+      keychainDenied: [],
+      legacy: {},
+    });
     try {
-      const raw = JSON.parse(readFileSync(this.path(), "utf8")) as Partial<CloudFile>;
-      return {
-        settings: { ...DEFAULT_SETTINGS, ...raw.settings },
-        projects: raw.projects ?? {},
+      const raw = JSON.parse(readFileSync(this.path(), "utf8")) as Partial<CloudFile> & {
+        projects?: Record<string, unknown>;
       };
+      if (raw.v === 2)
+        return { ...empty(), ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
+      // Before 0.6.87: one codespace per project. Kept as legacy until it's taken in.
+      const file = empty();
+      file.settings = { ...DEFAULT_SETTINGS, ...raw.settings };
+      for (const [id, r] of Object.entries(raw.projects ?? {})) {
+        const l = r as unknown as LegacyRecord;
+        if (l?.owner && l.repo) file.legacy[id] = { ...l, projectId: id };
+      }
+      return file;
     } catch {
-      return { settings: { ...DEFAULT_SETTINGS }, projects: {} };
+      return empty();
     }
   }
 
   private save() {
+    mkdirSync(dataDir(), { recursive: true });
     writeFileSync(this.path(), `${JSON.stringify(this.file, null, 2)}\n`, { mode: 0o600 });
   }
 
@@ -142,8 +235,16 @@ export class CloudManager {
     every.unref?.();
     check.unref?.();
     this.timers.push(every, check);
-    // Soon after start: take in work the cloud did while this computer was off.
-    const first = setTimeout(() => void this.checkAll().catch(() => {}), 20_000);
+    // Soon after start: take in work (and refreshed sign-ins) from while this computer was off.
+    const first = setTimeout(() => {
+      void (async () => {
+        await this.migrateLegacy().catch((e) =>
+          console.log(`[rig:cloud] migrate: ${(e as Error).message}`),
+        );
+        await this.checkAll().catch(() => {});
+        this.maybeAutoSetup();
+      })();
+    }, 20_000);
     first.unref?.();
     this.timers.push(first);
   }
@@ -155,13 +256,33 @@ export class CloudManager {
 
   /** A thread of the project changed: upload a fresh snapshot a few minutes later. */
   noteChange(projectId: string) {
-    if (!this.file.projects[projectId] || this.changeTimers.has(projectId)) return;
+    if (!this.file.computer || this.changeTimers.has(projectId)) return;
     const t = setTimeout(() => {
       this.changeTimers.delete(projectId);
-      void this.sync(projectId).catch(() => {});
+      void this.sync(projectId)
+        .then(() => this.pushIndex())
+        .catch(() => {});
     }, SYNC_AFTER_CHANGE_MS);
     t.unref?.();
     this.changeTimers.set(projectId, t);
+  }
+
+  /** A phone asked for the cloud computer: one is paired, so set it up if that's on. */
+  notePhone() {
+    const first = !this.file.phoneSeenAt;
+    this.file.phoneSeenAt = Date.now();
+    if (first) this.save();
+    this.maybeAutoSetup();
+  }
+
+  private maybeAutoSetup() {
+    if (this.file.computer || this.progress || !this.file.settings.autoSetup) return;
+    if (!this.file.phoneSeenAt || this.store.listProjects().length === 0) return;
+    if (Date.now() - this.autoTriedAt < AUTO_RETRY_MS) return;
+    this.autoTriedAt = Date.now();
+    try {
+      this.setup();
+    } catch {}
   }
 
   private async gh(account: string): Promise<Gh> {
@@ -170,19 +291,12 @@ export class CloudManager {
     return { token };
   }
 
-  private project(projectId: string): Project {
-    const p = this.store.getProject(projectId);
-    if (!p) throw new GitError("Project not found");
-    return p;
-  }
-
   private emit() {
     void this.status().then((status) => this.broadcast({ type: "cloud", status }));
   }
 
-  private setProgress(projectId: string, text: string | null) {
-    if (text) this.progress[projectId] = text;
-    else delete this.progress[projectId];
+  private setProgress(text: string | null) {
+    this.progress = text;
     this.emit();
   }
 
@@ -190,164 +304,182 @@ export class CloudManager {
 
   async status(refresh = false): Promise<CloudStatus> {
     const accounts = await listGitHubAccounts(refresh);
-    const projects: CloudProject[] = [];
-    for (const r of Object.values(this.file.projects)) {
-      if (!this.store.getProject(r.projectId)) continue;
-      let s = this.states.get(r.projectId);
-      if (!r.codespace) s = { at: Date.now(), state: "Creating", webUrl: null };
+    const c = this.file.computer;
+    let computer: CloudStatus["computer"] = null;
+    if (c) {
+      let s = this.state;
+      if (!c.codespace) s = { at: Date.now(), state: "Creating", webUrl: null };
       else if (refresh || !s || Date.now() - s.at > 20_000) {
         try {
-          const c = await getCodespace(await this.gh(r.account), r.codespace);
-          s = { at: Date.now(), state: c?.state ?? "Deleted", webUrl: c?.web_url ?? null };
+          const cs = await getCodespace(await this.gh(c.account), c.codespace);
+          s = { at: Date.now(), state: cs?.state ?? "Deleted", webUrl: cs?.web_url ?? null };
         } catch {
           s = { at: Date.now(), state: null, webUrl: s?.webUrl ?? null };
         }
-        this.states.set(r.projectId, s);
+        this.state = s;
       }
-      projects.push({
-        projectId: r.projectId,
-        repo: { owner: r.owner, repo: r.repo, url: `https://github.com/${r.owner}/${r.repo}` },
-        account: r.account,
-        codespace: r.codespace,
+      computer = {
+        account: c.account,
+        codespace: c.codespace,
         state: s.state,
         webUrl: s.webUrl,
-        lastSyncAt: r.lastSyncAt,
-        lastSyncError: r.lastSyncError,
-        pendingWork: r.pendingWork,
-        setupAt: r.setupAt,
-      });
+        setupAt: c.setupAt,
+        signIns: this.lastSignIns.names,
+        signInProblems: this.lastSignIns.problems,
+      };
     }
+    const projects: CloudProject[] = this.store.listProjects().map((p) => {
+      const r = this.file.projects[p.id];
+      return {
+        projectId: p.id,
+        lastSyncAt: r?.lastSyncAt ?? null,
+        lastSyncError: r?.lastSyncError ?? null,
+        pendingWork: r?.pendingWork ?? null,
+        unavailable: this.unavailable[p.id] ?? null,
+      };
+    });
     return {
       ghInstalled: findBinary(["gh"]) !== null,
       accounts: accounts
         .filter((a) => a.ok)
         .map((a) => ({ login: a.login, codespaceScope: (a.scopes ?? []).includes("codespace") })),
       settings: this.file.settings,
+      computer,
       projects,
       isCloud: false,
-      progress: { ...this.progress },
-      errors: { ...this.errors },
+      progress: this.progress,
+      error: this.error,
+      phonePaired: this.file.phoneSeenAt !== null,
     };
   }
 
   setSettings(patch: Partial<CloudSettings>): CloudSettings {
     this.file.settings = { ...this.file.settings, ...patch };
     this.save();
-    // The cloud reads the idle time from the snapshot.
-    for (const id of Object.keys(this.file.projects)) this.noteChange(id);
+    // The cloud reads the idle time from the index.
+    void this.pushIndex().catch(() => {});
+    if (patch.autoSetup) {
+      this.autoTriedAt = 0;
+      this.maybeAutoSetup();
+    }
     this.emit();
     return this.file.settings;
   }
 
   // ---------- Setup ----------
 
-  /** Starts setting the project's cloud computer up; progress arrives as `cloud` messages. */
-  setup(projectId: string): CloudStatus["progress"] {
-    if (this.progress[projectId]) return this.progress;
-    if (this.file.projects[projectId])
-      throw new GitError("This project already has a cloud computer.");
-    delete this.errors[projectId];
-    this.setProgress(projectId, "Checking the project on GitHub…");
-    void this.doSetup(projectId)
-      .then(() => this.setProgress(projectId, null))
-      .catch((e) => {
-        this.errors[projectId] = (e as Error).message;
-        this.setProgress(projectId, null);
-      });
-    return this.progress;
+  /** The gh account that will own the codespace: one with the codespace permission. */
+  private async pickAccount(): Promise<string> {
+    const accounts = (await listGitHubAccounts(true)).filter((a) => a.ok);
+    if (!accounts.length) throw new GitError("Sign in to GitHub once with: gh auth login");
+    const ok = accounts.filter((a) => (a.scopes ?? []).includes("codespace"));
+    const pick = ok.find((a) => a.active) ?? ok[0];
+    if (!pick) {
+      const a = accounts.find((x) => x.active) ?? accounts[0];
+      throw new GitError(
+        `gh needs the codespace permission to make the cloud computer. Run: gh auth refresh -h github.com -s codespace${accounts.length > 1 && a ? ` (signed in as ${a.login}; switch with gh auth switch first to use another account)` : ""}`,
+      );
+    }
+    return pick.login;
   }
 
-  private async doSetup(projectId: string) {
-    const project = this.project(projectId);
-    const remote = await githubRemote(project.path);
-    if (!remote)
-      throw new GitError("Publish this project to GitHub first (the GitHub button in a thread).");
-    const { owner, repo } = remote.repo;
-    const account = await accountFor(owner, repo);
-    if (!account) throw new GitError("Sign in to GitHub once with: gh auth login");
-    const scopes = (await listGitHubAccounts(true)).find((a) => a.login === account)?.scopes ?? [];
-    if (!scopes.includes("codespace"))
-      throw new GitError(
-        `gh needs the codespace permission for ${account}. Run: gh auth switch --user ${account} && gh auth refresh -h github.com -s codespace`,
-      );
+  /** Starts setting the cloud computer up; progress arrives as `cloud` messages. */
+  setup(): void {
+    if (this.progress) return;
+    if (this.file.computer) throw new GitError("The cloud computer is already set up.");
+    this.error = null;
+    this.setProgress("Checking your GitHub account…");
+    void this.doSetup()
+      .then(() => this.setProgress(null))
+      .catch((e) => {
+        this.error = (e as Error).message;
+        this.setProgress(null);
+      });
+  }
+
+  private async doSetup() {
+    const account = await this.pickAccount();
     const gh = await this.gh(account);
-    const info = await getRepo(gh, owner, repo);
-    if (!info) throw new GitError(`${account} can't see ${owner}/${repo} on GitHub.`);
-    if (info.owner.type === "Organization")
-      throw new GitError(
-        `${owner}/${repo} belongs to an organization, which pays for its codespaces. Rig only sets up cloud computers on your own repos for now.`,
-      );
 
-    this.setProgress(projectId, `Creating the private ${SNAPSHOT_REPO} repo for snapshots…`);
-    await ensureSnapshotRepo(gh, account);
+    this.setProgress(`Making the private ${SNAPSHOT_REPO} repo…`);
+    const repo = await ensureSnapshotRepo(gh, account);
+    await ensureCloudBranch(
+      gh,
+      account,
+      SNAPSHOT_REPO,
+      repo.default_branch,
+      {
+        [DEVCONTAINER]: devcontainerJson(),
+        ".devcontainer/rig-cloud/rig/devcontainer-feature.json": featureJson(),
+        ".devcontainer/rig-cloud/rig/install.sh": featureInstall(),
+        "README.md": CLOUD_README,
+      },
+      COMPUTER_BRANCH,
+    );
 
-    this.setProgress(projectId, `Adding the ${CLOUD_BRANCH} startup branch…`);
-    await ensureCloudBranch(gh, owner, repo, info.default_branch, {
-      [DEVCONTAINER]: devcontainerJson(),
-      ".devcontainer/rig-cloud/rig/devcontainer-feature.json": featureJson(),
-      ".devcontainer/rig-cloud/rig/install.sh": featureInstall(),
-      ".devcontainer/rig-cloud/README.md": CLOUD_README,
-    });
-
-    const record: CloudRecord = {
-      projectId,
-      owner,
-      repo,
+    const record: ComputerRecord = {
       account,
       codespace: "",
       relay: newRelayConfig(true),
       setupAt: Date.now(),
-      lastSyncAt: null,
-      lastSyncError: null,
-      importedExport: null,
-      pendingWork: null,
+      signInKey: newSignInKey(),
     };
-
-    this.setProgress(projectId, "Uploading the first snapshot…");
-    this.file.projects[projectId] = record;
+    this.file.computer = record;
+    this.save();
     try {
-      await this.sync(projectId, true);
+      this.setProgress("Uploading your projects' work in progress…");
+      await this.syncAll("setup", true);
 
-      this.setProgress(projectId, "Creating the codespace…");
-      const cs = await createCodespace(gh, owner, repo, { idleMinutes: GITHUB_IDLE_MINUTES });
+      this.setProgress("Creating the codespace…");
+      const cs = await createCodespace(gh, account, SNAPSHOT_REPO, {
+        idleMinutes: GITHUB_IDLE_MINUTES,
+        ref: COMPUTER_BRANCH,
+        displayName: "Rig cloud computer",
+      });
       record.codespace = cs.name;
       this.save();
 
-      this.setProgress(projectId, "Waiting for the codespace to start…");
-      await waitAvailable(gh, cs.name, (s) => this.setProgress(projectId, `Codespace: ${s}…`));
+      this.setProgress("Waiting for the codespace to start…");
+      await waitAvailable(gh, cs.name, (s) => this.setProgress(`Codespace: ${s}…`));
 
-      this.setProgress(projectId, "Installing Rig in the codespace…");
+      this.setProgress("Installing Rig and the agents in the codespace…");
       await this.install(record, gh.token);
-      this.save();
     } catch (e) {
       // Leave nothing half made behind.
-      const gone = this.file.projects[projectId];
-      delete this.file.projects[projectId];
+      this.file.computer = null;
       this.save();
-      if (gone?.codespace) await deleteCodespace(gh, gone.codespace).catch(() => {});
+      if (record.codespace) await deleteCodespace(gh, record.codespace).catch(() => {});
       throw e;
     }
   }
 
+  /** A gh token for every signed-in account: projects can be on any of them. */
+  private async allTokens(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const a of (await listGitHubAccounts()).filter((x) => x.ok)) {
+      const t = await tokenFor(a.login);
+      if (t) out[a.login] = t;
+    }
+    return out;
+  }
+
   /** Copies the config and start script in, and starts Rig there now. */
-  private async install(r: CloudRecord, token: string) {
-    const project = this.project(r.projectId);
-    const config = {
+  private async install(r: ComputerRecord, token: string) {
+    const config: CloudConfig = {
+      v: 2,
       account: r.account,
-      token,
-      owner: r.owner,
-      repo: r.repo,
-      projectName: project.name,
-      key: keyOf(r.owner, r.repo),
+      tokens: { ...(await this.allTokens()), [r.account]: token },
       snapshotRepo: `${r.account}/${SNAPSHOT_REPO}`,
       computerName: this.computerName,
       rigVersion: VERSION,
       relay: r.relay,
+      signInKey: r.signInKey,
     };
     const script = [
       `set -e`,
       // /workspaces may belong to root in this image: make Rig's folder the user's own.
       `mkdir -p ${CLOUD_HOME} 2>/dev/null || { sudo mkdir -p ${CLOUD_HOME} && sudo chown "$(id -u):$(id -g)" ${CLOUD_HOME}; }`,
+      `mkdir -p /workspaces/projects 2>/dev/null || { sudo mkdir -p /workspaces/projects && sudo chown "$(id -u):$(id -g)" /workspaces/projects; }`,
       `mkdir -p ${CLOUD_HOME}/server`,
       `umask 077`,
       `cat > ${CLOUD_HOME}/config.json <<'RIGCFG'\n${JSON.stringify(config, null, 2)}\nRIGCFG`,
@@ -413,10 +545,72 @@ export class CloudManager {
       throw new GitError(`Couldn't start Rig in the codespace: ${go.stderr.trim()}`);
   }
 
+  // ---------- Projects ----------
+
+  private record(projectId: string): ProjectRecord {
+    let r = this.file.projects[projectId];
+    if (!r) {
+      const p = this.store.getProject(projectId);
+      r = {
+        key: projectKey(p ?? { id: projectId, name: "project" }),
+        lastSyncAt: null,
+        lastSyncError: null,
+        importedExport: null,
+        pendingWork: null,
+      };
+      this.file.projects[projectId] = r;
+    }
+    return r;
+  }
+
+  /** Where the cloud gets the project's code, or why it can't have it. */
+  private async sourceOf(
+    project: Project,
+    r: ProjectRecord,
+  ): Promise<{ source: CodeSource } | { unavailable: string }> {
+    if (!existsSync(project.path)) return { unavailable: "Its folder isn't on this computer." };
+    const top = await run("git", ["rev-parse", "--show-toplevel"], { cwd: project.path });
+    if (top.code !== 0) return { unavailable: "It isn't a git repository." };
+    const head = await run("git", ["rev-parse", "--verify", "HEAD"], { cwd: project.path });
+    if (head.code !== 0) return { unavailable: "It has no commits yet." };
+    const remote = await githubRemote(project.path);
+    if (remote) {
+      const { owner, repo } = remote.repo;
+      const account = await accountFor(owner, repo);
+      if (account) return { source: { kind: "github", owner, repo, account } };
+    }
+    // Not on GitHub (or no account reaches it): its commits go to rig-cloud.
+    const c = this.file.computer;
+    if (!c) return { unavailable: "There's no cloud computer yet." };
+    const sha = head.stdout.trim();
+    if (r.codePushed !== sha) {
+      const gh = await this.gh(c.account);
+      await gitOk(
+        gh.token,
+        [
+          "push",
+          "--force",
+          "--quiet",
+          `https://github.com/${c.account}/${SNAPSHOT_REPO}.git`,
+          `HEAD:refs/heads/${codeBranch(r.key)}`,
+        ],
+        project.path,
+        600_000,
+      );
+      r.codePushed = sha;
+    }
+    return { source: { kind: "rig-cloud", branch: codeBranch(r.key) } };
+  }
+
   // ---------- Snapshots ----------
 
-  async syncAll(_why: string) {
-    for (const id of Object.keys(this.file.projects)) await this.sync(id).catch(() => {});
+  async syncAll(_why: string, force = false) {
+    if (!this.file.computer) return;
+    for (const p of this.store.listProjects()) await this.sync(p.id, force).catch(() => {});
+    await this.pushIndex().catch(() => {});
+    await this.syncSignIns().catch((e) =>
+      console.log(`[rig:cloud] sign-ins: ${(e as Error).message}`),
+    );
   }
 
   /** Uploads the project's snapshot if anything changed. */
@@ -429,20 +623,24 @@ export class CloudManager {
   }
 
   private async doSync(projectId: string, force: boolean) {
-    const r = this.file.projects[projectId];
-    if (!r) return;
+    const c = this.file.computer;
     const project = this.store.getProject(projectId);
-    if (!project) return;
-    const key = keyOf(r.owner, r.repo);
-    const dir = join(dataDir(), "cloud", key, "snapshot");
+    if (!c || !project) return;
+    const r = this.record(projectId);
+    const dir = join(dataDir(), "cloud", r.key, "snapshot");
     try {
-      const gh = await this.gh(r.account);
+      const where = await this.sourceOf(project, r);
+      if ("unavailable" in where) {
+        this.unavailable[projectId] = where.unavailable;
+        return;
+      }
+      delete this.unavailable[projectId];
+      const gh = await this.gh(c.account);
       const meta = await buildSnapshot({
         store: this.store,
         project,
         out: dir,
-        owner: r.owner,
-        repo: r.repo,
+        source: where.source,
         computer: this.computerName,
         ackCloudExport: r.importedExport,
         idleMinutes: this.file.settings.idleMinutes,
@@ -452,61 +650,168 @@ export class CloudManager {
       const metaFile = join(dir, "meta.json");
       const full = readFileSync(metaFile, "utf8");
       writeFileSync(metaFile, stable);
+      const repo = `${c.account}/${SNAPSHOT_REPO}`;
       let pushed = false;
       try {
         pushed = await pushFolder(
           gh.token,
-          `${r.account}/${SNAPSHOT_REPO}`,
+          repo,
           dir,
-          snapshotBranch(key),
+          snapshotBranch(r.key),
           `Snapshot of ${this.computerName}`,
           force ? String(Date.now()) : "",
         );
       } finally {
         writeFileSync(metaFile, full);
       }
-      if (pushed || force) {
+      if (pushed || force)
         // Again with the real meta.json, so the cloud sees the new generation.
         await pushFolder(
           gh.token,
-          `${r.account}/${SNAPSHOT_REPO}`,
+          repo,
           dir,
-          snapshotBranch(key),
+          snapshotBranch(r.key),
           `Snapshot of ${this.computerName}`,
           String(meta.generation),
         );
-      }
       r.lastSyncAt = Date.now();
       r.lastSyncError = null;
     } catch (e) {
       r.lastSyncError = (e as Error).message;
+    } finally {
+      this.save();
+      this.emit();
     }
-    this.save();
+  }
+
+  /** The project list the cloud computer goes by, and this computer's description. */
+  private async pushIndex() {
+    const c = this.file.computer;
+    if (!c) return;
+    const projects: IndexEntry[] = [];
+    for (const p of this.store.listProjects()) {
+      const r = this.file.projects[p.id];
+      if (r?.lastSyncAt && !this.unavailable[p.id])
+        projects.push({ id: p.id, name: p.name, key: r.key });
+    }
+    const dir = join(dataDir(), "cloud", "index");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "projects.json"),
+      `${JSON.stringify({ projects, idleMinutes: this.file.settings.idleMinutes }, null, 2)}\n`,
+    );
+    const first = this.store.listProjects()[0];
+    if (first)
+      writeFileSync(
+        join(dir, "computer.md"),
+        await describeComputer(this.store, first, this.computerName),
+      );
+    const gh = await this.gh(c.account);
+    await pushFolder(gh.token, `${c.account}/${SNAPSHOT_REPO}`, dir, INDEX_BRANCH, "Projects");
+  }
+
+  // ---------- Sign-ins ----------
+
+  /** Takes in logins the cloud refreshed, then sends this computer's when one changed. */
+  async syncSignIns() {
+    const c = this.file.computer;
+    if (!c) return;
+    const gh = await this.gh(c.account);
+    const repo = `${c.account}/${SNAPSHOT_REPO}`;
+    const skip = new Set(this.file.keychainDenied);
+    const read = () =>
+      readSignIns({
+        platform: process.platform === "darwin" ? "mac" : "linux",
+        skipKeychain: skip,
+        from: "computer",
+      });
+    const before = await read();
+    const inDir = join(dataDir(), "cloud", "signins-in");
+    const got = await pullFolder(gh.token, repo, SIGNINS_FROM_CLOUD, inDir).catch(() => null);
+    const blob = got && existsSync(join(inDir, "signins.bin"));
+    const incoming = blob
+      ? openBundle(readFileSync(join(inDir, "signins.bin")), c.signInKey)
+      : null;
+    if (incoming)
+      await applySignIns({
+        incoming,
+        mine: before.bundle,
+        platform: process.platform === "darwin" ? "mac" : "linux",
+      });
+    const now = await read();
+    if (now.denied.length) {
+      this.file.keychainDenied = [...new Set([...this.file.keychainDenied, ...now.denied])];
+      this.save();
+    }
+    const bundle: SignInBundle = { ...now.bundle, gh: await this.allTokens() };
+    const problems: string[] = [];
+    if (this.file.keychainDenied.length)
+      problems.push(
+        "Rig wasn't allowed to read some sign-ins from the Keychain. Turn the cloud computer's sign-ins on again in Settings → Cloud to be asked once more.",
+      );
+    if (bundle.signIns.cursor)
+      problems.push(
+        "Cursor: if it says you're signed out in the cloud, make an API key in Cursor's dashboard and sign in with it there.",
+      );
+    this.lastSignIns = { names: signedInNames(bundle), problems };
+    const hash = bundleHash(bundle);
+    if (hash === this.sentSignIns) return;
+    const outDir = join(dataDir(), "cloud", "signins-out");
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, "signins.bin"), sealBundle(bundle, c.signInKey));
+    await pushFolder(gh.token, repo, outDir, SIGNINS_FROM_COMPUTER, "Sign-ins (encrypted)", hash);
+    this.sentSignIns = hash;
     this.emit();
+  }
+
+  /** Lets Rig ask for the Keychain again (after a "Deny"). */
+  retrySignIns() {
+    this.file.keychainDenied = [];
+    this.sentSignIns = null;
+    this.save();
+    void this.syncSignIns().catch(() => {});
   }
 
   // ---------- Work from the cloud ----------
 
   async checkAll() {
+    if (!this.file.computer) return;
+    await this.syncSignIns().catch(() => {});
     for (const id of Object.keys(this.file.projects)) await this.check(id).catch(() => {});
   }
 
   /** Takes in threads the cloud worked on and notes changed files to bring back. */
   async check(projectId: string) {
+    const c = this.file.computer;
     const r = this.file.projects[projectId];
-    if (!r) return;
-    const key = keyOf(r.owner, r.repo);
-    const gh = await this.gh(r.account);
-    const dir = join(dataDir(), "cloud", key, "from-cloud");
+    if (!c || !r || !this.store.getProject(projectId)) return;
+    const gh = await this.gh(c.account);
+    const dir = join(dataDir(), "cloud", r.key, "from-cloud");
     const commit = await pullFolder(
       gh.token,
-      `${r.account}/${SNAPSHOT_REPO}`,
-      exportBranch(key),
+      `${c.account}/${SNAPSHOT_REPO}`,
+      exportBranch(r.key),
       dir,
     );
     if (!commit) return;
+    if (this.takeIn(projectId, r, dir)) {
+      const bundle = join(dir, "work.bundle");
+      if (existsSync(bundle)) copyFileSync(bundle, join(dataDir(), "cloud", r.key, "work.bundle"));
+      this.save();
+      // The ack goes out with the next snapshot: the cloud may now take newer ones.
+      await this.sync(projectId, true).catch(() => {});
+      this.emit();
+    }
+  }
+
+  /** Imports an export's threads and sessions. False when it was taken in already. */
+  private takeIn(
+    projectId: string,
+    r: { importedExport: string | null; pendingWork: CloudWork | null },
+    dir: string,
+  ): boolean {
     const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8")) as CloudExportMeta;
-    if (meta.exportId === r.importedExport) return;
+    if (meta.exportId === r.importedExport) return false;
     const file = JSON.parse(readFileSync(join(dir, "threads.json"), "utf8")) as ThreadsFile;
     let threads = 0;
     for (const { thread, events } of file.threads) {
@@ -553,53 +858,85 @@ export class CloudManager {
       }
       threads++;
     }
-    await this.importSessions(join(dir, "sessions"), this.project(projectId).path);
+    const project = this.store.getProject(projectId);
+    if (project) importSessionFiles(join(dir, "sessions"), project.path);
     r.importedExport = meta.exportId;
-    r.pendingWork =
-      meta.files.length > 0
-        ? {
-            branch: meta.branch,
-            base: meta.base,
-            files: meta.files,
-            threads,
-            at: meta.at,
-          }
-        : r.pendingWork;
-    this.save();
-    // The ack goes out with the next snapshot: the cloud may now take newer ones.
-    await this.sync(projectId, true).catch(() => {});
-    this.emit();
+    if (meta.files.length > 0)
+      r.pendingWork = {
+        branch: meta.branch,
+        base: meta.base,
+        files: meta.files,
+        threads,
+        at: meta.at,
+        ...(meta.bundle ? { bundle: true } : {}),
+      };
+    return true;
   }
 
-  /** Claude Code / Codex session files the cloud wrote, so threads resume here too. */
-  private async importSessions(dir: string, projectPath: string) {
-    importSessionFiles(dir, projectPath);
-  }
-
-  /** Applies the cloud's changes to the files here (3-way), or leaves them on their branch. */
+  /** Applies the cloud's changes to the files here (3-way), or drops them. */
   async bringBack(
     projectId: string,
     apply: boolean,
-  ): Promise<{ applied: boolean; conflicts: string[] }> {
+  ): Promise<{ applied: boolean; conflicts: string[]; branch?: string }> {
     const r = this.file.projects[projectId];
     if (!r?.pendingWork) throw new GitError("There's no cloud work to bring back.");
     const work = r.pendingWork;
+    const project = this.store.getProject(projectId);
+    if (!project) throw new GitError("Project not found");
     if (!apply) {
+      // Not into the files: onto a branch of its own here, to look at or merge later.
+      let branch: string | undefined;
+      if (work.bundle) {
+        const bundle = join(dataDir(), "cloud", r.key, "work.bundle");
+        const stamp = new Date(work.at).toISOString().slice(0, 16).replace(/[-:T]/g, "");
+        branch = `rig-cloud-work/${stamp}`;
+        const f = await git(
+          null,
+          ["fetch", "--quiet", bundle, `${work.branch}:refs/heads/${branch}`],
+          project.path,
+          300_000,
+        );
+        if (f.code !== 0)
+          throw new GitError(
+            `Couldn't save the cloud's changes: ${f.stderr.trim().split("\n").pop()}`,
+          );
+      } else branch = work.branch;
       r.pendingWork = null;
       this.save();
       this.emit();
-      return { applied: false, conflicts: [] };
+      return { applied: false, conflicts: [], branch };
     }
-    const project = this.project(projectId);
-    const gh = await this.gh(r.account);
-    const remote = await githubRemote(project.path);
-    const url = `https://github.com/${r.owner}/${r.repo}.git`;
-    await gitOk(
-      gh.token,
-      ["fetch", "--quiet", url, `refs/heads/${work.branch}:refs/rig/cloud-work`],
-      project.path,
-      300_000,
-    );
+    if (work.bundle) {
+      const bundle = join(dataDir(), "cloud", r.key, "work.bundle");
+      if (!existsSync(bundle))
+        throw new GitError("The cloud's work isn't on this computer anymore.");
+      const f = await git(
+        null,
+        ["fetch", "--quiet", bundle, `+${work.branch}:refs/rig/cloud-work`],
+        project.path,
+        300_000,
+      );
+      if (f.code !== 0)
+        throw new GitError(
+          `Couldn't read the cloud's changes: ${f.stderr.trim().split("\n").pop()}`,
+        );
+    } else {
+      // Left by a per-project codespace: a branch of the project's repo.
+      const legacy = r.legacyRepo;
+      if (!legacy) throw new GitError("The cloud's work isn't reachable anymore.");
+      const gh = await this.gh(legacy.account);
+      await gitOk(
+        gh.token,
+        [
+          "fetch",
+          "--quiet",
+          `https://github.com/${legacy.owner}/${legacy.repo}.git`,
+          `+refs/heads/${work.branch}:refs/rig/cloud-work`,
+        ],
+        project.path,
+        300_000,
+      );
+    }
     const diff = await git(
       null,
       ["diff", "--binary", work.base, "refs/rig/cloud-work"],
@@ -608,26 +945,37 @@ export class CloudManager {
     );
     if (diff.code !== 0)
       throw new GitError(`Couldn't read the cloud's changes: ${diff.stderr.trim()}`);
-    const res = await run("git", ["apply", "--3way", "--whitespace=nowarn", "-"], {
+    // Straight onto the files first: the usual case is that they're as the snapshot had them,
+    // uncommitted changes and all (which a 3-way apply refuses: "does not match index").
+    let res = await run("git", ["apply", "--whitespace=nowarn", "-"], {
       cwd: project.path,
       input: diff.stdout,
       timeoutMs: 120_000,
     });
+    // Changed here since: merge them, leaving conflict markers where both sides changed.
+    if (res.code !== 0)
+      res = await run("git", ["apply", "--3way", "--whitespace=nowarn", "-"], {
+        cwd: project.path,
+        input: diff.stdout,
+        timeoutMs: 120_000,
+      });
     const conflicts = [...(res.stderr + res.stdout).matchAll(/^U\s+(.+)$|conflicts? in (.+)$/gm)]
       .map((m) => (m[1] ?? m[2] ?? "").trim())
       .filter(Boolean);
     if (res.code !== 0 && !conflicts.length)
       throw new GitError(
-        `Couldn't apply the cloud's changes: ${res.stderr.trim().split("\n").slice(-2).join(" ")}`,
+        `Couldn't apply the cloud's changes (${res.stderr.trim().split("\n").slice(-1).join(" ")}). Put them on a branch instead and merge from there.`,
       );
     // Like an agent's edits: changed files, nothing staged (the user's own staging stays).
     if (!conflicts.length) await git(null, ["reset", "-q", "--", ...work.files], project.path);
-    // Keep the commits reachable from the branch until the user is happy; drop the local ref.
     await git(null, ["update-ref", "-d", "refs/rig/cloud-work"], project.path);
-    if (remote && !conflicts.length)
-      await deleteRemoteBranch(gh.token, `${r.owner}/${r.repo}`, work.branch, project.path).catch(
+    if (!work.bundle && r.legacyRepo && !conflicts.length) {
+      const l = r.legacyRepo;
+      const gh = await this.gh(l.account);
+      await deleteRemoteBranch(gh.token, `${l.owner}/${l.repo}`, work.branch, project.path).catch(
         () => {},
       );
+    }
     r.pendingWork = null;
     this.save();
     void this.sync(projectId, true).catch(() => {});
@@ -635,69 +983,122 @@ export class CloudManager {
     return { applied: true, conflicts };
   }
 
+  // ---------- Before 0.6.87: one codespace per project ----------
+
+  /** Takes in what each per-project codespace left, then deletes it and its startup branch. */
+  async migrateLegacy() {
+    for (const l of Object.values(this.file.legacy)) {
+      const project = this.store.getProject(l.projectId);
+      try {
+        const gh = await this.gh(l.account);
+        const key = legacyKey(l.owner, l.repo);
+        if (project) {
+          const dir = join(dataDir(), "cloud", key, "from-cloud");
+          const commit = await pullFolder(
+            gh.token,
+            `${l.account}/${SNAPSHOT_REPO}`,
+            exportBranch(key),
+            dir,
+          );
+          const r = this.record(l.projectId);
+          r.importedExport = l.importedExport;
+          r.pendingWork = l.pendingWork;
+          r.legacyRepo = { owner: l.owner, repo: l.repo, account: l.account };
+          if (commit) this.takeIn(l.projectId, r, dir);
+          // A new export for the new cloud computer starts from nothing.
+          r.importedExport = null;
+        }
+        if (l.codespace) await deleteCodespace(gh, l.codespace);
+        await deleteBranch(gh, l.owner, l.repo, CLOUD_BRANCH);
+        for (const b of [snapshotBranch(key), exportBranch(key)])
+          await deleteBranch(gh, l.account, SNAPSHOT_REPO, b);
+        rmSync(join(dataDir(), "cloud", key), { recursive: true, force: true });
+        delete this.file.legacy[l.projectId];
+        this.save();
+        console.log(`[rig:cloud] replaced ${l.owner}/${l.repo}'s own codespace`);
+      } catch (e) {
+        console.log(
+          `[rig:cloud] couldn't replace ${l.owner}/${l.repo}'s codespace yet: ${(e as Error).message}`,
+        );
+      }
+    }
+    this.emit();
+  }
+
   // ---------- Waking, stopping, removing ----------
 
-  async wake(projectId: string) {
-    const r = this.record(projectId);
-    const gh = await this.gh(r.account);
-    const c = await getCodespace(gh, r.codespace);
-    if (!c)
+  private computer(): ComputerRecord {
+    const c = this.file.computer;
+    if (!c?.codespace) throw new GitError("There's no cloud computer.");
+    return c;
+  }
+
+  async wake() {
+    const c = this.computer();
+    const gh = await this.gh(c.account);
+    const cs = await getCodespace(gh, c.codespace);
+    if (!cs)
       throw new GitError("The codespace is gone. Remove the cloud computer and set it up again.");
-    if (c.state !== "Available" && c.state !== "Starting") await startCodespace(gh, r.codespace);
-    this.states.delete(projectId);
+    if (cs.state !== "Available" && cs.state !== "Starting") await startCodespace(gh, c.codespace);
+    this.state = null;
     this.emit();
   }
 
-  async stopCloud(projectId: string) {
-    const r = this.record(projectId);
-    await stopCodespace(await this.gh(r.account), r.codespace);
-    this.states.delete(projectId);
+  async stopCloud() {
+    const c = this.computer();
+    await stopCodespace(await this.gh(c.account), c.codespace);
+    this.state = null;
     this.emit();
   }
 
-  async remove(projectId: string) {
-    const r = this.record(projectId);
-    const gh = await this.gh(r.account);
-    const key = keyOf(r.owner, r.repo);
-    if (r.codespace) await deleteCodespace(gh, r.codespace);
-    await deleteBranch(gh, r.owner, r.repo, CLOUD_BRANCH);
-    for (const b of [snapshotBranch(key), exportBranch(key)])
-      await deleteBranch(gh, r.account, SNAPSHOT_REPO, b);
-    rmSync(join(dataDir(), "cloud", key), { recursive: true, force: true });
-    delete this.file.projects[projectId];
+  async remove() {
+    const c = this.file.computer;
+    if (!c) throw new GitError("There's no cloud computer.");
+    const gh = await this.gh(c.account);
+    if (c.codespace) await deleteCodespace(gh, c.codespace);
+    // The branches Rig made in rig-cloud for it, by name (nothing else in the repo).
+    const branches = [COMPUTER_BRANCH, INDEX_BRANCH, SIGNINS_FROM_COMPUTER, SIGNINS_FROM_CLOUD];
+    for (const r of Object.values(this.file.projects))
+      branches.push(snapshotBranch(r.key), exportBranch(r.key), codeBranch(r.key));
+    for (const b of branches) await deleteBranch(gh, c.account, SNAPSHOT_REPO, b).catch(() => {});
+    for (const r of Object.values(this.file.projects))
+      if (!r.pendingWork) rmSync(join(dataDir(), "cloud", r.key), { recursive: true, force: true });
+    rmSync(join(dataDir(), "cloud", "index"), { recursive: true, force: true });
+    rmSync(join(dataDir(), "cloud", "signins-in"), { recursive: true, force: true });
+    rmSync(join(dataDir(), "cloud", "signins-out"), { recursive: true, force: true });
+    this.file.computer = null;
+    // Work not brought back stays until the user decides.
+    for (const [id, r] of Object.entries(this.file.projects))
+      if (!r.pendingWork) delete this.file.projects[id];
+    // Removed on purpose: don't set it up again by itself.
+    this.file.settings.autoSetup = false;
+    this.sentSignIns = null;
+    this.state = null;
     this.save();
     this.emit();
   }
 
-  private record(projectId: string): CloudRecord {
-    const r = this.file.projects[projectId];
-    if (!r) throw new GitError("This project has no cloud computer.");
-    return r;
-  }
-
   /** Relay keys and wake details for a paired phone. */
   async phoneComputers(): Promise<CloudPhoneComputer[]> {
-    const out: CloudPhoneComputer[] = [];
-    for (const r of Object.values(this.file.projects)) {
-      const project = this.store.getProject(r.projectId);
-      if (!project || !r.codespace) continue;
-      const token = await tokenFor(r.account);
-      if (!token) continue;
-      out.push({
-        projectId: r.projectId,
-        name: `${project.name} (cloud)`,
-        relay: { room: r.relay.room, secret: r.relay.secret },
-        codespace: r.codespace,
-        account: r.account,
+    const c = this.file.computer;
+    if (!c?.codespace) return [];
+    const token = await tokenFor(c.account);
+    if (!token) return [];
+    return [
+      {
+        projectId: "all",
+        name: `${this.computerName} (cloud)`,
+        relay: { room: c.relay.room, secret: c.relay.secret },
+        codespace: c.codespace,
+        account: c.account,
         githubToken: token,
         autoSwitch: this.file.settings.autoSwitch,
-      });
-    }
-    return out;
+      },
+    ];
   }
 
-  hasProjects() {
-    return Object.keys(this.file.projects).length > 0;
+  hasComputer() {
+    return this.file.computer !== null;
   }
 }
 

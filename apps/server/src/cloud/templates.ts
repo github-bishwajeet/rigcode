@@ -1,7 +1,7 @@
 /**
  * Files that make a codespace into Rig's cloud computer. The dev container file lives on the
- * project repo's `rig-cloud` branch (GitHub only runs startup commands from the repo); the start
- * script and config are copied into /workspaces/.rig, which survives stops.
+ * `computer` branch of the user's private rig-cloud repo (GitHub only runs startup commands from a
+ * repo); the start script and config are copied into /workspaces/.rig, which survives stops.
  */
 
 /** Where Rig keeps everything inside the codespace. /tmp and $HOME edits don't survive a rebuild. */
@@ -77,9 +77,10 @@ exec "$@"
 
 export const CLOUD_README = `# Rig cloud computer
 
-This branch only adds \`.devcontainer/rig-cloud/\`, which starts Rig inside a GitHub Codespace so
-your phone can keep working while your computer is off. Rig made it; removing the cloud computer
-in Rig's settings deletes it. Your other branches aren't touched.
+Rig keeps this private repo for its cloud computer, a GitHub Codespace that stands in for your
+computer while it's off, so your phone keeps working. The \`computer\` branch starts Rig in the
+codespace; the other branches hold encrypted sign-ins, snapshots of your work in progress, and the
+cloud's work on its way back. Removing the cloud computer in Rig's settings deletes them.
 `;
 
 /** Runs on every start of the codespace. Idempotent: installs what's missing, then runs Rig. */
@@ -111,15 +112,28 @@ if [ ! -d "$R/server/node_modules/node-pty" ]; then
   (cd "$R/server" && npm install --no-audit --no-fund --loglevel=error node-pty@1.1.0) || echo "node-pty failed: no terminals"
 fi
 
-# Agent CLIs, kept under /workspaces so they survive.
+# Agent CLIs, kept under /workspaces so they survive. Every agent Rig supports, so a thread can
+# carry on here whichever one it uses.
 export NPM_CONFIG_PREFIX="$R/npm"
-export PATH="$R/npm/bin:$PATH"
-for p in @anthropic-ai/claude-code @openai/codex @google/gemini-cli; do
+export PATH="$R/npm/bin:$HOME/.local/bin:$PATH"
+for p in @anthropic-ai/claude-code @openai/codex @google/gemini-cli opencode-ai @earendil-works/pi-coding-agent pi-acp @brokkai/muse-acp; do
   [ -d "$R/npm/lib/node_modules/$p" ] || npm install -g --no-audit --no-fund --loglevel=error "$p" || echo "couldn't install $p"
 done
-# Agents' memory and settings live in $HOME; keep them under /workspaces across rebuilds.
-for d in .claude .codex .gemini; do
-  mkdir -p "$R/home/$d"
+# Agents with their own installer: once (a marker per agent), each allowed to fail on its own.
+mkdir -p "$R/installed"
+inst() {
+  [ -f "$R/installed/$1" ] && return
+  if sh -c "$2" >>"$R/install.log" 2>&1; then touch "$R/installed/$1"; else echo "couldn't install $1"; fi
+}
+inst cursor "curl https://cursor.com/install -fsS | bash"
+inst kiro "curl -fsSL https://cli.kiro.dev/install | bash"
+inst grok "curl -fsSL https://x.ai/cli/install.sh | bash"
+inst fx "curl -fsSL https://fx.sh/setup.sh | bash"
+inst muse "curl -fsSL https://dev.meta.ai/install.sh | bash"
+inst agy "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+# Agents' logins, memory and settings live in $HOME; keep them under /workspaces across rebuilds.
+for d in .claude .codex .gemini .cursor .config .pi .grok .fx .local/share/opencode .local/share/kiro-cli; do
+  mkdir -p "$R/home/$d" "$(dirname "$HOME/$d")"
   if [ ! -L "$HOME/$d" ]; then
     [ -d "$HOME/$d" ] && cp -an "$HOME/$d/." "$R/home/$d/" 2>/dev/null
     rm -rf "$HOME/$d"
@@ -153,15 +167,18 @@ done
 `;
 }
 
+/** Where the projects are checked out in the cloud computer. */
+export const PROJECTS_DIR = "/workspaces/projects";
+
 /** What the agents read first in the cloud: where they are and where the computer's notes are. */
 export function agentNote(computerName: string): string {
   return `# You're in Rig's cloud computer
 
 The user's own computer (${computerName}) is off or away, so you're running in a GitHub Codespace that
-stands in for it. The project folder here has the user's work in progress from that computer,
-including uncommitted changes.
+stands in for it. The project folders under ${PROJECTS_DIR} have the user's work in progress from
+that computer, including uncommitted changes.
 
-- ${CLOUD_HOME}/snapshot/computer.md describes the user's computer: its OS, installed tools and versions,
+- ${CLOUD_HOME}/computer.md describes the user's computer: its OS, installed tools and versions,
   projects and folder layout. Read it when a question depends on the user's machine, and say that
   you're answering from that snapshot, not the machine itself.
 - Anything you change here is brought back to the user's computer when it's online again.

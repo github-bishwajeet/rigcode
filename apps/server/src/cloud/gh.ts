@@ -172,9 +172,12 @@ export async function ensureSnapshotRepo(gh: Gh, account: string): Promise<RepoI
   });
 }
 
-export const SNAPSHOT_REPO = "rig-cloud";
-/** Branch on the project's repo with the codespace's startup files. */
+/** The private repo Rig keeps for the cloud computer (another name only for testing). */
+export const SNAPSHOT_REPO = process.env.RIG_CLOUD_REPO || "rig-cloud";
+/** Branch on a project's repo with the startup files of a per-project codespace (before 0.6.87). */
 export const CLOUD_BRANCH = "rig-cloud";
+/** Branch of rig-cloud with the cloud computer's startup files; its codespace runs from it. */
+export const COMPUTER_BRANCH = "computer";
 
 async function branchSha(gh: Gh, owner: string, repo: string, branch: string) {
   try {
@@ -191,8 +194,8 @@ async function branchSha(gh: Gh, owner: string, repo: string, branch: string) {
 }
 
 /**
- * Makes `rig-cloud` on the project's repo: the default branch plus the startup files, committed
- * through the API so nothing changes in the folder on this computer.
+ * Makes `branch` of the repo: `defaultBranch` plus the startup files, committed through the API
+ * so nothing changes in any folder on this computer.
  */
 export async function ensureCloudBranch(
   gh: Gh,
@@ -200,13 +203,14 @@ export async function ensureCloudBranch(
   repo: string,
   defaultBranch: string,
   files: Record<string, string>,
+  branch: string = CLOUD_BRANCH,
 ): Promise<void> {
   const base = await branchSha(gh, owner, repo, defaultBranch);
   if (!base)
     throw new GitError(
       `${owner}/${repo} has no ${defaultBranch} branch on GitHub yet. Push it first.`,
     );
-  const have = await branchSha(gh, owner, repo, CLOUD_BRANCH);
+  const have = await branchSha(gh, owner, repo, branch);
   const parent = have ?? base;
   const baseTree = (
     await ghApi<{ tree: { sha: string } }>(
@@ -232,13 +236,13 @@ export async function ensureCloudBranch(
     parents: [parent],
   });
   if (have)
-    await ghApi(gh, "PATCH", `/repos/${owner}/${repo}/git/refs/heads/${CLOUD_BRANCH}`, {
+    await ghApi(gh, "PATCH", `/repos/${owner}/${repo}/git/refs/heads/${branch}`, {
       sha: commit.sha,
       force: true,
     });
   else
     await ghApi(gh, "POST", `/repos/${owner}/${repo}/git/refs`, {
-      ref: `refs/heads/${CLOUD_BRANCH}`,
+      ref: `refs/heads/${branch}`,
       sha: commit.sha,
     });
 }
@@ -270,16 +274,18 @@ export async function createCodespace(
   gh: Gh,
   owner: string,
   repo: string,
-  opts: { idleMinutes: number },
+  opts: { idleMinutes: number; ref?: string; displayName?: string },
 ): Promise<Codespace> {
   return ghApi<Codespace>(gh, "POST", `/repos/${owner}/${repo}/codespaces`, {
-    ref: CLOUD_BRANCH,
+    ref: opts.ref ?? CLOUD_BRANCH,
     machine: MACHINE,
     devcontainer_path: DEVCONTAINER,
     idle_timeout_minutes: opts.idleMinutes,
     // Kept for 30 days after its last stop; Rig wakes it often enough to keep it.
     retention_period_minutes: 43200,
-    display_name: `Rig cloud ${repo}`.replace(/[^A-Za-z0-9 ._-]/g, "-").slice(0, 48),
+    display_name: (opts.displayName ?? `Rig cloud ${repo}`)
+      .replace(/[^A-Za-z0-9 ._-]/g, "-")
+      .slice(0, 48),
   });
 }
 

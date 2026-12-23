@@ -141,9 +141,14 @@ void orchestrator.skills
 if (cloudConfig) {
   // Take in the computer's snapshot before phones see the thread list (a few minutes at most).
   cloudRuntime = new CloudRuntime(cloudConfig, store, broadcast);
-  cloudRuntime.ensureProject();
+  // Sign-ins from the computer change which agents are ready here.
+  cloudRuntime.onSignIns = () =>
+    void providers
+      .refresh()
+      .then((list) => broadcast({ type: "providers", providers: list }))
+      .catch(() => {});
   await Promise.race([
-    cloudRuntime.takeSnapshot().catch((e) => log(`cloud snapshot: ${(e as Error).message}`)),
+    cloudRuntime.takeSnapshots().catch((e) => log(`cloud snapshot: ${(e as Error).message}`)),
     new Promise((r) => setTimeout(r, 180_000)),
   ]);
   cloudRuntime.start();

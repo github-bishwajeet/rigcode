@@ -327,12 +327,13 @@ export function PhoneStatus() {
   const home = paired?.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
   const homeOnline = useHomeOnline(paired?.cloud ? home : undefined);
 
-  // Offline computer with a cloud computer set to take over: switch once per launch.
+  // Offline computer with a cloud computer set to take over: switch, every time it drops (unless
+  // the user just chose to stay on the computer).
   useEffect(() => {
-    if (!paired || paired.cloud || status !== "disconnected" || autoSwitched) return;
+    if (!paired || paired.cloud || status !== "disconnected") return;
+    if (Date.now() - stayedHomeAt < STAY_HOME_MS) return;
     const cloud = clouds.find((c) => c.cloud?.autoSwitch);
     if (!cloud) return;
-    autoSwitched = true;
     showToast(`${paired.name} is offline. Switched to ${cloud.name}.`, "info");
     switchComputer(cloud.id);
   }, [paired, status, clouds]);
@@ -346,7 +347,15 @@ export function PhoneStatus() {
 
   if (paired?.cloud) {
     const back = home && (
-      <PillButton onClick={() => switchComputer(home.id)}>Back to {home.name}</PillButton>
+      <PillButton
+        onClick={() => {
+          // Chosen by hand while it may still be off: don't bounce straight back to the cloud.
+          stayedHomeAt = Date.now();
+          switchComputer(home.id);
+        }}
+      >
+        Back to {home.name}
+      </PillButton>
     );
     if (status === "connected")
       return (
@@ -395,7 +404,9 @@ export function PhoneStatus() {
   );
 }
 
-let autoSwitched = false;
+/** When the user last went back to the computer by hand; the cloud waits a while after that. */
+let stayedHomeAt = 0;
+const STAY_HOME_MS = 5 * 60_000;
 
 /** While on a cloud computer: whether its own computer is reachable again (checked each minute). */
 function useHomeOnline(home: Computer | undefined): boolean {
@@ -418,9 +429,15 @@ function useHomeOnline(home: Computer | undefined): boolean {
         s.close();
       };
     };
-    probe();
-    const t = setInterval(probe, 60_000);
+    // Not at once: right after the computer drops, the relay can still count it as there for
+    // about 45 s, which would bounce the phone straight back to a computer that's gone.
+    let t: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(() => {
+      probe();
+      t = setInterval(probe, 60_000);
+    }, 75_000);
     return () => {
+      clearTimeout(first);
       clearInterval(t);
       socket?.close();
     };

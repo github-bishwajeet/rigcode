@@ -1,5 +1,5 @@
 import type { CloudProject, CloudStatus, Project } from "@rigcode/contracts";
-import { CloudIcon, Copy, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
+import { CloudIcon, Copy, ExternalLink, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -40,9 +40,12 @@ function copy(text: string) {
   void navigator.clipboard.writeText(text).then(() => toast.success("Copied"));
 }
 
+type Act = (key: string, fn: () => Promise<unknown>, done?: string) => Promise<void>;
+
 /**
- * Settings → Cloud: a GitHub Codespace per project that carries on when this computer is off.
- * The phone switches to it, it works from a snapshot of this computer, and its work comes back.
+ * Settings → Cloud: one GitHub Codespace on the user's account that stands in for this computer,
+ * with every project, while it's off. The phone switches to it and carries on with the same
+ * threads; the agents are signed in there with this computer's logins; its work comes back.
  */
 export function CloudSettings() {
   const status = useRig((s) => s.cloud);
@@ -61,7 +64,7 @@ export function CloudSettings() {
     void load();
   }, [load]);
 
-  const act = async (key: string, fn: () => Promise<unknown>, done?: string) => {
+  const act: Act = async (key, fn, done) => {
     setBusy(key);
     try {
       await fn();
@@ -83,22 +86,35 @@ export function CloudSettings() {
   if (status.isCloud)
     return (
       <p className="px-4 py-4 text-[13px] text-muted-foreground">
-        This Rig is a cloud computer. Manage it from Rig on your own computer.
+        This Rig is the cloud computer. Manage it from Rig on your own computer.
       </p>
     );
 
   const withScope = status.accounts.filter((a) => a.codespaceScope);
+  const c = status.computer;
   const byProject = new Map(status.projects.map((p) => [p.projectId, p]));
   const list = Object.values(projects).sort((a, b) => a.name.localeCompare(b.name));
+  const asleep = c?.state === "Shutdown";
+
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: "Remove the cloud computer?",
+      description:
+        "Deletes its codespace and what Rig keeps for it in your rig-cloud repo (snapshots and sign-ins). Changes it made that you haven't brought back stay listed here. It won't be set up again by itself.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (ok) await act("remove", () => request({ type: "cloud.remove" }), "Removed");
+  };
 
   return (
     <>
       <div className="px-4 py-3 text-[13px] text-muted-foreground">
-        A cloud computer is a GitHub Codespace on your own GitHub account that keeps a project going
-        while this computer is off. Your phone switches to it, it starts from a snapshot of this
-        computer (uncommitted changes, threads, agent memory), and what it does comes back here.
-        GitHub gives personal accounts about 60 hours a month of it for free, and Rig puts it to
-        sleep when nothing is happening.
+        The cloud computer keeps your agents working while this computer is off. It's a GitHub
+        Codespace on your own GitHub account with all your projects: your phone switches to it and
+        carries on with the same threads, the agents are signed in with your logins from here, and
+        what it does comes back. GitHub includes 120 core hours a month on personal accounts (60
+        hours of this one), and Rig puts it to sleep when nothing is happening.
       </div>
 
       {!status.ghInstalled ? (
@@ -124,26 +140,144 @@ export function CloudSettings() {
         </Notice>
       ) : null}
 
-      {list.map((p) => (
-        <ProjectRow
-          key={p.id}
-          project={p}
-          cloud={byProject.get(p.id) ?? null}
-          progress={status.progress[p.id] ?? null}
-          error={status.errors[p.id] ?? null}
-          busy={busy}
-          canSetUp={withScope.length > 0}
-          act={act}
-        />
-      ))}
-
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium">Go to sleep after</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            With no agent working and no phone connected. Waking up takes about a minute.
+      <div className="space-y-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <CloudIcon className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px] font-medium">Cloud computer</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {status.progress ? (
+                <span className="flex items-center gap-1.5">
+                  <Spinner className="size-3" /> {status.progress}
+                </span>
+              ) : c ? (
+                <>
+                  {STATE[c.state ?? ""] ?? c.state ?? "Can't reach GitHub"} · {c.account}/rig-cloud
+                </>
+              ) : status.settings.autoSetup && !status.phonePaired ? (
+                "Set up by itself once you pair a phone"
+              ) : (
+                "Not set up"
+              )}
+            </div>
           </div>
+          {c ? (
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy !== null}
+                onClick={() =>
+                  void act("sync", () => request({ type: "cloud.sync" }), "Everything is uploaded")
+                }
+              >
+                {busy === "sync" ? <Spinner /> : <RefreshCw />} Sync
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={busy !== null}
+                onClick={() =>
+                  void act("wake", () => request({ type: asleep ? "cloud.wake" : "cloud.stop" }))
+                }
+              >
+                {asleep ? "Wake" : "Sleep"}
+              </Button>
+              {c.webUrl && (
+                <Button size="icon-xs" variant="ghost" asChild aria-label="Open in the browser">
+                  <a href={c.webUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink />
+                  </a>
+                </Button>
+              )}
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Remove"
+                disabled={busy !== null}
+                onClick={() => void remove()}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ) : (
+            !status.progress && (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={withScope.length === 0 || busy !== null}
+                onClick={() => void act("setup", () => request({ type: "cloud.setup" }))}
+              >
+                Set up
+              </Button>
+            )
+          )}
         </div>
+        {status.error && !status.progress && (
+          <p className="text-xs text-destructive">{status.error}</p>
+        )}
+        {c && (
+          <div className="flex items-start gap-2 text-xs text-muted-foreground">
+            <KeyRound className="mt-0.5 size-3.5 shrink-0" />
+            <div className="min-w-0 space-y-1">
+              <p>
+                {c.signIns.length
+                  ? `Signed in there: ${c.signIns.join(", ")}.`
+                  : "No agent sign-ins carried over yet."}{" "}
+                Logins travel encrypted; GitHub only sees ciphertext.
+              </p>
+              {c.signInProblems.map((p) => (
+                <p key={p} className="text-amber-700 dark:text-amber-300/90">
+                  {p}
+                </p>
+              ))}
+              {c.signInProblems.length > 0 && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void act(
+                      "signins",
+                      () => request({ type: "cloud.signIns" }),
+                      "Carrying them over",
+                    )
+                  }
+                >
+                  Try the sign-ins again
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {c &&
+        list.map((p) => (
+          <ProjectRow
+            key={p.id}
+            project={p}
+            cloud={byProject.get(p.id) ?? null}
+            busy={busy}
+            act={act}
+          />
+        ))}
+
+      <Row
+        title="Set up by itself"
+        detail="Once a phone is paired, Rig makes the cloud computer so the phone keeps working when this computer is off."
+      >
+        <Switch
+          checked={status.settings.autoSetup}
+          onCheckedChange={(on) =>
+            void act("settings", () => request({ type: "cloud.settings", autoSetup: on }))
+          }
+        />
+      </Row>
+      <Row
+        title="Go to sleep after"
+        detail="With no agent working and no phone connected. Waking up takes about a minute."
+      >
         <Select
           value={String(status.settings.idleMinutes)}
           onValueChange={(v) =>
@@ -161,152 +295,70 @@ export function CloudSettings() {
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium">Switch the phone by itself</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            When this computer is offline, the phone moves to the cloud computer, and back once this
-            computer is online again.
-          </div>
-        </div>
+      </Row>
+      <Row
+        title="Switch the phone by itself"
+        detail="When this computer is offline, the phone moves to the cloud computer, and back once this computer is online again."
+      >
         <Switch
           checked={status.settings.autoSwitch}
           onCheckedChange={(on) =>
             void act("settings", () => request({ type: "cloud.settings", autoSwitch: on }))
           }
         />
-      </div>
-      <div className="space-y-2 px-4 py-3 text-xs text-muted-foreground">
-        <p className="text-[13px] font-medium text-foreground">Signing the agents in</p>
-        <p>
-          The agents in the cloud need your sign-in once (Rig doesn't copy your logins there). Open
-          the codespace in the browser, or a terminal in a cloud thread on the phone, and run:
-        </p>
-        <CopyLine text="claude" note="Claude Code: then /login" />
-        <CopyLine text="codex login --device-auth" note="Codex" />
-        <CopyLine text="gemini" note="Gemini CLI" />
-      </div>
+      </Row>
     </>
+  );
+}
+
+function Row({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium">{title}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{detail}</div>
+      </div>
+      {children}
+    </div>
   );
 }
 
 function ProjectRow({
   project,
   cloud,
-  progress,
-  error,
   busy,
-  canSetUp,
   act,
 }: {
   project: Project;
   cloud: CloudProject | null;
-  progress: string | null;
-  error: string | null;
   busy: string | null;
-  canSetUp: boolean;
-  act: (key: string, fn: () => Promise<unknown>, done?: string) => Promise<void>;
+  act: Act;
 }) {
-  const id = project.id;
-  const remove = async () => {
-    const ok = await confirmAction({
-      title: `Remove ${project.name}'s cloud computer?`,
-      description:
-        "Deletes its codespace, the rig-cloud branch and its snapshots on GitHub. Changes it made that you haven't brought back stay on their rig-away branch.",
-      confirmLabel: "Remove",
-      destructive: true,
-    });
-    if (ok)
-      await act(`remove:${id}`, () => request({ type: "cloud.remove", projectId: id }), "Removed");
-  };
-  const asleep = cloud?.state === "Shutdown";
   return (
-    <div className="space-y-2 px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <CloudIcon className="size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{project.name}</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {progress ? (
-              <span className="flex items-center gap-1.5">
-                <Spinner className="size-3" /> {progress}
-              </span>
-            ) : cloud ? (
-              <>
-                {STATE[cloud.state ?? ""] ?? cloud.state ?? "Can't reach GitHub"} ·{" "}
-                {cloud.repo.owner}/{cloud.repo.repo} · snapshot {ago(cloud.lastSyncAt)}
-                {cloud.lastSyncError && (
-                  <span className="text-destructive"> · {cloud.lastSyncError}</span>
-                )}
-              </>
-            ) : (
-              "No cloud computer"
-            )}
-          </div>
-        </div>
-        {cloud ? (
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy !== null}
-              onClick={() =>
-                void act(
-                  `sync:${id}`,
-                  () => request({ type: "cloud.sync", projectId: id }),
-                  "Snapshot uploaded",
-                )
-              }
-            >
-              {busy === `sync:${id}` ? <Spinner /> : <RefreshCw />} Sync
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy !== null}
-              onClick={() =>
-                void act(`wake:${id}`, () =>
-                  request({ type: asleep ? "cloud.wake" : "cloud.stop", projectId: id }),
-                )
-              }
-            >
-              {asleep ? "Wake" : "Sleep"}
-            </Button>
-            {cloud.webUrl && (
-              <Button size="icon-xs" variant="ghost" asChild aria-label="Open in the browser">
-                <a href={cloud.webUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink />
-                </a>
-              </Button>
-            )}
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Remove"
-              disabled={busy !== null}
-              onClick={() => void remove()}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ) : (
-          !progress && (
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={!canSetUp || busy !== null}
-              onClick={() =>
-                void act(`setup:${id}`, () => request({ type: "cloud.setup", projectId: id }))
-              }
-            >
-              Set up
-            </Button>
-          )
-        )}
+    <div className="space-y-2 px-4 py-2.5 pl-11">
+      <div className="flex items-baseline gap-2 text-xs">
+        <span className="min-w-0 truncate text-[13px]">{project.name}</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {cloud?.unavailable ? (
+            <>Stays here: {cloud.unavailable}</>
+          ) : cloud?.lastSyncError ? (
+            <span className="text-destructive">{cloud.lastSyncError}</span>
+          ) : (
+            <>Snapshot {ago(cloud?.lastSyncAt ?? null)}</>
+          )}
+        </span>
       </div>
-      {error && !progress && <p className="text-xs text-destructive">{error}</p>}
-      {cloud?.pendingWork && <PendingWork projectId={id} cloud={cloud} busy={busy} act={act} />}
+      {cloud?.pendingWork && (
+        <PendingWork projectId={project.id} cloud={cloud} busy={busy} act={act} />
+      )}
     </div>
   );
 }
@@ -320,26 +372,26 @@ function PendingWork({
   projectId: string;
   cloud: CloudProject;
   busy: string | null;
-  act: (key: string, fn: () => Promise<unknown>, done?: string) => Promise<void>;
+  act: Act;
 }) {
   const work = cloud.pendingWork;
   if (!work) return null;
   const bring = (apply: boolean) =>
-    act(
-      `bring:${projectId}`,
-      async () => {
-        const r = await request<{ applied: boolean; conflicts: string[] }>({
-          type: "cloud.bringBack",
-          projectId,
-          apply,
-        });
-        if (r.conflicts.length)
-          toast.warning(
-            `Brought back with conflicts in ${r.conflicts.join(", ")}. Resolve them in the Changes panel.`,
-          );
-      },
-      apply ? "The cloud's changes are in your files" : `Left on ${work.branch}`,
-    );
+    act(`bring:${projectId}`, async () => {
+      const r = await request<{ applied: boolean; conflicts: string[]; branch?: string }>({
+        type: "cloud.bringBack",
+        projectId,
+        apply,
+      });
+      if (r.conflicts.length)
+        toast.warning(
+          `Brought back with conflicts in ${r.conflicts.join(", ")}. Resolve them in the Changes panel.`,
+        );
+      else
+        toast.success(
+          apply ? "The cloud's changes are in your files" : `Saved on the ${r.branch} branch`,
+        );
+    });
   return (
     <div className="space-y-2 rounded-lg border bg-background/60 p-3">
       <p className="text-[13px] font-medium">
@@ -354,8 +406,8 @@ function PendingWork({
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">
-        Its threads are already here. Bring the files into this project folder, or keep them on the{" "}
-        {work.branch} branch on GitHub to merge yourself.
+        Its threads are already here. Bring the files into this project folder, or put them on a
+        branch of their own to merge yourself.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy !== null} onClick={() => void bring(true)}>
@@ -368,7 +420,7 @@ function PendingWork({
           disabled={busy !== null}
           onClick={() => void bring(false)}
         >
-          Keep on the branch
+          Put on a branch
         </Button>
       </div>
     </div>

@@ -275,8 +275,9 @@ export class Store {
       .get(id) as Project | undefined;
   }
 
-  addProject(name: string, path: string): Project {
-    const p: Project = { id: randomUUID(), name, path, createdAt: Date.now() };
+  /** `id`: the cloud computer keeps each project's id from the computer it stands in for. */
+  addProject(name: string, path: string, id: string = randomUUID()): Project {
+    const p: Project = { id, name, path, createdAt: Date.now() };
     this.db
       .prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)")
       .run(p.id, p.name, p.path, p.createdAt);

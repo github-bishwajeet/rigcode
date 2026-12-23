@@ -205,7 +205,8 @@ export type ReviewRequestsResult = {
 
 /** Work the cloud computer did while this one was away, waiting to be brought back. */
 export type CloudWork = {
-  /** Branch on the project's GitHub repo with the cloud's commits. */
+  /** Branch with the cloud's commits: on the project's GitHub repo (before Rig 0.6.87), or a
+   * name inside the bundle the cloud left in the private rig-cloud repo. */
   branch: string;
   /** Commit the cloud started from (the snapshot of this computer's files). */
   base: string;
@@ -214,22 +215,33 @@ export type CloudWork = {
   /** Threads that got new messages in the cloud. */
   threads: number;
   at: number;
+  /** The commits came as a bundle (Rig 0.6.87 and later). */
+  bundle?: boolean;
 };
 
-/** One project's cloud computer (a GitHub Codespace on the user's account). */
+/** One project's place on the cloud computer. */
 export type CloudProject = {
   projectId: string;
-  repo: GitHubRepo;
+  lastSyncAt: number | null;
+  lastSyncError: string | null;
+  /** Cloud work not brought back yet. */
+  pendingWork: CloudWork | null;
+  /** Why this project can't be worked on in the cloud (null: it can). */
+  unavailable: string | null;
+};
+
+/** The cloud computer: one GitHub Codespace on the user's account that holds every project. */
+export type CloudComputer = {
   account: string;
   codespace: string;
   /** Codespace state from GitHub: Available, Shutdown, Starting, … (null: couldn't ask). */
   state: string | null;
   webUrl: string | null;
-  lastSyncAt: number | null;
-  lastSyncError: string | null;
-  /** Cloud work not brought back yet. */
-  pendingWork: CloudWork | null;
   setupAt: number;
+  /** Agents whose sign-in the cloud computer has, by name. */
+  signIns: string[];
+  /** Sign-ins that couldn't be carried over, in plain words. */
+  signInProblems: string[];
 };
 
 export type CloudSettings = {
@@ -237,6 +249,8 @@ export type CloudSettings = {
   idleMinutes: number;
   /** Phone: switch to the cloud computer by itself when this computer is offline. */
   autoSwitch: boolean;
+  /** Set the cloud computer up by itself once a phone is paired. */
+  autoSetup: boolean;
 };
 
 export type CloudStatus = {
@@ -244,17 +258,21 @@ export type CloudStatus = {
   /** Signed-in gh accounts and whether they can create codespaces. */
   accounts: { login: string; codespaceScope: boolean }[];
   settings: CloudSettings;
+  computer: CloudComputer | null;
   projects: CloudProject[];
   /** This Rig server is itself running in a cloud computer. */
   isCloud: boolean;
-  /** Setup in progress for a project: what it's doing now. */
-  progress: Record<string, string>;
-  /** Why the last setup of a project failed. */
-  errors: Record<string, string>;
+  /** Setup in progress: what it's doing now. */
+  progress: string | null;
+  /** Why the last setup failed. */
+  error: string | null;
+  /** A phone has been paired with this computer. */
+  phonePaired: boolean;
 };
 
-/** What a phone saves to reach (and wake) a project's cloud computer. */
+/** What a phone saves to reach (and wake) the cloud computer. */
 export type CloudPhoneComputer = {
+  /** "all": the one cloud computer for every project (older Rigs had one per project). */
   projectId: string;
   name: string;
   relay: { room: string; secret: string };
@@ -912,14 +930,16 @@ export const Command = z.discriminatedUnion("type", [
     projectId: z.string(),
     threadId: z.string().optional(),
   }),
-  /** Cloud computers (GitHub Codespaces) for projects, for when this computer is off. */
+  /** The cloud computer (one GitHub Codespace for all projects), for when this computer is off. */
   z.object({ type: z.literal("cloud.status") }),
-  z.object({ type: z.literal("cloud.setup"), projectId: z.string() }),
-  z.object({ type: z.literal("cloud.remove"), projectId: z.string() }),
+  z.object({ type: z.literal("cloud.setup"), projectId: z.string().optional() }),
+  z.object({ type: z.literal("cloud.remove"), projectId: z.string().optional() }),
   /** Uploads the snapshot now (one project, or all). */
   z.object({ type: z.literal("cloud.sync"), projectId: z.string().optional() }),
-  z.object({ type: z.literal("cloud.wake"), projectId: z.string() }),
-  z.object({ type: z.literal("cloud.stop"), projectId: z.string() }),
+  /** Carries the agents' sign-ins over again (and asks for the Keychain again after a Deny). */
+  z.object({ type: z.literal("cloud.signIns") }),
+  z.object({ type: z.literal("cloud.wake"), projectId: z.string().optional() }),
+  z.object({ type: z.literal("cloud.stop"), projectId: z.string().optional() }),
   /** Brings the cloud's work back: apply it to the files here, or leave it on its branch. */
   z.object({
     type: z.literal("cloud.bringBack"),
@@ -930,6 +950,7 @@ export const Command = z.discriminatedUnion("type", [
     type: z.literal("cloud.settings"),
     idleMinutes: z.number().int().min(5).max(240).optional(),
     autoSwitch: z.boolean().optional(),
+    autoSetup: z.boolean().optional(),
   }),
   /** For a paired phone: relay keys and wake details of every cloud computer. */
   z.object({ type: z.literal("cloud.phoneComputers") }),

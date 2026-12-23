@@ -161,7 +161,8 @@ export function saveCloudComputers(
   useComputers.setState((s) => {
     const others = s.computers.filter((c) => c.cloud?.from !== fromId);
     const mine = list.map((x): Computer => {
-      const id = `cloud-${x.projectId}`;
+      // One cloud computer for all projects (0.6.87 and later); older Rigs had one per project.
+      const id = x.projectId === "all" ? `cloud-${fromId}` : `cloud-${x.projectId}`;
       const had = s.computers.find((c) => c.id === id);
       return {
         id,

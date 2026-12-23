@@ -264,8 +264,19 @@ function CloudWorkNotice() {
   const projects = useRig((s) => s.projects);
   const [closed, setClosed] = useState<string | null>(null);
   const waiting = cloud?.projects.filter((p) => p.pendingWork) ?? [];
+  // A phone is paired but there's no cloud computer to carry on while this one is off.
+  if (cloud?.phonePaired && !cloud.computer && !cloud.progress && cloud.error && closed !== "setup")
+    return (
+      <StatusPill
+        icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
+        action={<PillButton onClick={() => openSettingsTab("cloud")}>Set up</PillButton>}
+        onDismiss={() => setClosed("setup")}
+      >
+        Your phone can't work while this computer is off until the cloud computer is set up
+      </StatusPill>
+    );
   if (!waiting.length) return null;
-  const names = waiting.map((p) => projects[p.projectId]?.name ?? p.repo.repo).join(", ");
+  const names = waiting.map((p) => projects[p.projectId]?.name ?? "a project").join(", ");
   // Closed for this list of projects; new work brings it back.
   if (closed === names) return null;
   return (

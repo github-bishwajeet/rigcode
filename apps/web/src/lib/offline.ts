@@ -153,6 +153,27 @@ export function clearPhoneCache(fromId: string | null) {
   });
 }
 
+/**
+ * Switching between a computer and its cloud computer: keep the projects, threads, drafts and
+ * queue, and give messages that were refused another go there. Only the messages are dropped:
+ * the other side numbers its own, so they're loaded fresh from it.
+ */
+export function carryOver() {
+  set((s) => ({
+    events: Object.fromEntries(
+      Object.keys(s.events)
+        .filter(isDraftId)
+        .map((id) => [id, s.events[id] ?? []]),
+    ),
+    queued: Object.fromEntries(
+      Object.entries(s.queued).map(([id, q]) => [id, q.map((m) => ({ ...m, failed: undefined }))]),
+    ),
+  }));
+  try {
+    localStorage.removeItem(EVENTS_KEY);
+  } catch {}
+}
+
 /** Drops what was set aside for a computer that's been forgotten. */
 export function dropOutbox(computerId: string) {
   try {

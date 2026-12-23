@@ -106,13 +106,22 @@ export function dropSecretHunks(patch: string): { patch: string; dropped: string
   return { patch: kept.join(""), dropped };
 }
 
+/**
+ * Where the cloud computer gets a project's code: its GitHub repo (with the gh account that can
+ * reach it), or, for a project that isn't on GitHub, a branch of the private rig-cloud repo this
+ * computer pushes the project's commits to.
+ */
+export type CodeSource =
+  | { kind: "github"; owner: string; repo: string; account: string }
+  | { kind: "rig-cloud"; branch: string };
+
 export type SnapshotMeta = {
   version: 1;
   generation: number;
   takenAt: number;
   computer: string;
   rigVersion: string;
-  project: { name: string; owner: string; repo: string };
+  project: { id: string; name: string; source: CodeSource };
   git: {
     branch: string | null;
     head: string | null;
@@ -139,8 +148,7 @@ export async function buildSnapshot(opts: {
   store: Store;
   project: Project;
   out: string;
-  owner: string;
-  repo: string;
+  source: CodeSource;
   computer: string;
   ackCloudExport: string | null;
   idleMinutes: number;
@@ -162,9 +170,13 @@ export async function buildSnapshot(opts: {
   let wip = false;
   let untracked = 0;
   if (head) {
-    unpushed = Number(
-      (await gitOut(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes"]))?.trim() ?? 0,
-    );
+    // Not on GitHub: the cloud gets every commit from the rig-cloud branch instead.
+    unpushed =
+      opts.source.kind === "rig-cloud"
+        ? 0
+        : Number(
+            (await gitOut(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes"]))?.trim() ?? 0,
+          );
     if (unpushed > 0) {
       const file = join(out, "git", "unpushed.bundle");
       const r = await run("git", ["bundle", "create", file, "HEAD", "--not", "--remotes"], {
@@ -282,7 +294,7 @@ export async function buildSnapshot(opts: {
     takenAt: Date.now(),
     computer: opts.computer,
     rigVersion: VERSION,
-    project: { name: project.name, owner: opts.owner, repo: opts.repo },
+    project: { id: project.id, name: project.name, source: opts.source },
     git: { branch, head, unpushed, wip, untracked },
     ackCloudExport: opts.ackCloudExport,
     settings: { idleMinutes: opts.idleMinutes },

@@ -1,7 +1,7 @@
 import { forget, parsePairCode, savePaired, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { hasNative, mobile, native } from "@/lib/native";
-import { clearPhoneCache, dropOutbox } from "@/lib/offline";
+import { carryOver, clearPhoneCache, dropOutbox } from "@/lib/offline";
 import { get, showToast } from "../../store";
 
 /** Pairs with the Mac in a scanned or pasted code and connects to it. */
@@ -54,11 +54,24 @@ export async function findWithAccount(quiet = false): Promise<boolean> {
   return true;
 }
 
+/**
+ * Moves the phone to another computer. Between a computer and its own cloud computer (the same
+ * projects and threads, by the same ids) nothing is set aside: what's queued goes to whichever
+ * one the phone is on, and the saved projects and threads stay on screen while it connects.
+ */
 export function switchComputer(id: string) {
-  const before = useComputers.getState().activeId;
+  const { activeId: before, computers } = useComputers.getState();
   if (before !== id) {
+    const from = computers.find((c) => c.id === before);
+    const to = computers.find((c) => c.id === id);
+    const family =
+      !!from &&
+      !!to &&
+      (to.cloud?.from === from.id || from.cloud?.from === to.id) &&
+      (to.cloud ?? from.cloud)?.projectId === "all";
     useComputers.setState({ activeId: id, problem: null });
-    clearPhoneCache(before);
+    if (family) carryOver();
+    else clearPhoneCache(before);
   }
   reconnect();
 }

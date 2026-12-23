@@ -426,23 +426,28 @@ export class Orchestrator {
         if (this.cloudRuntime) return this.cloudRuntime.status();
         return this.requireCloud().status(true);
       case "cloud.setup":
-        this.requireProject(cmd.projectId);
-        return this.withGit(async () => this.requireCloud().setup(cmd.projectId));
+        return this.withGit(async () => {
+          this.requireCloud().setup();
+          return this.requireCloud().status();
+        });
       case "cloud.remove":
-        return this.withGit(() => this.requireCloud().remove(cmd.projectId));
+        return this.withGit(() => this.requireCloud().remove());
       case "cloud.sync": {
         const cloud = this.requireCloud();
         return this.withGit(async () => {
           if (cmd.projectId) await cloud.sync(cmd.projectId, true);
-          else await cloud.syncAll("manual");
+          else await cloud.syncAll("manual", true);
           await (cmd.projectId ? cloud.check(cmd.projectId) : cloud.checkAll());
           return cloud.status();
         });
       }
+      case "cloud.signIns":
+        this.requireCloud().retrySignIns();
+        return this.requireCloud().status();
       case "cloud.wake":
-        return this.withGit(() => this.requireCloud().wake(cmd.projectId));
+        return this.withGit(() => this.requireCloud().wake());
       case "cloud.stop":
-        return this.withGit(() => this.requireCloud().stopCloud(cmd.projectId));
+        return this.withGit(() => this.requireCloud().stopCloud());
       case "cloud.bringBack": {
         const path = this.requireProject(cmd.projectId).path;
         return this.serial(path, () =>
@@ -453,8 +458,11 @@ export class Orchestrator {
         return this.requireCloud().setSettings({
           ...(cmd.idleMinutes !== undefined ? { idleMinutes: cmd.idleMinutes } : {}),
           ...(cmd.autoSwitch !== undefined ? { autoSwitch: cmd.autoSwitch } : {}),
+          ...(cmd.autoSetup !== undefined ? { autoSetup: cmd.autoSetup } : {}),
         });
       case "cloud.phoneComputers":
+        // A phone is asking: one is paired, so the cloud computer can be set up for it.
+        this.cloud?.notePhone();
         return this.cloud ? this.cloud.phoneComputers() : [];
       case "github.setup":
         return this.withGit(() =>
