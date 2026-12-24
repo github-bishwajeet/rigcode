@@ -31,6 +31,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { request } from "../lib/connection";
+import { mobile } from "../lib/native";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
 import {
@@ -187,14 +188,19 @@ export function CommandPalette() {
         toggleView("usage");
       },
     },
-    {
-      id: "models",
-      label: "Local models",
-      Icon: Boxes,
-      run: () => {
-        toggleView("models");
-      },
-    },
+    // Local models are set up on the computer, so the phone app doesn't offer them.
+    ...(mobile
+      ? []
+      : [
+          {
+            id: "models",
+            label: "Local models",
+            Icon: Boxes,
+            run: () => {
+              toggleView("models");
+            },
+          },
+        ]),
     {
       id: "activity",
       label: "Activity",

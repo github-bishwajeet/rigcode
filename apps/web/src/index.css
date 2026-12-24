@@ -58,7 +58,7 @@ body,
 .prose-rig > :last-child {
   margin-bottom: 0;
 }
-.prose-rig :is(p, ul, ol, blockquote, table, .rig-code) {
+.prose-rig :is(p, ul, ol, blockquote, .rig-table, .rig-code) {
   margin: 0.65rem 0;
 }
 .prose-rig li + li {
@@ -119,10 +119,68 @@ body,
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.prose-rig .rig-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
 .prose-rig table {
   border-collapse: collapse;
   width: 100%;
   font-size: 0.875rem;
+  /* Wrap cells at spaces but don't split words into one-letter columns: a table too wide for the
+     screen scrolls in .rig-table instead. */
+  overflow-wrap: break-word;
+}
+/* Images (Img.tsx): a shimmer in the image's own box while it loads, and a quiet tile instead of
+   the browser's broken-image icon when it can't. Theme colors, so both match light and dark. */
+.rig-img-shimmer {
+  display: inline-block;
+  color: transparent;
+  background-color: var(--muted);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: rig-img-shimmer 1.4s ease-in-out infinite;
+}
+.rig-img-fallback {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  overflow: hidden;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+.rig-img-fallback > svg {
+  width: min(1.5rem, 60%);
+  height: min(1.5rem, 60%);
+  flex-shrink: 0;
+}
+/* Images sized by their own pixels have no box until they load: give the shimmer and the
+   fallback one, and round it like the rest of the chat. */
+.rig-img-sized {
+  min-width: 10rem;
+  min-height: 7.5rem;
+  border-radius: var(--radius-lg);
+}
+@keyframes rig-img-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rig-img-shimmer {
+    animation: none;
+  }
 }
 .prose-rig th,
 .prose-rig td {

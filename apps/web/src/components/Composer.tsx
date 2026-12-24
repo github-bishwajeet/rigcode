@@ -31,6 +31,7 @@ import {
   useRig,
 } from "../store";
 import { PrBadge } from "./GitHubSection";
+import { Img } from "./Img";
 import { PlanPanel } from "./PlanPanel";
 import { AgentModelPicker, ModeToggle, WorktreeToggle } from "./ThreadControls";
 
@@ -456,7 +457,7 @@ export function Composer(props: {
               {images.map((img, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: two pastes can share a name
                 <div key={`${img.name}-${i}`} className="group/img relative">
-                  <img
+                  <Img
                     src={imageUrl(img)}
                     alt={img.name}
                     className="size-14 rounded-lg border object-cover"

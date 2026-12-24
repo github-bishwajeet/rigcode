@@ -49,6 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { request } from "../lib/connection";
 import { prefillComposer } from "../lib/shortcuts";
+import { Img } from "./Img";
 
 const LAST_KEY = "rig.slack.channel";
 const ACTIVE_KEY = "rig.slack.activeOnly";
@@ -926,9 +927,10 @@ function ImageThumb({
       )}
     >
       {blob ? (
-        <img
+        <Img
           src={blob.url}
           alt={f.name}
+          sized={single}
           className={cn(single ? "max-h-72 w-auto" : "size-full object-cover")}
         />
       ) : (
@@ -1062,7 +1064,12 @@ function FileViewer({ f, onClose }: { f: SlackFileInfo; onClose: () => void }) {
           ) : !blob ? (
             <Spinner className="size-5" />
           ) : isImage(f) ? (
-            <img src={blob.url} alt={f.name} className="max-h-full max-w-full object-contain" />
+            <Img
+              src={blob.url}
+              alt={f.name}
+              sized
+              className="max-h-full max-w-full object-contain"
+            />
           ) : f.mimetype === "application/pdf" ? (
             <iframe src={blob.url} title={f.name} className="size-full bg-white" />
           ) : f.mimetype.startsWith("video/") ? (

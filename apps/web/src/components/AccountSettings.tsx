@@ -24,6 +24,7 @@ import {
 } from "../lib/clerk-handoff";
 import { request } from "../lib/connection";
 import { desktop } from "../lib/desktop";
+import { Img } from "./Img";
 
 type Busy =
   | "google"
@@ -438,7 +439,7 @@ function AccountSettingsLive() {
         <div className="flex items-start justify-between gap-6 px-4 py-3">
           <div className="flex min-w-0 items-start gap-3">
             {authedUser.imageUrl ? (
-              <img src={authedUser.imageUrl} alt="" className="size-8 shrink-0 rounded-full" />
+              <Img src={authedUser.imageUrl} alt="" className="size-8 shrink-0 rounded-full" />
             ) : (
               <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
                 <UserRound className="size-4 text-muted-foreground" />

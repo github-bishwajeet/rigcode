@@ -24,6 +24,7 @@ import {
   normalizeLocalPath,
   PathChip,
 } from "../lib/pathify";
+import { Img } from "./Img";
 import { ServerImg } from "./ServerImg";
 
 const CwdContext = createContext("");
@@ -74,7 +75,9 @@ function SvgPreview({ code }: { code: string }) {
     return URL.createObjectURL(blob);
   }, [code]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt="" className="my-2 max-h-80 max-w-full bg-background object-contain" />;
+  return (
+    <Img src={url} alt="" sized className="my-2 max-h-80 max-w-full bg-background object-contain" />
+  );
 }
 
 function MdImage({ src, alt }: { src?: string; alt?: string }) {
@@ -98,6 +101,7 @@ function MdImage({ src, alt }: { src?: string; alt?: string }) {
     <ServerImg
       src={src}
       alt={alt ?? ""}
+      sized
       className="my-2 max-h-96 max-w-full bg-background object-contain"
     />
   );
@@ -171,6 +175,13 @@ const components = {
     <li>
       <MdText>{children}</MdText>
     </li>
+  ),
+  // A wide table scrolls sideways inside its own box, like a code block, instead of stretching
+  // the whole thread past the screen (most visible on a phone).
+  table: ({ children }: { children?: ReactNode }) => (
+    <div className="rig-table">
+      <table>{children}</table>
+    </div>
   ),
   td: ({ children }: { children?: ReactNode }) => (
     <td>

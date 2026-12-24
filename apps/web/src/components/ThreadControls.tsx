@@ -31,6 +31,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { run } from "../lib/connection";
+import { mobile } from "../lib/native";
 import { displayName, rememberProvider } from "../lib/providers";
 import { selectThread, set, useRig } from "../store";
 import { ProviderIcon } from "./ProviderIcon";
@@ -325,7 +326,8 @@ export function AgentModelPicker({
                   {thread.model === m.id && local && <Check className="ml-auto" />}
                 </CommandItem>
               ))}
-              {localModels.length === 0 && (
+              {/* Downloading models happens on the computer, not from the phone. */}
+              {localModels.length === 0 && !mobile && (
                 <CommandItem
                   value="local models download"
                   onSelect={() => {

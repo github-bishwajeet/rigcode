@@ -257,9 +257,12 @@ function WideSidebarFrame() {
             <IconButton label="Usage (⌘U)" side="right" onClick={() => set({ view: "usage" })}>
               <ChartColumn className="size-4" />
             </IconButton>
-            <IconButton label="Local models" side="right" onClick={() => set({ view: "models" })}>
-              <Boxes className="size-4" />
-            </IconButton>
+            {/* Local models run on the computer and are set up there, not from the phone. */}
+            {!mobile && (
+              <IconButton label="Local models" side="right" onClick={() => set({ view: "models" })}>
+                <Boxes className="size-4" />
+              </IconButton>
+            )}
             <IconButton label="Activity" side="right" onClick={() => set({ view: "activity" })}>
               <ActivityIcon className="size-4" />
             </IconButton>
@@ -557,17 +560,20 @@ export function Sidebar() {
           <ChartColumn /> Usage
           <Kbd className="ml-auto opacity-50">⌘U</Kbd>
         </Button>
-        <Button
-          variant="ghost"
-          onClick={() => set({ view: "models" })}
-          title="Free models that run on this computer"
-          className={cn(
-            "w-full justify-start px-2.5 text-[13px] font-medium text-muted-foreground",
-            view === "models" && "bg-sidebar-accent text-sidebar-accent-foreground",
-          )}
-        >
-          <Boxes /> Local models
-        </Button>
+        {/* Local models run on the computer and are set up there, not from the phone. */}
+        {!mobile && (
+          <Button
+            variant="ghost"
+            onClick={() => set({ view: "models" })}
+            title="Free models that run on this computer"
+            className={cn(
+              "w-full justify-start px-2.5 text-[13px] font-medium text-muted-foreground",
+              view === "models" && "bg-sidebar-accent text-sidebar-accent-foreground",
+            )}
+          >
+            <Boxes /> Local models
+          </Button>
+        )}
         <Button
           variant="ghost"
           onClick={() => set({ view: "activity" })}

@@ -160,6 +160,10 @@ function MediaTile({
   );
 }
 
+/** Preview buttons: solid theme colors with a border and shadow, visible over light or dark images. */
+const LIGHTBOX_BUTTON =
+  "grid place-items-center rounded-full border bg-background/90 text-foreground shadow-lg backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 function MediaLightbox({
   items,
   index,
@@ -200,11 +204,12 @@ function MediaLightbox({
       aria-label="Media preview"
       onClick={onClose}
     >
+      {/* In the corner, not over the image, and solid in the app's theme so it reads on any picture. */}
       <button
         type="button"
         title="Close"
-        className="absolute z-10 rounded-md p-2 text-white/80 hover:bg-white/10 hover:text-white"
-        style={{ top: 100, right: 100 }}
+        aria-label="Close preview"
+        className={cn(LIGHTBOX_BUTTON, "absolute top-4 right-4 z-10 size-10")}
         onClick={(e) => {
           e.stopPropagation();
           onClose();
@@ -222,16 +227,18 @@ function MediaLightbox({
           <button
             type="button"
             title="Previous"
-            className="absolute left-4 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
+            aria-label="Previous"
+            className={cn(LIGHTBOX_BUTTON, "absolute left-3 z-10 size-10")}
             onClick={() => onIndex((index - 1 + total) % total)}
           >
-            <ChevronLeft className="size-8" />
+            <ChevronLeft className="size-5" />
           </button>
         )}
         <ServerImg
           key={item.id}
           src={item.url}
           alt=""
+          sized
           className="max-h-[calc(100vh-10rem)] max-w-[calc(100vw-8rem)] object-contain"
           onError={() => onFailed(item.id)}
         />
@@ -239,17 +246,22 @@ function MediaLightbox({
           <button
             type="button"
             title="Next"
-            className="absolute right-4 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
+            aria-label="Next"
+            className={cn(LIGHTBOX_BUTTON, "absolute right-3 z-10 size-10")}
             onClick={() => onIndex((index + 1) % total)}
           >
-            <ChevronRight className="size-8" />
+            <ChevronRight className="size-5" />
           </button>
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-sm text-white/80 tabular-nums">
-        {index + 1} / {total}
-      </div>
+      {total > 1 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center">
+          <span className="rounded-full border bg-background/90 px-3 py-1 text-xs text-foreground tabular-nums shadow-md backdrop-blur">
+            {index + 1} / {total}
+          </span>
+        </div>
+      )}
     </div>,
     document.body,
   );
