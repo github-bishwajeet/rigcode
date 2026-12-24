@@ -1,6 +1,6 @@
 {
   "name": "@rigcode/web",
-  "version": "0.6.89",
+  "version": "0.6.90",
   "private": true,
   "type": "module",
   "scripts": {
