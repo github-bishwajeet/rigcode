@@ -1,4 +1,4 @@
-import { type ChildProcess, fork } from "node:child_process";
+import { type ChildProcess, execFile, fork } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
@@ -17,7 +17,7 @@ import {
   crashPlatform,
   scrubStack,
 } from "@rigcode/contracts/crash";
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, shell } from "electron";
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
 import { loadShellEnv } from "./shell-env";
 import { Updater, type UpdateState } from "./updater";
@@ -638,6 +638,9 @@ if (!app.requestSingleInstanceLock()) {
 
   // Only Rig's own data folder, never a path the page picks.
   ipcMain.handle("rig:reveal-data", () => shell.openPath(dataDir).then((err) => !err));
+  // Voice input in the composer uses the system's own, free dictation: it types into the text
+  // field the page just focused. Nothing is recorded or sent by Rig itself.
+  ipcMain.handle("rig:dictate", () => startSystemDictation());
 
   ipcMain.handle("rig:open-external", (_e, url: unknown) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return false;
@@ -731,4 +734,26 @@ if (!app.requestSingleInstanceLock()) {
     writer.stop();
     server?.kill("SIGTERM");
   });
+}
+
+/** Windows voice typing opens with Win+H; this presses it (fixed arguments, no user input). */
+const WIN_VOICE_TYPING = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class K { [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); }'; [K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero); [K]::keybd_event(0x48,0,0,[UIntPtr]::Zero); [K]::keybd_event(0x48,0,2,[UIntPtr]::Zero); [K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)`;
+
+/** macOS Dictation or Windows voice typing, into the focused field. False where there's neither. */
+function startSystemDictation(): Promise<boolean> {
+  if (process.platform === "darwin") {
+    // The same action as Edit → Start Dictation.
+    Menu.sendActionToFirstResponder("startDictation:");
+    return Promise.resolve(true);
+  }
+  if (process.platform === "win32")
+    return new Promise((resolve) =>
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", WIN_VOICE_TYPING],
+        { windowsHide: true, timeout: 10_000 },
+        (err) => resolve(!err),
+      ),
+    );
+  return Promise.resolve(false);
 }

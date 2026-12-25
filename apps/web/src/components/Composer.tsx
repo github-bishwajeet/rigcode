@@ -1,12 +1,18 @@
 import {
+  DOCUMENT_EXTS,
+  DOCUMENT_TYPES,
+  documentExt,
+  type FileUpload,
   IMAGE_TYPES,
   type ImageUpload,
+  MAX_FILE_BYTES,
+  MAX_FILES,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   type Thread,
   type ThreadEvent,
 } from "@rigcode/contracts";
-import { ArrowUp, File, ListPlus, Paperclip, Slash, Square, X } from "lucide-react";
+import { ArrowUp, File, ListPlus, Mic, Paperclip, Slash, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   InputGroup,
@@ -20,6 +26,7 @@ import { mobile } from "../lib/native";
 import { drainQueue, isDraftId, retryQueued } from "../lib/offline";
 import { createThread } from "../lib/providers";
 import { FOCUS_COMPOSER_EVENT, PREFILL_COMPOSER_EVENT } from "../lib/shortcuts";
+import { startVoice, voiceKind } from "../lib/voice";
 import {
   composerDraft,
   get,
@@ -30,12 +37,22 @@ import {
   showToast,
   useRig,
 } from "../store";
+import { FileChip } from "./FileChip";
 import { PrBadge } from "./GitHubSection";
 import { Img } from "./Img";
 import { PlanPanel } from "./PlanPanel";
 import { AgentModelPicker, ModeToggle, WorktreeToggle } from "./ThreadControls";
 
 const NO_QUEUE: Queued[] = [];
+
+/** "2 images", "1 file", "1 image, 3 files". */
+function attachmentCount(images: number, files: number): string {
+  const parts = [
+    images ? `${images} image${images === 1 ? "" : "s"}` : "",
+    files ? `${files} file${files === 1 ? "" : "s"}` : "",
+  ];
+  return parts.filter(Boolean).join(", ");
+}
 
 /** Reads a picked, pasted or dropped file as an upload, or explains why it can't be sent. */
 function readImage(file: File): Promise<ImageUpload> {
@@ -57,16 +74,45 @@ function readImage(file: File): Promise<ImageUpload> {
   });
 }
 
+/** Reads a picked, pasted or dropped document (PDF, Office, text) as an upload. */
+function readDocument(file: File): Promise<FileUpload> {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_FILE_BYTES) return reject(new Error(`${file.name} is larger than 10 MB`));
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve({ name: file.name, data: String(reader.result).replace(/^data:[^,]*,/, "") });
+    reader.onerror = () => reject(new Error(`Couldn't read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** What the file picker offers: images, and documents by type and extension (phones need both). */
+const ACCEPT = [
+  ...IMAGE_TYPES,
+  ...new Set(Object.values(DOCUMENT_TYPES)),
+  ...DOCUMENT_EXTS.map((ext) => `.${ext}`),
+].join(",");
+
+/** Bytes in a base64 string, without decoding it. */
+const base64Bytes = (data: string) =>
+  Math.floor((data.length * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+
+const isImage = (file: File) => (IMAGE_TYPES as readonly string[]).includes(file.type);
+
 export const imageUrl = (u: { mediaType: string; data: string }) =>
   `data:${u.mediaType};base64,${u.data}`;
 
-async function sendMessage(threadId: string, item: { text: string; images: ImageUpload[] }) {
+async function sendMessage(
+  threadId: string,
+  item: { text: string; images: ImageUpload[]; files: FileUpload[] },
+) {
   try {
     await request({
       type: "turn.send",
       threadId,
       text: item.text,
       ...(item.images.length ? { images: item.images } : {}),
+      ...(item.files.length ? { files: item.files } : {}),
     });
     return true;
   } catch (err) {
@@ -154,6 +200,7 @@ export function Composer(props: {
   // Seeded from what was left unsent in this thread (the Composer remounts per thread).
   const [text, setText] = useState(() => composerDraft(thread.id).text);
   const [images, setImages] = useState<ImageUpload[]>(() => composerDraft(thread.id).images);
+  const [docs, setDocs] = useState<FileUpload[]>(() => composerDraft(thread.id).files);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [highlight, setHighlight] = useState(0);
@@ -164,10 +211,32 @@ export function Composer(props: {
   const running = thread.status === "running";
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const voice = voiceKind();
+  const [listening, setListening] = useState(false);
+  const stopVoice = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopVoice.current?.(), []);
+
+  /** Voice input: what's heard goes after what's already typed. */
+  const toggleVoice = () => {
+    if (listening) return stopVoice.current?.();
+    const base = text && !/\s$/.test(text) ? `${text} ` : text;
+    // Mac and Windows dictation type into the focused field. On a phone, focusing would just
+    // pop the keyboard over the words appearing.
+    if (voice === "system") input.current?.focus();
+    else setListening(true);
+    stopVoice.current = startVoice({
+      onText: (heard) => setText(base + heard),
+      onEnd: () => {
+        setListening(false);
+        stopVoice.current = null;
+      },
+      onError: (message) => showToast(message),
+    });
+  };
 
   useEffect(() => {
-    saveComposerDraft(thread.id, { text, images });
-  }, [thread.id, text, images]);
+    saveComposerDraft(thread.id, { text, images, files: docs });
+  }, [thread.id, text, images, docs]);
 
   // Desktop: ready to type. Phone: opening a thread shouldn't pop the keyboard over it.
   useEffect(() => {
@@ -206,17 +275,34 @@ export function Composer(props: {
   const clear = () => {
     setText("");
     setImages([]);
+    setDocs([]);
   };
 
   const addFiles = async (list: Iterable<File>) => {
-    const room = MAX_IMAGES - images.length;
-    const picked = [...list].slice(0, Math.max(0, room));
-    if (!picked.length && room <= 0) return showToast(`Up to ${MAX_IMAGES} images per message`);
-    const results = await Promise.allSettled(picked.map(readImage));
-    const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-    const failed = results.find((r) => r.status === "rejected");
+    const all = [...list];
+    // Only images and documents. Programs, app packages, archives and other binaries are refused
+    // here and again on the computer, which checks what's inside.
+    const refused = all.find((f) => !isImage(f) && !documentExt(f.name));
+    if (refused)
+      showToast(
+        `${refused.name || "That file"} can't be attached. Rig takes images, PDFs, Office files and text files.`,
+      );
+    const imageRoom = Math.max(0, MAX_IMAGES - images.length);
+    const docRoom = Math.max(0, MAX_FILES - docs.length);
+    const pickedImages = all.filter(isImage);
+    const pickedDocs = all.filter((f) => !isImage(f) && documentExt(f.name));
+    if (pickedImages.length > imageRoom) showToast(`Up to ${MAX_IMAGES} images per message`);
+    if (pickedDocs.length > docRoom) showToast(`Up to ${MAX_FILES} files per message`);
+    const [imageResults, docResults] = await Promise.all([
+      Promise.allSettled(pickedImages.slice(0, imageRoom).map(readImage)),
+      Promise.allSettled(pickedDocs.slice(0, docRoom).map(readDocument)),
+    ]);
+    const failed = [...imageResults, ...docResults].find((r) => r.status === "rejected");
     if (failed) showToast((failed as PromiseRejectedResult).reason.message);
-    if (ok.length) setImages((cur) => [...cur, ...ok].slice(0, MAX_IMAGES));
+    const okImages = imageResults.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const okDocs = docResults.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (okImages.length) setImages((cur) => [...cur, ...okImages].slice(0, MAX_IMAGES));
+    if (okDocs.length) setDocs((cur) => [...cur, ...okDocs].slice(0, MAX_FILES));
   };
 
   // ----- @-mentions and slash commands -----
@@ -292,8 +378,8 @@ export function Composer(props: {
 
   const submit = async () => {
     const value = text.trim();
-    if ((!value && !images.length) || (!connected && !mobile)) return;
-    const item = { id: crypto.randomUUID(), text: value, images };
+    if ((!value && !images.length && !docs.length) || (!connected && !mobile)) return;
+    const item = { id: crypto.randomUUID(), text: value, images, files: docs };
     clear();
     // Phone app: every message goes through the outbox, so one sent as the computer went away
     // isn't lost. It's sent from there right away when the computer is reachable.
@@ -307,6 +393,7 @@ export function Composer(props: {
     if (!(await sendMessage(thread.id, item))) {
       setText(value); // give it back so nothing is lost
       setImages(item.images);
+      setDocs(item.files);
     }
   };
 
@@ -350,7 +437,7 @@ export function Composer(props: {
     }
   };
 
-  const empty = !text.trim() && !images.length;
+  const empty = !text.trim() && !images.length && !docs.length;
 
   return (
     <div className="px-5 pt-1 pb-3">
@@ -398,11 +485,11 @@ export function Composer(props: {
                   <span className="shrink-0">{i === 0 ? "Next" : `Then`}</span>
                 )}
                 <span className="truncate text-foreground/80">
-                  {q.text || `${q.images.length} image${q.images.length === 1 ? "" : "s"}`}
+                  {q.text || attachmentCount(q.images.length, q.files?.length ?? 0)}
                 </span>
-                {q.images.length > 0 && q.text && (
+                {q.text && q.images.length + (q.files?.length ?? 0) > 0 && (
                   <span className="shrink-0">
-                    +{q.images.length} image{q.images.length === 1 ? "" : "s"}
+                    +{attachmentCount(q.images.length, q.files?.length ?? 0)}
                   </span>
                 )}
                 {q.failed && (
@@ -452,8 +539,17 @@ export function Composer(props: {
             dragging && "ring-2 ring-foreground/10",
           )}
         >
-          {images.length > 0 && (
+          {(images.length > 0 || docs.length > 0) && (
             <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-3 pt-3">
+              {docs.map((doc, i) => (
+                <FileChip
+                  // biome-ignore lint/suspicious/noArrayIndexKey: two files can share a name
+                  key={`${doc.name}-${i}`}
+                  name={doc.name}
+                  size={base64Bytes(doc.data)}
+                  onRemove={() => setDocs((cur) => cur.filter((_, j) => j !== i))}
+                />
+              ))}
               {images.map((img, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: two pastes can share a name
                 <div key={`${img.name}-${i}`} className="group/img relative">
@@ -507,7 +603,7 @@ export function Composer(props: {
               <input
                 ref={picker}
                 type="file"
-                accept={IMAGE_TYPES.join(",")}
+                accept={ACCEPT}
                 multiple
                 hidden
                 onChange={(e) => {
@@ -518,8 +614,8 @@ export function Composer(props: {
               <InputGroupButton
                 size="icon-sm"
                 variant="ghost"
-                aria-label="Attach files"
-                title="Attach files"
+                aria-label="Attach images or files"
+                title="Attach images, PDFs, Office or text files"
                 onClick={() => picker.current?.click()}
                 className="size-7 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground sm:h-6 sm:w-6"
               >
@@ -531,13 +627,37 @@ export function Composer(props: {
             <span className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1">
               <AgentModelPicker thread={thread} events={events} />
               <ModeToggle thread={thread} agent={agent} />
+              {voice && (
+                <InputGroupButton
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={listening ? "Stop voice input" : "Voice input"}
+                  aria-pressed={listening}
+                  title={
+                    listening
+                      ? "Listening… tap to stop"
+                      : voice === "system"
+                        ? "Dictate with your computer's voice typing"
+                        : "Voice input"
+                  }
+                  onClick={toggleVoice}
+                  // Round and the same size as Send beside it, so the two read as a pair.
+                  className={cn(
+                    "ml-1.5 size-7 shrink-0 rounded-full bg-foreground/[0.07] text-foreground/80 transition-colors hover:bg-foreground/[0.12] hover:text-foreground sm:size-7",
+                    listening &&
+                      "rig-listening bg-destructive/90 text-white hover:bg-destructive hover:text-white dark:bg-destructive/90",
+                  )}
+                >
+                  <Mic className="size-3.5" />
+                </InputGroupButton>
+              )}
               {running && empty ? (
                 <InputGroupButton
                   variant="destructive"
                   size="icon-sm"
                   aria-label="Stop"
                   onClick={() => run({ type: "turn.interrupt", threadId: thread.id })}
-                  className="ml-1.5 size-7 rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 hover:bg-destructive hover:text-white sm:size-7"
+                  className="ml-1.5 size-7 rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 hover:bg-destructive hover:text-white sm:size-7 dark:bg-destructive/90 dark:hover:bg-destructive"
                 >
                   <Square fill="currentColor" className="size-3" />
                 </InputGroupButton>

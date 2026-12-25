@@ -67,7 +67,7 @@ const DESKTOP_QUEUE_KEY = "rig.queue";
 
 /**
  * The desktop window keeps its queue across a reload (or the reload after a crash). Only the text
- * is kept: images can be large, so a queued message with images keeps only its text.
+ * is kept: images and documents can be large, so a queued message keeps only its text.
  */
 function keepDesktopQueue() {
   const saved = read<Record<string, Queued[]>>(DESKTOP_QUEUE_KEY, {});
@@ -77,7 +77,7 @@ function keepDesktopQueue() {
     const queued = Object.fromEntries(
       Object.entries(s.queued)
         .filter(([, q]) => q.length)
-        .map(([id, q]) => [id, q.map((m) => ({ ...m, images: [] }))]),
+        .map(([id, q]) => [id, q.map((m) => ({ ...m, images: [], files: [] }))]),
     );
     try {
       if (Object.keys(queued).length)
@@ -299,6 +299,7 @@ export function drainQueue(threadId: string) {
     threadId,
     text: next.text,
     ...(next.images.length ? { images: next.images } : {}),
+    ...(next.files?.length ? { files: next.files } : {}),
     clientId: next.id,
   })
     .then(() =>

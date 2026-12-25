@@ -2,10 +2,12 @@ import { ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
+  type TouchEvent,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -160,6 +162,10 @@ function MediaTile({
   );
 }
 
+/** How far a swipe must go to change picture, and to close the preview. */
+const SWIPE_PX = 50;
+const SWIPE_CLOSE_PX = 90;
+
 /** Preview buttons: solid theme colors with a border and shadow, visible over light or dark images. */
 const LIGHTBOX_BUTTON =
   "grid place-items-center rounded-full border bg-background/90 text-foreground shadow-lg backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -179,6 +185,30 @@ function MediaLightbox({
 }) {
   const item = items[index]!;
   const total = items.length;
+  // Touch: swipe sideways for the next or previous picture, down to close. The picture follows
+  // the finger, and springs back when the swipe is too short.
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const sideways = drag ? Math.abs(drag.x) > Math.abs(drag.y) : false;
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0];
+    touchStart.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    const s = touchStart.current;
+    const t = e.touches[0];
+    if (s && t) setDrag({ x: t.clientX - s.x, y: t.clientY - s.y });
+  };
+  const onTouchEnd = () => {
+    const d = drag;
+    touchStart.current = null;
+    setDrag(null);
+    if (!d) return;
+    if (Math.abs(d.x) > Math.abs(d.y)) {
+      if (total > 1 && d.x <= -SWIPE_PX) onIndex((index + 1) % total);
+      else if (total > 1 && d.x >= SWIPE_PX) onIndex((index - 1 + total) % total);
+    } else if (d.y >= SWIPE_CLOSE_PX) onClose();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -220,8 +250,12 @@ function MediaLightbox({
 
       {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: only stops backdrop clicks from closing */}
       <div
-        className="flex h-full items-center justify-center px-16"
+        className="flex h-full touch-none items-center justify-center px-16"
         onClick={(e) => e.stopPropagation()}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
       >
         {total > 1 && (
           <button
@@ -234,14 +268,31 @@ function MediaLightbox({
             <ChevronLeft className="size-5" />
           </button>
         )}
-        <ServerImg
-          key={item.id}
-          src={item.url}
-          alt=""
-          sized
-          className="max-h-[calc(100vh-10rem)] max-w-[calc(100vw-8rem)] object-contain"
-          onError={() => onFailed(item.id)}
-        />
+        <div
+          className={cn(
+            "flex items-center justify-center",
+            !drag && "transition-[transform,opacity] duration-200 ease-out",
+          )}
+          style={
+            drag
+              ? sideways
+                ? { transform: `translateX(${drag.x}px)` }
+                : {
+                    transform: `translateY(${Math.max(0, drag.y)}px)`,
+                    opacity: 1 - Math.min(0.6, Math.max(0, drag.y) / 400),
+                  }
+              : undefined
+          }
+        >
+          <ServerImg
+            key={item.id}
+            src={item.url}
+            alt=""
+            sized
+            className="max-h-[calc(100vh-10rem)] max-w-[calc(100vw-8rem)] object-contain"
+            onError={() => onFailed(item.id)}
+          />
+        </div>
         {total > 1 && (
           <button
             type="button"

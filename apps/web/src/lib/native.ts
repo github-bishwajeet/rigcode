@@ -12,6 +12,8 @@ type Shell = {
   version: string;
   /** JSON `{ host, port, token }` the old native screens saved (app ≤ 0.6.53). */
   legacyPair?: string | null;
+  /** Whether the phone is set to dark mode when the page loaded (app ≥ 0.6.91). */
+  dark?: boolean | null;
 };
 
 const shell = (window as unknown as { rigNativeShell?: Shell }).rigNativeShell;
@@ -26,6 +28,9 @@ export const mobile: boolean = (() => {
     return false;
   }
 })();
+
+/** The phone's dark-mode setting at load, or null when unknown. Later changes arrive as "scheme" events. */
+export const nativeDark: boolean | null = typeof shell?.dark === "boolean" ? shell.dark : null;
 
 /** Version of the installed phone app, or null in a browser. */
 export const nativeVersion = shell?.version ?? null;
@@ -58,6 +63,12 @@ type Calls = {
   openUrl: [{ url: string }, boolean];
   setStatusBar: [{ dark: boolean }, boolean];
   exitApp: [Record<string, never>, boolean];
+  /** Reads text with the phone's own voice; resolves when it finishes or is stopped. */
+  speak: [{ text: string; rate: number }, boolean];
+  stopSpeaking: [Record<string, never>, boolean];
+  /** Voice input; "speech" events carry the words so far, the answer is the final text. */
+  listen: [{ lang: string }, string];
+  stopListening: [Record<string, never>, boolean];
 };
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };

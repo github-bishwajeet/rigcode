@@ -9,7 +9,6 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
-  Brain,
   Check,
   ChevronRight,
   CircleAlert,
@@ -32,7 +31,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import { useSettings } from "@/lib/settings";
-import { speakText } from "@/lib/speech";
+import { canReadAloud, speakText } from "@/lib/speech";
 import { thinkingWord } from "@/lib/thinking-words";
 import { cn } from "@/lib/utils";
 import { loadThread, request, run } from "../lib/connection";
@@ -51,13 +50,16 @@ import {
 import { selectThread, set, showToast, useRig } from "../store";
 import { ChangesPanel } from "./ChangesPanel";
 import { Composer } from "./Composer";
+import { FileChip } from "./FileChip";
 import { IconButton } from "./IconButton";
 import { Markdown } from "./Markdown";
 import { MediaGalleryProvider, MediaGrid } from "./MediaGallery";
 import { MenuButton } from "./mobile/MenuButton";
+import { CloudHeaderButton } from "./mobile/PairPhone";
 import { ProviderIcon } from "./ProviderIcon";
 import { RenameInput } from "./RenameInput";
 import { TerminalPanel } from "./TerminalPanel";
+import { ThoughtIcon } from "./ThoughtIcon";
 import { AgentModelPicker, Hint } from "./ThreadControls";
 import { type FindMatch, revealFindMatch, ThreadFindBar } from "./ThreadFind";
 import { ThreadIntegrations } from "./ThreadIntegrations";
@@ -483,6 +485,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
               )}
             >
               <MenuButton />
+              <CloudHeaderButton />
               <div className="flex min-w-0 flex-1 items-center gap-1 text-xs">
                 {project && (
                   <>
@@ -1022,8 +1025,8 @@ function Activity(props: {
   if (last?.type === "tool.call" && !results.has(last.toolUseId)) return null;
   if (last?.type === "approval.requested") return null;
   const tail = thinking.trim().split("\n").filter(Boolean).slice(-3).join("\n");
-  const liveIssue =
-    overdue && connStatus !== "connected" ? "Connection lost — reconnecting…" : healthIssue;
+  const reconnecting = overdue && connStatus !== "connected";
+  const liveIssue = reconnecting ? "Reconnecting" : healthIssue;
   const word = thinkingWord(seconds);
   const label = tail
     ? "Thinking"
@@ -1040,19 +1043,70 @@ function Activity(props: {
         )}
       </div>
       {overdue && (healthChecking || liveIssue) && (
-        <div
-          className={cn(
-            "text-2xs",
-            liveIssue ? "text-amber-700 dark:text-amber-300/90" : "text-muted-foreground/70",
-          )}
-        >
-          {liveIssue ?? "Checking connection…"}
-        </div>
+        <LiveNotice
+          kind={reconnecting ? "reconnecting" : liveIssue ? "issue" : "checking"}
+          text={reconnecting ? null : liveIssue}
+        />
       )}
       {tail && (
         <div className="line-clamp-3 border-l pl-3 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground/80">
           {tail}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Two dots joined by a moving dashed line: the link to the computer being made again. */
+function LinkGlyph() {
+  return (
+    <svg viewBox="0 0 22 10" aria-hidden className="h-2.5 w-[22px] shrink-0 text-sky-500">
+      <circle cx="3" cy="5" r="2.25" fill="currentColor" />
+      <line
+        x1="7"
+        y1="5"
+        x2="15"
+        y2="5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        className="rig-link-dash"
+      />
+      <circle cx="19" cy="5" r="2.25" fill="currentColor" className="rig-link-far" />
+    </svg>
+  );
+}
+
+/**
+ * A small chip under a long-running turn: the connection coming back, a check in progress, or
+ * why the agent may be stuck. Theme colors, not a warning color: none of these is an error yet.
+ */
+function LiveNotice({
+  kind,
+  text,
+}: {
+  kind: "reconnecting" | "checking" | "issue";
+  text: string | null;
+}) {
+  return (
+    <div
+      role="status"
+      className="inline-flex max-w-full items-center gap-2 rounded-full border bg-card/70 py-1 pr-3 pl-2.5 text-2xs text-foreground/80 shadow-xs animate-in fade-in slide-in-from-bottom-1 duration-300"
+    >
+      {kind === "reconnecting" ? (
+        <LinkGlyph />
+      ) : kind === "checking" ? (
+        <Spinner className="size-3 shrink-0 text-muted-foreground" />
+      ) : (
+        <Info className="size-3.5 shrink-0 text-muted-foreground" />
+      )}
+      {kind === "reconnecting" ? (
+        <span className="truncate">
+          <span className="font-medium text-foreground">Reconnecting</span>
+          <span className="text-muted-foreground"> · your agent keeps working</span>
+        </span>
+      ) : (
+        <span className="min-w-0 truncate">{text ?? "Checking the connection…"}</span>
       )}
     </div>
   );
@@ -1192,7 +1246,7 @@ function AssistantMessage({
   };
 
   const toggleRead = () => {
-    if (typeof speechSynthesis === "undefined") {
+    if (!canReadAloud()) {
       showToast("Read aloud isn't available here.");
       return;
     }
@@ -1212,6 +1266,7 @@ function AssistantMessage({
         stopRef.current = null;
         setReading(false);
       },
+      onUnavailable: () => showToast("Update the Rig app on your phone to use read aloud."),
     });
   };
 
@@ -1301,6 +1356,13 @@ const EventItem = memo(function EventItem(props: {
                 }))}
               />
             ) : null}
+            {e.files?.length ? (
+              <div className={cn("flex max-w-full flex-wrap gap-1.5", right && "justify-end")}>
+                {e.files.map((f) => (
+                  <FileChip key={f.id} name={f.name} size={f.size} />
+                ))}
+              </div>
+            ) : null}
             {e.text && (
               <div className="min-w-0 max-w-full overflow-hidden rounded-[18px] bg-secondary px-3.5 py-2 leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground [overflow-wrap:anywhere]">
                 <UserText text={e.text} cwd={cwd} />
@@ -1362,7 +1424,7 @@ const EventItem = memo(function EventItem(props: {
         <Collapsible className="text-muted-foreground">
           <CollapsibleTrigger className="group/think flex cursor-pointer items-center gap-1.5 rounded text-xs outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
             <ChevronRight className="size-3 transition-transform group-data-[state=open]/think:rotate-90" />
-            <Brain className="size-3.5" /> Thinking
+            <ThoughtIcon className="size-3.5" /> Thinking
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="mt-1 ml-1.5 border-l pl-3 whitespace-pre-wrap">{e.text}</div>

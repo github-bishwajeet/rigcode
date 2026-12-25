@@ -7,7 +7,8 @@ import {
   UserRound,
   Wifi,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,8 +16,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCloudWake } from "@/lib/cloud-wake";
 import { type Computer, cloudsOf, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
-import { hasNative, type NativeAccount, native } from "@/lib/native";
+import { hasNative, mobile, type NativeAccount, native } from "@/lib/native";
 import { RelaySocket } from "@/lib/relay-socket";
+import { cn } from "@/lib/utils";
 import { set, showToast, useRig } from "../../store";
 import { PillButton, StatusPill } from "../Notices";
 import { Wordmark } from "../Wordmark";
@@ -316,6 +318,72 @@ export function ComputerOnly({ view }: { view: string }) {
   );
 }
 
+/**
+ * On a cloud computer the phone used to keep a pill over every screen. Now it shows for a few
+ * seconds, then folds into a cloud button in the header; tapping that brings it back.
+ */
+const useCloudPeek = create<{ open: boolean; homeOnline: boolean }>(() => ({
+  open: true,
+  homeOnline: false,
+}));
+const PEEK_MS = 6000;
+let peekTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows the cloud pill, then hides it again after PEEK_MS. */
+function peekCloudStatus() {
+  clearTimeout(peekTimer);
+  useCloudPeek.setState({ open: true });
+  peekTimer = setTimeout(() => useCloudPeek.setState({ open: false }), PEEK_MS);
+}
+
+/** Phone header, next to the menu button: which cloud computer this is, and a tap to see more. */
+export function CloudHeaderButton() {
+  const paired = useComputers((s) => s.computers.find((c) => c.id === s.activeId));
+  const homeOnline = useCloudPeek((s) => s.homeOnline);
+  if (!mobile || !paired?.cloud) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={`On ${paired.name}. Show status`}
+      title={paired.name}
+      onClick={peekCloudStatus}
+      className="relative -ml-1 shrink-0 text-muted-foreground animate-in fade-in zoom-in-90 duration-300"
+    >
+      <CloudIcon />
+      {homeOnline && (
+        <span
+          aria-hidden
+          className="absolute top-1 right-1 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background"
+        />
+      )}
+    </Button>
+  );
+}
+
+/** The connected-to-the-cloud pill: out for a few seconds, and again whenever there's news. */
+function CloudPeek({ news, children }: { news: string; children: ReactNode }) {
+  const open = useCloudPeek((s) => s.open);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: news is the trigger, not an input
+  useEffect(() => {
+    peekCloudStatus();
+    return () => clearTimeout(peekTimer);
+  }, [news]);
+  return (
+    <div
+      inert={!open}
+      aria-hidden={!open}
+      // Shrinks up toward the header's cloud button as it goes.
+      className={cn(
+        "flex max-w-full origin-top-left justify-center transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none",
+        open ? "pointer-events-auto" : "pointer-events-none -translate-y-4 scale-75 opacity-0",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Phone app: why there's no live connection, and what to do about it. Quiet while it retries. */
 export function PhoneStatus() {
   const status = useRig((s) => s.status);
@@ -326,6 +394,7 @@ export function PhoneStatus() {
   const clouds = cloudsOf(computers, paired?.id ?? null);
   const home = paired?.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
   const homeOnline = useHomeOnline(paired?.cloud ? home : undefined);
+  useEffect(() => useCloudPeek.setState({ homeOnline }), [homeOnline]);
 
   // Offline computer with a cloud computer set to take over: switch, every time it drops (unless
   // the user just chose to stay on the computer).
@@ -359,12 +428,14 @@ export function PhoneStatus() {
     );
     if (status === "connected")
       return (
-        <StatusPill icon={null} action={back}>
-          <span className="flex items-center gap-1.5">
-            <CloudIcon className="size-3.5" /> {paired.name}
-            {homeOnline ? ` · ${home?.name} is online` : ""}
-          </span>
-        </StatusPill>
+        <CloudPeek news={`${paired.id}:${homeOnline}`}>
+          <StatusPill icon={null} action={back}>
+            <span className="flex items-center gap-1.5">
+              <CloudIcon className="size-3.5" /> {paired.name}
+              {homeOnline ? ` · ${home?.name} is online` : ""}
+            </span>
+          </StatusPill>
+        </CloudPeek>
       );
     return (
       <StatusPill busy={status === "connecting" || waking === paired.id} action={back}>

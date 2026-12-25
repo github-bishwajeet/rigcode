@@ -112,6 +112,65 @@ export const ImageUpload = z.object({
 });
 export type ImageUpload = z.infer<typeof ImageUpload>;
 
+/**
+ * Documents the composer can attach, by extension: PDFs, Office and OpenDocument files, and plain
+ * text. An allowlist, so programs, app packages (APK, IPA), disk images and archives are refused.
+ * The server also checks each file's first bytes (files.ts), so a renamed binary is refused too.
+ */
+export const DOCUMENT_TYPES = {
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  rtf: "application/rtf",
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  json: "application/json",
+  xml: "application/xml",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  log: "text/plain",
+} as const;
+export type DocumentExt = keyof typeof DOCUMENT_TYPES;
+export const DOCUMENT_EXTS = Object.keys(DOCUMENT_TYPES) as DocumentExt[];
+export const MAX_FILES = 8;
+/** Per document, after base64 decoding. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+/** The allowed extension of a file name, lower case, or null. */
+export function documentExt(name: string): DocumentExt | null {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+  return ext && ext in DOCUMENT_TYPES ? (ext as DocumentExt) : null;
+}
+
+/** A document as the composer sends it. */
+export const FileUpload = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((name) => documentExt(name) !== null, "That kind of file can't be attached"),
+  /** Base64, no data: prefix. */
+  data: z.string().max(Math.ceil((MAX_FILE_BYTES * 4) / 3) + 4),
+});
+export type FileUpload = z.infer<typeof FileUpload>;
+
+/** A stored document, as messages reference it. */
+export const FileRef = z.object({
+  id: z.string(),
+  name: z.string(),
+  size: z.number().int().nonnegative(),
+});
+export type FileRef = z.infer<typeof FileRef>;
+
 /** A stored image, as messages reference it. */
 export const ImageRef = z.object({
   id: z.string(),
@@ -782,6 +841,8 @@ export const EventBody = z.discriminatedUnion("type", [
     clientId: z.string().optional(),
     /** Pictures sent with the message; served at /__rig/attachments/<id>. */
     images: z.array(ImageRef).optional(),
+    /** Documents sent with the message, saved where the agent can read them. */
+    files: z.array(FileRef).optional(),
   }),
   z.object({ type: z.literal("turn.started") }),
   z.object({
@@ -1226,6 +1287,7 @@ export const Command = z.discriminatedUnion("type", [
     threadId: z.string(),
     text: z.string(),
     images: z.array(ImageUpload).max(MAX_IMAGES).optional(),
+    files: z.array(FileUpload).max(MAX_FILES).optional(),
     /** Sending the same id again (after a dropped connection) does nothing. */
     clientId: z.string().max(80).optional(),
   }),

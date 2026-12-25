@@ -12,7 +12,16 @@ import {
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
-import { type ImageRef, type ImageUpload, MAX_IMAGE_BYTES } from "@rigcode/contracts";
+import {
+  type DocumentExt,
+  documentExt,
+  type FileRef,
+  type FileUpload,
+  type ImageRef,
+  type ImageUpload,
+  MAX_FILE_BYTES,
+  MAX_IMAGE_BYTES,
+} from "@rigcode/contracts";
 import { dataDir } from "./config.js";
 
 const run = promisify(execFile);
@@ -49,6 +58,84 @@ export function saveImages(images: ImageUpload[]): { refs: ImageRef[]; paths: st
     const path = join(dir, id);
     writeFileSync(path, bytes);
     refs.push({ id, name: image.name, mediaType: image.mediaType });
+    paths.push(path);
+  }
+  return { refs, paths };
+}
+
+// ---------- Documents ----------
+
+/** Zip-based formats (Office Open XML and OpenDocument). */
+const ZIP_DOCS = new Set<DocumentExt>(["docx", "xlsx", "pptx", "odt", "ods", "odp"]);
+/** Older Office formats, in an OLE compound file. */
+const OLE_DOCS = new Set<DocumentExt>(["doc", "xls", "ppt"]);
+
+/**
+ * Why a document's bytes don't match its extension, or null when they do. The composer only
+ * offers allowed extensions, but a renamed program (an APK is a zip, an EXE starts with MZ)
+ * must not get through as "notes.pdf" or "report.docx".
+ */
+export function documentProblem(ext: DocumentExt, bytes: Buffer): string | null {
+  const starts = (sig: number[]) => sig.every((b, i) => bytes[i] === b);
+  if (ext === "pdf") return starts([0x25, 0x50, 0x44, 0x46]) ? null : "isn't a PDF";
+  if (OLE_DOCS.has(ext))
+    return starts([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) ? null : "isn't an Office file";
+  if (ZIP_DOCS.has(ext)) {
+    if (!starts([0x50, 0x4b, 0x03, 0x04])) return "isn't an Office or OpenDocument file";
+    // An APK, JAR or plain zip renamed to .docx: Office files hold [Content_Types].xml,
+    // OpenDocument ones a mimetype entry; app packages hold neither.
+    const head = bytes.subarray(0, Math.min(bytes.length, 64 * 1024)).toString("latin1");
+    if (/AndroidManifest\.xml|classes\.dex|META-INF\/MANIFEST\.MF/.test(head))
+      return "is an app package";
+    return head.includes("[Content_Types].xml") || head.includes("mimetype")
+      ? null
+      : "isn't an Office or OpenDocument file";
+  }
+  if (ext === "rtf")
+    return bytes.subarray(0, 5).toString("latin1") === "{\\rtf" ? null : "isn't RTF";
+  // Text formats: a NUL byte means binary.
+  return bytes.subarray(0, Math.min(bytes.length, 64 * 1024)).includes(0)
+    ? "isn't a text file"
+    : null;
+}
+
+/** A file name safe to keep on disk: no folders, no control or reserved characters. */
+function safeFileName(name: string, ext: DocumentExt): string {
+  const base = [...basename(name)]
+    // Control characters and the ones Windows reserves become "_".
+    .map((c) => (c.charCodeAt(0) < 0x20 || '<>:"/\\|?*'.includes(c) ? "_" : c))
+    .join("")
+    .replace(/^\.+/, "")
+    .trim()
+    .slice(0, 120);
+  return base && documentExt(base) === ext ? base : `file.${ext}`;
+}
+
+/**
+ * Saves uploaded documents, each in its own folder under its own name (agents read better with
+ * "brief.pdf" than with an id). Returns what messages store and the paths agents read.
+ */
+export function saveFiles(files: FileUpload[]): { refs: FileRef[]; paths: string[] } {
+  const refs: FileRef[] = [];
+  const paths: string[] = [];
+  const checked = files.map((file) => {
+    const ext = documentExt(file.name);
+    if (!ext) throw new Error(`${file.name} can't be attached: that kind of file isn't allowed`);
+    const bytes = Buffer.from(file.data, "base64");
+    if (bytes.length > MAX_FILE_BYTES) throw new Error(`${file.name} is larger than 10 MB`);
+    const problem = documentProblem(ext, bytes);
+    if (problem) throw new Error(`${file.name} can't be attached: it ${problem}`);
+    return { file, ext, bytes };
+  });
+  // Checked first, written after: a refused file leaves nothing half-saved behind.
+  for (const { file, ext, bytes } of checked) {
+    const id = randomUUID();
+    const dir = join(attachmentsDir(), "files", id);
+    mkdirSync(dir, { recursive: true });
+    const name = safeFileName(file.name, ext);
+    const path = join(dir, name);
+    writeFileSync(path, bytes);
+    refs.push({ id, name, size: bytes.length });
     paths.push(path);
   }
   return { refs, paths };

@@ -11,7 +11,12 @@ import { ConfirmHost } from "./components/confirm";
 import { Intro } from "./components/Intro";
 import { LocalModelsPanel } from "./components/LocalModelsPanel";
 import { MenuButton } from "./components/mobile/MenuButton";
-import { ComputerOnly, PairPhone, PhoneStatus } from "./components/mobile/PairPhone";
+import {
+  CloudHeaderButton,
+  ComputerOnly,
+  PairPhone,
+  PhoneStatus,
+} from "./components/mobile/PairPhone";
 import {
   PullIndicator,
   refreshApp,
@@ -168,6 +173,7 @@ function Main() {
               )}
             >
               <MenuButton />
+              <CloudHeaderButton />
               {view === "thread" ? (
                 <Wordmark className="h-3 text-foreground" />
               ) : (

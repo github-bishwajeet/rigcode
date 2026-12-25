@@ -18,7 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { activeComputer } from "../lib/computers";
 import { crashAskAvailable } from "../lib/crash";
 import { desktop, type UpdateState, type WriterStatus } from "../lib/desktop";
-import { mobile, nativeVersion } from "../lib/native";
+import { hasNative, mobile, nativeVersion } from "../lib/native";
 import { displayName } from "../lib/providers";
 import {
   notificationsAllowed,
@@ -157,7 +157,9 @@ function ReadAloudSettings() {
     });
   };
 
-  if (typeof speechSynthesis === "undefined") {
+  // The phone app reads with the phone's own voice (Android's WebView has no Web Speech).
+  const phone = hasNative();
+  if (!phone && typeof speechSynthesis === "undefined") {
     return (
       <Row label="Voice" hint="Read aloud isn't available in this browser.">
         <span className="text-xs text-muted-foreground">Unavailable</span>
@@ -167,28 +169,34 @@ function ReadAloudSettings() {
 
   return (
     <>
-      <Row
-        label="Voice"
-        hint="Prefers natural system voices. Pick Enhanced/Premium ones in macOS if you hear a robotic tone."
-      >
-        <Select
-          value={s.readAloudVoice ?? "auto"}
-          onValueChange={(v) => setSetting("readAloudVoice", v === "auto" ? null : v)}
+      {phone ? (
+        <Row label="Voice" hint="Change it in your phone's text-to-speech settings.">
+          <span className="text-xs text-muted-foreground">Your phone's voice</span>
+        </Row>
+      ) : (
+        <Row
+          label="Voice"
+          hint="Prefers natural system voices. Pick Enhanced/Premium ones in macOS if you hear a robotic tone."
         >
-          <SelectTrigger size="sm" className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="auto">Most natural (auto)</SelectItem>
-            {voices.map((v) => (
-              <SelectItem key={v.voiceURI} value={v.voiceURI}>
-                {v.name}
-                {v.lang ? ` · ${v.lang}` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Row>
+          <Select
+            value={s.readAloudVoice ?? "auto"}
+            onValueChange={(v) => setSetting("readAloudVoice", v === "auto" ? null : v)}
+          >
+            <SelectTrigger size="sm" className="w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">Most natural (auto)</SelectItem>
+              {voices.map((v) => (
+                <SelectItem key={v.voiceURI} value={v.voiceURI}>
+                  {v.name}
+                  {v.lang ? ` · ${v.lang}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Row>
+      )}
       <Row label="Speed" hint="A touch slower usually sounds more human.">
         <ToggleGroup
           type="single"

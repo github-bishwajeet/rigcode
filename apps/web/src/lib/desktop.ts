@@ -33,6 +33,8 @@ type RigDesktop = {
   openSettings?: (pane: SettingsPane) => Promise<boolean>;
   /** Opens Terminal running one of Rig's own install or sign-in commands. */
   runInTerminal?: (command: string) => Promise<boolean>;
+  /** macOS Dictation / Windows voice typing into the focused field; missing before 0.6.91. */
+  dictate?: () => Promise<boolean>;
   /** Opens Rig's data folder in Finder; missing before 0.6.2. */
   revealData?: () => Promise<boolean>;
   /** Open https URLs in the system browser (Clerk sign-in); missing before 0.6.50. */

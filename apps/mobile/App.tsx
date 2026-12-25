@@ -2,11 +2,21 @@ import { ClerkProvider, useAuth, useSSO, useUser } from "@clerk/expo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Linking from "expo-linking";
+import * as Speech from "expo-speech";
+import { ExpoSpeechRecognitionModule as Recognizer } from "expo-speech-recognition";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, Keyboard, Platform, View } from "react-native";
+import {
+  Alert,
+  AppState,
+  BackHandler,
+  Keyboard,
+  Platform,
+  useColorScheme,
+  View,
+} from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { findDesktopForAccount } from "./src/discover";
@@ -101,7 +111,9 @@ const isPairLink = (url: string) => /^(rigcode|ai\.rigcode\.mobile):\/\/pair/.te
 
 function Shell({ clerk }: { clerk: ClerkApi | null }) {
   const web = useRef<WebView>(null);
-  const [dark, setDark] = useState(true);
+  // The phone's light/dark setting; the page reports its own theme through setStatusBar.
+  const scheme = useColorScheme();
+  const [dark, setDark] = useState(scheme !== "light");
   const [scan, setScan] = useState<{ id: string } | null>(null);
   const insets = useSafeAreaInsets();
   // Edge-to-edge Android doesn't resize the web view for the keyboard; lift the page above it.
@@ -193,6 +205,64 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         BackHandler.exitApp();
         return true;
       },
+      // Read aloud: Android's WebView has no Web Speech, so the page asks the phone to speak.
+      // Answers when it's done, stopped or failed, so the page can reset its button.
+      speak: (args) =>
+        new Promise<boolean>((resolve) => {
+          Speech.stop();
+          Speech.speak(String(args.text ?? "").slice(0, Speech.maxSpeechInputLength), {
+            rate: typeof args.rate === "number" ? args.rate : 1,
+            onDone: () => resolve(true),
+            onStopped: () => resolve(false),
+            onError: () => resolve(false),
+          });
+        }),
+      stopSpeaking: async () => {
+        await Speech.stop();
+        return true;
+      },
+      // Voice input with the phone's own recognizer. Words so far go to the page as "speech"
+      // events; the answer is the final text ("" when nothing was heard).
+      listen: async (args) => {
+        const perm = await Recognizer.requestPermissionsAsync();
+        if (!perm.granted)
+          throw new Error(
+            "Rig needs the microphone for voice input. Allow it in your phone's settings.",
+          );
+        if (!Recognizer.isRecognitionAvailable())
+          throw new Error("Voice input isn't available on this phone.");
+        return new Promise<string>((resolve, reject) => {
+          let heard = "";
+          const subs = [
+            Recognizer.addListener("result", (e) => {
+              heard = e.results[0]?.transcript ?? heard;
+              emit("speech", { text: heard, final: e.isFinal });
+            }),
+            Recognizer.addListener("error", (e) => {
+              done();
+              // Silence or a stop isn't a failure: whatever was heard is the answer.
+              if (["aborted", "no-speech", "speech-timeout"].includes(e.error)) resolve(heard);
+              else reject(new Error(e.message || "Voice input stopped."));
+            }),
+            Recognizer.addListener("end", () => {
+              done();
+              resolve(heard);
+            }),
+          ];
+          const done = () => {
+            for (const sub of subs) sub.remove();
+          };
+          Recognizer.start({
+            lang: typeof args.lang === "string" ? args.lang : "en-US",
+            interimResults: true,
+            continuous: false,
+          });
+        });
+      },
+      stopListening: async () => {
+        Recognizer.stop();
+        return true;
+      },
     };
 
   const onMessage = (e: WebViewMessageEvent) => {
@@ -223,6 +293,11 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
     });
     return () => sub.remove();
   }, [scan, emit, reply]);
+
+  // The page follows the phone's theme when set to System (the web view's own media query can lag).
+  useEffect(() => {
+    if (scheme) emit("scheme", { dark: scheme === "dark" });
+  }, [scheme, emit]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
@@ -297,6 +372,7 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
           platform: Platform.OS,
           version: VERSION,
           legacyPair: boot.legacyPair,
+          dark: scheme ? scheme === "dark" : null,
         })};${boot.pairLink ? `window.__rigPairLink=${JSON.stringify(boot.pairLink)};` : ""}true;`}
         onMessage={onMessage}
         onLoadEnd={() => {

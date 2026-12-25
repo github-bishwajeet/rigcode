@@ -9,6 +9,7 @@ import {
   DEFAULT_APPROVAL_OPTIONS,
   type ErrorCode,
   type EventBody,
+  type FileUpload,
   type ImageUpload,
   modeAutoApprovesRequest,
   type ServerMessage,
@@ -37,7 +38,7 @@ import type { CloudRuntime } from "./cloud/runtime.js";
 import { dataDir } from "./config.js";
 import { flushCrashReports, recordCrash, setCrashConsent } from "./crash-reports.js";
 import { systemChecks } from "./doctor.js";
-import { mediaOverSocket, saveImages, searchFiles } from "./files.js";
+import { mediaOverSocket, saveFiles, saveImages, searchFiles } from "./files.js";
 import {
   abortMerge,
   compareBranches,
@@ -764,7 +765,13 @@ export class Orchestrator {
         this.requireThread(cmd.threadId);
         return this.store.eventsAfter(cmd.threadId, cmd.afterSeq);
       case "turn.send":
-        return this.sendTurn(cmd.threadId, cmd.text, cmd.images ?? [], cmd.clientId);
+        return this.sendTurn(
+          cmd.threadId,
+          cmd.text,
+          cmd.images ?? [],
+          cmd.clientId,
+          cmd.files ?? [],
+        );
       case "project.files":
         return searchFiles(this.gitCwd(cmd.projectId, cmd.threadId), cmd.query);
       case "turn.interrupt":
@@ -1587,8 +1594,15 @@ export class Orchestrator {
     return event;
   }
 
-  private sendTurn(threadId: string, text: string, uploads: ImageUpload[], clientId?: string) {
-    if (!text.trim() && !uploads.length) throw new UserError("The message is empty");
+  private sendTurn(
+    threadId: string,
+    text: string,
+    uploads: ImageUpload[],
+    clientId?: string,
+    fileUploads: FileUpload[] = [],
+  ) {
+    if (!text.trim() && !uploads.length && !fileUploads.length)
+      throw new UserError("The message is empty");
     const thread = this.requireThread(threadId);
     // The phone sends again what it didn't hear back about; once is enough.
     if (
@@ -1620,7 +1634,11 @@ export class Orchestrator {
           .join("\n\n");
 
     let saved: ReturnType<typeof saveImages>;
+    let savedFiles: ReturnType<typeof saveFiles>;
     try {
+      // Documents first: they're the ones that can be refused (wrong contents), and a refused
+      // message shouldn't leave its images saved.
+      savedFiles = saveFiles(fileUploads);
       saved = saveImages(uploads);
     } catch (err) {
       throw new UserError((err as Error).message);
@@ -1629,6 +1647,7 @@ export class Orchestrator {
       type: "user.message",
       text,
       ...(saved.refs.length ? { images: saved.refs } : {}),
+      ...(savedFiles.refs.length ? { files: savedFiles.refs } : {}),
       ...(clientId ? { clientId } : {}),
     });
     const images = saved.paths.map((path, i) => ({
@@ -1638,7 +1657,12 @@ export class Orchestrator {
     this.append(threadId, { type: "turn.started" });
     const title =
       thread.title === DEFAULT_TITLE
-        ? shortTitle(text) || (images.length ? "Image" : DEFAULT_TITLE)
+        ? shortTitle(text) ||
+          (images.length
+            ? "Image"
+            : savedFiles.refs[0]
+              ? shortTitle(savedFiles.refs[0].name) || "File"
+              : DEFAULT_TITLE)
         : thread.title;
     // Writing in an archived thread brings it back to the list.
     this.emitThread(
@@ -1662,7 +1686,8 @@ export class Orchestrator {
       carried +
         (seed
           ? `Context carried over from an earlier conversation:\n\n${seed}\n\n---\n\n${text}`
-          : text),
+          : text) +
+        attachedFilesNote(savedFiles.paths),
       images,
       thread,
       turn,
@@ -1938,6 +1963,15 @@ export class Orchestrator {
 }
 
 /** A thread's title from its first message: the first line, cut at a word near 60 characters. */
+/**
+ * What the agent is told about documents sent with a message. Every agent gets their paths: they
+ * read PDFs, Office files and text from disk with their own tools.
+ */
+export function attachedFilesNote(paths: string[]): string {
+  if (!paths.length) return "";
+  return `\n\nAttached files (read them from disk):\n${paths.map((p) => `- ${p}`).join("\n")}`;
+}
+
 export function shortTitle(text: string): string {
   const line = text.trim().split("\n")[0]?.trim() ?? "";
   if (line.length <= 60) return line;

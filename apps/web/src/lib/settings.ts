@@ -1,6 +1,6 @@
 import type { ApprovalMode, ProviderId } from "@rigcode/contracts";
 import { create } from "zustand";
-import { native } from "./native";
+import { mobile, native, nativeDark, onNative } from "./native";
 
 export type Theme = "dark" | "light" | "system";
 export type UserMessageSide = "left" | "right";
@@ -33,11 +33,14 @@ export type Settings = {
 };
 
 const KEY = "rig.settings";
+/** Set once the theme was picked in Settings (the phone app used to save "dark" without asking). */
+const THEME_CHOSEN = "rig.themeChosen";
 const DEFAULTS: Settings = {
   defaultProvider: null,
   defaultMode: "auto",
   saveTokens: false,
-  theme: "dark",
+  // The phone app follows the phone's light/dark setting; the desktop starts dark.
+  theme: mobile ? "system" : "dark",
   userMessageSide: "right",
   readAloudVoice: null,
   readAloudRate: 0.96,
@@ -49,7 +52,9 @@ const DEFAULTS: Settings = {
 
 function load(): Settings {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>) };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
+    if (mobile && saved.theme === "dark" && !localStorage.getItem(THEME_CHOSEN)) delete saved.theme;
+    return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
   }
@@ -60,6 +65,7 @@ export const useSettings = create<Settings>(() => load());
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   useSettings.setState({ [key]: value } as Pick<Settings, K>);
   localStorage.setItem(KEY, JSON.stringify(useSettings.getState()));
+  if (key === "theme") localStorage.setItem(THEME_CHOSEN, "1");
 }
 
 export const settings = () => useSettings.getState();
@@ -67,10 +73,12 @@ export const settings = () => useSettings.getState();
 // ---------- Theme ----------
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
+// In the phone app the shell says what the phone is set to; the web view's media query can lag.
+let phoneDark = nativeDark;
 
 function applyTheme() {
   const { theme } = settings();
-  const isDark = theme === "dark" || (theme === "system" && dark.matches);
+  const isDark = theme === "dark" || (theme === "system" && (phoneDark ?? dark.matches));
   document.documentElement.classList.toggle("dark", isDark);
   document.documentElement.style.colorScheme = isDark ? "dark" : "light";
   // Phone app: status bar icons follow the theme.
@@ -79,6 +87,11 @@ function applyTheme() {
 
 applyTheme();
 dark.addEventListener("change", applyTheme);
+onNative((event, data) => {
+  if (event !== "scheme" || typeof (data as { dark?: unknown })?.dark !== "boolean") return;
+  phoneDark = (data as { dark: boolean }).dark;
+  applyTheme();
+});
 useSettings.subscribe((s, prev) => {
   if (s.theme !== prev.theme) applyTheme();
 });

@@ -1,3 +1,5 @@
+import { hasNative, native } from "./native";
+
 /**
  * Picks a more natural-sounding system voice for read-aloud.
  * Browser defaults are often compact/robotic; local Enhanced/Premium voices sound closer to human.
@@ -47,18 +49,53 @@ export function pickSpeechVoice(voiceURI: string | null): SpeechSynthesisVoice |
   return voices[0] ?? null;
 }
 
+type SpeakOptions = {
+  voiceURI?: string | null;
+  rate?: number;
+  onDone?: () => void;
+  /** Read aloud can't work here at all (a phone app from before it spoke natively). */
+  onUnavailable?: () => void;
+};
+
+/**
+ * Whether read aloud can work here. The phone app speaks with the phone's own voice: Android's
+ * WebView has no Web Speech, so `speechSynthesis` is missing or silent there.
+ */
+export function canReadAloud(): boolean {
+  return hasNative() || typeof speechSynthesis !== "undefined";
+}
+
 /**
  * Speak text with a human-leaning voice and pacing.
  * Returns a cancel function. `onDone` runs when speech ends or errors.
  */
-export function speakText(
-  text: string,
-  opts: {
-    voiceURI?: string | null;
-    rate?: number;
-    onDone?: () => void;
-  } = {},
-): () => void {
+export function speakText(text: string, opts: SpeakOptions = {}): () => void {
+  if (!hasNative()) return speakInBrowser(text, opts);
+  let cancelled = false;
+  let stopFallback: (() => void) | null = null;
+  native("speak", { text, rate: opts.rate ?? 0.96 }).then(
+    () => {
+      if (!cancelled) opts.onDone?.();
+    },
+    () => {
+      if (cancelled) return;
+      // A phone app without "speak" yet: the WebView's own speech, if it has any.
+      if (typeof speechSynthesis !== "undefined") stopFallback = speakInBrowser(text, opts);
+      else {
+        opts.onUnavailable?.();
+        opts.onDone?.();
+      }
+    },
+  );
+  return () => {
+    cancelled = true;
+    stopFallback?.();
+    void native("stopSpeaking", {}).catch(() => {});
+  };
+}
+
+/** The browser's Web Speech, used everywhere but the phone app. */
+function speakInBrowser(text: string, opts: SpeakOptions): () => void {
   if (typeof speechSynthesis === "undefined") {
     opts.onDone?.();
     return () => {};

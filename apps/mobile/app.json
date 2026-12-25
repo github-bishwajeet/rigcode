@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rig",
     "slug": "rigcode",
-    "version": "0.6.90",
+    "version": "0.6.91",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -51,7 +51,7 @@
         }
       ],
       "permissions": ["android.permission.CAMERA"],
-      "versionCode": 48
+      "versionCode": 49
     },
     "plugins": [
       "expo-status-bar",
@@ -82,6 +82,13 @@
             "enableMinifyInReleaseBuilds": false,
             "buildArchs": ["arm64-v8a"]
           }
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Rig uses the microphone for voice input in the message box.",
+          "speechRecognitionPermission": "Rig turns what you say into text for your message."
         }
       ]
     ],

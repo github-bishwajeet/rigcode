@@ -1,5 +1,6 @@
 import type {
   CloudStatus,
+  FileUpload,
   ImageUpload,
   Project,
   ProviderStatus,
@@ -16,6 +17,8 @@ export type Queued = {
   id: string;
   text: string;
   images: ImageUpload[];
+  /** Documents. Optional: queues saved before documents could be attached have none. */
+  files?: FileUpload[];
   /** Why the computer refused it. Held (with the rest of the queue) until retried or removed. */
   failed?: string;
 };
@@ -209,14 +212,17 @@ export function selectThread(id: string | null, focusSeq?: number) {
 
 // ---------- Composer drafts ----------
 
-/** Unsent composer text and images, per thread. The text survives a reload; images stay in memory. */
-export type ComposerDraft = { text: string; images: ImageUpload[] };
+/**
+ * Unsent composer text, images and documents, per thread. The text survives a reload; the
+ * attachments stay in memory.
+ */
+export type ComposerDraft = { text: string; images: ImageUpload[]; files: FileUpload[] };
 const COMPOSER_KEY = "rig.composerDrafts";
 const composerDrafts = new Map<string, ComposerDraft>();
 try {
   const raw = JSON.parse(localStorage.getItem(COMPOSER_KEY) ?? "{}") as Record<string, unknown>;
   for (const [id, text] of Object.entries(raw))
-    if (typeof text === "string" && text) composerDrafts.set(id, { text, images: [] });
+    if (typeof text === "string" && text) composerDrafts.set(id, { text, images: [], files: [] });
 } catch {}
 
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -232,12 +238,12 @@ function persistComposerDrafts() {
 }
 
 export function composerDraft(threadId: string): ComposerDraft {
-  return composerDrafts.get(threadId) ?? { text: "", images: [] };
+  return composerDrafts.get(threadId) ?? { text: "", images: [], files: [] };
 }
 
 export function saveComposerDraft(threadId: string, draft: ComposerDraft) {
   const before = composerDrafts.get(threadId);
-  if (!draft.text && !draft.images.length) {
+  if (!draft.text && !draft.images.length && !draft.files.length) {
     if (!before) return;
     composerDrafts.delete(threadId);
   } else composerDrafts.set(threadId, draft);
