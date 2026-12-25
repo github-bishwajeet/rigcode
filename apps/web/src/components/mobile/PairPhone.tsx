@@ -348,7 +348,7 @@ export function CloudHeaderButton() {
       aria-label={`On ${paired.name}. Show status`}
       title={paired.name}
       onClick={peekCloudStatus}
-      className="relative -ml-1 shrink-0 text-muted-foreground animate-in fade-in zoom-in-90 duration-300"
+      className="relative shrink-0 text-muted-foreground animate-in fade-in zoom-in-90 duration-300"
     >
       <CloudIcon />
       {homeOnline && (

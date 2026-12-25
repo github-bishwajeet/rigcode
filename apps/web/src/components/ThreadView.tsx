@@ -56,7 +56,6 @@ import { Markdown } from "./Markdown";
 import { MediaGalleryProvider, MediaGrid } from "./MediaGallery";
 import { MenuButton } from "./mobile/MenuButton";
 import { CloudHeaderButton } from "./mobile/PairPhone";
-import { ProviderIcon } from "./ProviderIcon";
 import { RenameInput } from "./RenameInput";
 import { TerminalPanel } from "./TerminalPanel";
 import { ThoughtIcon } from "./ThoughtIcon";
@@ -485,7 +484,6 @@ export function ThreadView({ thread }: { thread: Thread }) {
               )}
             >
               <MenuButton />
-              <CloudHeaderButton />
               <div className="flex min-w-0 flex-1 items-center gap-1 text-xs">
                 {project && (
                   <>
@@ -514,6 +512,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                   </button>
                 )}
               </div>
+              <CloudHeaderButton />
               <SaveTokensToggle thread={thread} compact={narrow} />
               {!isPopOutWindow() && !narrow && (
                 <Hint text={desktop?.popOut ? "Open in a separate window" : "Desktop only"}>
@@ -1036,7 +1035,7 @@ function Activity(props: {
   return (
     <div className="space-y-1.5 text-muted-foreground">
       <div className="flex flex-nowrap items-center gap-1.5 text-xs whitespace-nowrap">
-        <ProviderIcon id={thread.provider} size={14} className="rig-pulse shrink-0" />
+        <ThoughtIcon active className="size-3.5" />
         <span className="rig-shimmer">{label}</span>
         {seconds >= 2 && (
           <span className="tabular-nums text-muted-foreground/60">· {formatElapsed(seconds)}</span>

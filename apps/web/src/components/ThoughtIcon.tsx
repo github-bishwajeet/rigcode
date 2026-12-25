@@ -1,21 +1,51 @@
 import { cn } from "@/lib/utils";
 
+/** Outer ring of the 3×3 grid, clockwise from the top left: the path the light travels. */
+const RING: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [2, 1],
+  [2, 2],
+  [1, 2],
+  [0, 2],
+  [0, 1],
+];
+const CELL = 4;
+const STEP = 6; // cell plus gap, in a 16 by 16 box
+
 /**
- * Rig's mark for an agent's reasoning: a thought trail, three dots rising and growing like the
- * tail of a thought bubble. They fade in from soft to solid, and light up one after another when
- * the "Thinking" row is hovered (see .rig-thought in index.css).
+ * Rig's thinking mark: a 3×3 grid of blocks in the wordmark's stamped style. While an agent works
+ * a light runs around the ring, lit in Rig blue and fading behind it, round a steady core, like
+ * a small processor busy at work. Still, it rests with the top corner lit; on a finished
+ * "Thinking" row it plays when hovered (see .rig-think in index.css).
  */
-export function ThoughtIcon({ className }: { className?: string }) {
+export function ThoughtIcon({
+  active = false,
+  className,
+}: {
+  active?: boolean;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 16 16"
-      fill="currentColor"
       aria-hidden
-      className={cn("rig-thought shrink-0", className)}
+      className={cn("rig-think shrink-0", active && "rig-think-on", className)}
     >
-      <circle cx="3" cy="12.5" r="1.6" opacity="0.45" />
-      <circle cx="7.4" cy="8.6" r="2.1" opacity="0.7" />
-      <circle cx="12.3" cy="4.2" r="2.7" />
+      <rect className="rig-think-core" x={STEP} y={STEP} width={CELL} height={CELL} rx={0.9} />
+      {RING.map(([cx, cy], i) => (
+        <rect
+          key={`${cx}${cy}`}
+          className="rig-think-cell"
+          style={{ "--i": i } as React.CSSProperties}
+          x={cx * STEP}
+          y={cy * STEP}
+          width={CELL}
+          height={CELL}
+          rx={0.9}
+        />
+      ))}
     </svg>
   );
 }

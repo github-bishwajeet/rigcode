@@ -173,12 +173,13 @@ function Main() {
               )}
             >
               <MenuButton />
-              <CloudHeaderButton />
               {view === "thread" ? (
                 <Wordmark className="h-3 text-foreground" />
               ) : (
                 <span className="truncate text-sm font-medium">{VIEW_TITLES[view] ?? view}</span>
               )}
+              <span className="flex-1" />
+              <CloudHeaderButton />
             </div>
           )}
           <Fragment key={refreshKey}>

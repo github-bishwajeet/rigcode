@@ -1,6 +1,6 @@
 {
   "name": "@rigcode/server",
-  "version": "0.6.91",
+  "version": "0.6.92",
   "private": true,
   "type": "module",
   "scripts": {

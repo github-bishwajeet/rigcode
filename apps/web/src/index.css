@@ -178,26 +178,62 @@ body,
   }
 }
 /* The thought trail (ThoughtIcon.tsx): hovering the "Thinking" row lights its dots one by one. */
-.group\/think:hover .rig-thought circle {
-  animation: rig-thought 1.1s ease-in-out infinite;
+/* Thinking mark (ThoughtIcon.tsx). At rest: a quiet grid with the first corner in Rig blue and
+   the ring fading from it. Working (or a finished row hovered): the blue light runs round. */
+.rig-think {
+  --rig-blue: #0071e3;
 }
-.group\/think:hover .rig-thought circle:nth-child(2) {
-  animation-delay: 0.15s;
+.rig-think rect {
+  fill: currentColor;
 }
-.group\/think:hover .rig-thought circle:nth-child(3) {
-  animation-delay: 0.3s;
+.rig-think-core {
+  opacity: 0.55;
 }
-@keyframes rig-thought {
+.rig-think-cell {
+  opacity: calc(0.78 - var(--i) * 0.08);
+}
+.rig-think rect:nth-child(2) {
+  fill: var(--rig-blue);
+  opacity: 1;
+}
+.rig-think-on .rig-think-cell,
+.group\/think:hover .rig-think-cell {
+  animation: rig-think 1.04s linear infinite;
+  animation-delay: calc(var(--i) * 0.13s - 1.04s);
+}
+.rig-think-on .rig-think-core,
+.group\/think:hover .rig-think-core {
+  animation: rig-think-core 2.08s ease-in-out infinite;
+}
+@keyframes rig-think {
+  0% {
+    fill: var(--rig-blue);
+    opacity: 1;
+  }
+  14% {
+    fill: currentColor;
+    opacity: 0.7;
+  }
+  60%,
+  100% {
+    fill: currentColor;
+    opacity: 0.16;
+  }
+}
+@keyframes rig-think-core {
   0%,
   100% {
     opacity: 0.35;
   }
-  40% {
-    opacity: 1;
+  50% {
+    opacity: 0.8;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .group\/think:hover .rig-thought circle {
+  .rig-think-on .rig-think-cell,
+  .rig-think-on .rig-think-core,
+  .group\/think:hover .rig-think-cell,
+  .group\/think:hover .rig-think-core {
     animation: none;
   }
 }

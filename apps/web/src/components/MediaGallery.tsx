@@ -1,8 +1,9 @@
+import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-react";
 import {
   createContext,
+  type PointerEvent,
   type ReactNode,
-  type TouchEvent,
   useCallback,
   useContext,
   useEffect,
@@ -162,9 +163,9 @@ function MediaTile({
   );
 }
 
-/** How far a swipe must go to change picture, and to close the preview. */
-const SWIPE_PX = 50;
-const SWIPE_CLOSE_PX = 90;
+/** How far a downward swipe must go to close the preview, and how fast a flick may be instead. */
+const SWIPE_CLOSE_PX = 110;
+const FLICK_CLOSE_PX_PER_MS = 0.6;
 
 /** Preview buttons: solid theme colors with a border and shadow, visible over light or dark images. */
 const LIGHTBOX_BUTTON =
@@ -183,32 +184,92 @@ function MediaLightbox({
   onClose: () => void;
   onFailed: (id: string) => void;
 }) {
-  const item = items[index]!;
   const total = items.length;
-  // Touch: swipe sideways for the next or previous picture, down to close. The picture follows
-  // the finger, and springs back when the swipe is too short.
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const sideways = drag ? Math.abs(drag.x) > Math.abs(drag.y) : false;
-  const onTouchStart = (e: TouchEvent) => {
-    const t = e.touches[0];
-    touchStart.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+  // Sideways swipes are Embla's: the neighbouring pictures slide in with the finger and it
+  // settles with momentum. Loops when there's more than one picture.
+  const [viewportRef, embla] = useEmblaCarousel({
+    startIndex: index,
+    loop: total > 2,
+    duration: 24,
+    skipSnaps: false,
+  });
+
+  // Embla → parent: the picture it settled on.
+  useEffect(() => {
+    if (!embla) return;
+    const onSelect = () => onIndex(embla.selectedScrollSnap());
+    embla.on("select", onSelect);
+    return () => {
+      embla.off("select", onSelect);
+    };
+  }, [embla, onIndex]);
+  // Parent → Embla: arrows, keys, or the list changing.
+  useEffect(() => {
+    if (embla && embla.selectedScrollSnap() !== index) embla.scrollTo(index);
+  }, [embla, index]);
+  useEffect(() => {
+    embla?.reInit({ loop: total > 2 });
+  }, [embla, total]);
+
+  // Pictures load as they come near, and stay loaded so swiping back doesn't flash.
+  const [near, setNear] = useState<Set<number>>(() => new Set([index]));
+  useEffect(() => {
+    setNear((prev) => {
+      const want = [index, (index + 1) % total, (index - 1 + total) % total];
+      if (want.every((i) => prev.has(i))) return prev;
+      return new Set([...prev, ...want]);
+    });
+  }, [index, total]);
+
+  // Swipe down to close. Styles are set directly while dragging so it tracks the finger at
+  // full frame rate; Embla ignores gestures that start out vertical.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const pull = useRef<{ id: number; x: number; y: number; t: number; down: boolean | null } | null>(
+    null,
+  );
+  const setPull = (dy: number, animate: boolean) => {
+    const stage = stageRef.current;
+    const backdrop = backdropRef.current;
+    const transition = animate ? "transform 220ms ease-out, opacity 220ms ease-out" : "none";
+    if (stage) {
+      stage.style.transition = transition;
+      stage.style.transform = dy
+        ? `translateY(${dy}px) scale(${1 - Math.min(0.12, dy / 2500)})`
+        : "";
+    }
+    if (backdrop) {
+      backdrop.style.transition = transition;
+      backdrop.style.opacity = dy ? String(1 - Math.min(0.75, dy / 500)) : "";
+    }
   };
-  const onTouchMove = (e: TouchEvent) => {
-    const s = touchStart.current;
-    const t = e.touches[0];
-    if (s && t) setDrag({ x: t.clientX - s.x, y: t.clientY - s.y });
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" || pull.current) return;
+    pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, down: null };
   };
-  const onTouchEnd = () => {
-    const d = drag;
-    touchStart.current = null;
-    setDrag(null);
-    if (!d) return;
-    if (Math.abs(d.x) > Math.abs(d.y)) {
-      if (total > 1 && d.x <= -SWIPE_PX) onIndex((index + 1) % total);
-      else if (total > 1 && d.x >= SWIPE_PX) onIndex((index - 1 + total) % total);
-    } else if (d.y >= SWIPE_CLOSE_PX) onClose();
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const p = pull.current;
+    if (!p || p.id !== e.pointerId) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (p.down === null && Math.hypot(dx, dy) > 8) p.down = dy > 0 && Math.abs(dy) > Math.abs(dx);
+    if (p.down) setPull(Math.max(0, dy), false);
   };
+  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const p = pull.current;
+    if (!p || p.id !== e.pointerId) return;
+    pull.current = null;
+    if (!p.down) return;
+    const dy = Math.max(0, e.clientY - p.y);
+    const speed = dy / Math.max(1, e.timeStamp - p.t);
+    if (e.type !== "pointercancel" && (dy >= SWIPE_CLOSE_PX || speed >= FLICK_CLOSE_PX_PER_MS)) {
+      setPull(window.innerHeight, true);
+      window.setTimeout(onClose, 160);
+    } else setPull(0, true);
+  };
+
+  const prev = () => (embla ? embla.scrollPrev() : onIndex((index - 1 + total) % total));
+  const next = () => (embla ? embla.scrollNext() : onIndex((index + 1) % total));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -226,92 +287,88 @@ function MediaLightbox({
   }, [index, total, onClose, onIndex]);
 
   return createPortal(
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and arrow keys are handled on window above
-    <div
-      className="fixed inset-0 z-[100] bg-black/92"
-      role="dialog"
-      aria-modal
-      aria-label="Media preview"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal aria-label="Media preview">
+      <div ref={backdropRef} className="absolute inset-0 bg-black/92" aria-hidden />
+
+      <div
+        ref={stageRef}
+        className="absolute inset-0 touch-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+      >
+        <div ref={viewportRef} className="h-full overflow-hidden">
+          <div className="flex h-full">
+            {items.map((item, i) => (
+              <div
+                key={item.id}
+                className="flex h-full min-w-0 shrink-0 grow-0 basis-full items-center justify-center px-3 md:px-16"
+                aria-hidden={i !== index}
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) onClose();
+                }}
+              >
+                {near.has(i) && (
+                  <ServerImg
+                    src={item.url}
+                    alt=""
+                    sized
+                    draggable={false}
+                    className="max-h-[calc(100dvh-10rem)] max-w-full select-none object-contain md:max-w-[calc(100vw-8rem)]"
+                    onError={() => onFailed(item.id)}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* In the corner, not over the image, and solid in the app's theme so it reads on any picture. */}
       <button
         type="button"
         title="Close"
         aria-label="Close preview"
         className={cn(LIGHTBOX_BUTTON, "absolute top-4 right-4 z-10 size-10")}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}
+        onClick={onClose}
       >
         <X className="size-5" />
       </button>
 
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: only stops backdrop clicks from closing */}
-      <div
-        className="flex h-full touch-none items-center justify-center px-16"
-        onClick={(e) => e.stopPropagation()}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchEnd}
-      >
-        {total > 1 && (
+      {/* Arrows for mouse and keyboard; on touch screens a swipe does it and they'd cover the picture. */}
+      {total > 1 && (
+        <>
           <button
             type="button"
             title="Previous"
             aria-label="Previous"
-            className={cn(LIGHTBOX_BUTTON, "absolute left-3 z-10 size-10")}
-            onClick={() => onIndex((index - 1 + total) % total)}
+            className={cn(
+              LIGHTBOX_BUTTON,
+              "absolute top-1/2 left-3 z-10 size-10 -translate-y-1/2 pointer-coarse:hidden",
+            )}
+            onClick={prev}
           >
             <ChevronLeft className="size-5" />
           </button>
-        )}
-        <div
-          className={cn(
-            "flex items-center justify-center",
-            !drag && "transition-[transform,opacity] duration-200 ease-out",
-          )}
-          style={
-            drag
-              ? sideways
-                ? { transform: `translateX(${drag.x}px)` }
-                : {
-                    transform: `translateY(${Math.max(0, drag.y)}px)`,
-                    opacity: 1 - Math.min(0.6, Math.max(0, drag.y) / 400),
-                  }
-              : undefined
-          }
-        >
-          <ServerImg
-            key={item.id}
-            src={item.url}
-            alt=""
-            sized
-            className="max-h-[calc(100vh-10rem)] max-w-[calc(100vw-8rem)] object-contain"
-            onError={() => onFailed(item.id)}
-          />
-        </div>
-        {total > 1 && (
           <button
             type="button"
             title="Next"
             aria-label="Next"
-            className={cn(LIGHTBOX_BUTTON, "absolute right-3 z-10 size-10")}
-            onClick={() => onIndex((index + 1) % total)}
+            className={cn(
+              LIGHTBOX_BUTTON,
+              "absolute top-1/2 right-3 z-10 size-10 -translate-y-1/2 pointer-coarse:hidden",
+            )}
+            onClick={next}
           >
             <ChevronRight className="size-5" />
           </button>
-        )}
-      </div>
-
-      {total > 1 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center">
-          <span className="rounded-full border bg-background/90 px-3 py-1 text-xs text-foreground tabular-nums shadow-md backdrop-blur">
-            {index + 1} / {total}
-          </span>
-        </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center">
+            <span className="rounded-full border bg-background/90 px-3 py-1 text-xs text-foreground tabular-nums shadow-md backdrop-blur">
+              {index + 1} / {total}
+            </span>
+          </div>
+        </>
       )}
     </div>,
     document.body,
