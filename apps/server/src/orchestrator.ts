@@ -110,6 +110,7 @@ import {
   relayStatus,
 } from "./remote.js";
 import { reviewRequests } from "./review-requests.js";
+import { availableSkills, skillMentionsNote } from "./skills/available.js";
 import { NATIVE_SKILLS, Skills } from "./skills/index.js";
 import {
   SlackError,
@@ -1088,6 +1089,10 @@ export class Orchestrator {
         return getIssueTrackersStatus();
       case "skills.list":
         return this.skills.list(this.skillsProject(cmd.projectId));
+      case "skills.available":
+        return availableSkills(this.gitCwd(cmd.projectId, cmd.threadId), homedir()).map(
+          ({ name, description, scope }) => ({ name, description, scope }),
+        );
       case "skills.set": {
         const project = this.skillsProject(cmd.projectId);
         const problems = await this.skills.set(cmd.skillId, cmd.on, project);
@@ -1687,7 +1692,8 @@ export class Orchestrator {
         (seed
           ? `Context carried over from an earlier conversation:\n\n${seed}\n\n---\n\n${text}`
           : text) +
-        attachedFilesNote(savedFiles.paths),
+        attachedFilesNote(savedFiles.paths) +
+        skillMentionsNote(text, availableSkills(thread.worktree?.path ?? project.path, homedir())),
       images,
       thread,
       turn,

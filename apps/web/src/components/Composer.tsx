@@ -1,4 +1,5 @@
 import {
+  type AvailableSkillInfo,
   DOCUMENT_EXTS,
   DOCUMENT_TYPES,
   documentExt,
@@ -12,7 +13,7 @@ import {
   type Thread,
   type ThreadEvent,
 } from "@rigcode/contracts";
-import { ArrowUp, File, ListPlus, Mic, Paperclip, Slash, Square, X } from "lucide-react";
+import { ArrowUp, File, ListPlus, Mic, Paperclip, Slash, Sparkles, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   InputGroup,
@@ -174,9 +175,20 @@ function builtins(thread: Thread, clear: () => void): Suggestion[] {
   ];
 }
 
-/** The token being typed at the caret: "@src/ma" for mentions, "/rev" for a leading command. */
+/**
+ * The token being typed at the caret: "@src/ma" for files, "$deb" for skills, "/rev" for a
+ * leading command.
+ */
 function activeToken(text: string, caret: number) {
   const before = text.slice(0, caret);
+  // A letter after $ (or nothing yet): "$5" is money, not a skill.
+  const skill = /(^|\s)\$((?:[A-Za-z][A-Za-z0-9._-]*)?)$/.exec(before);
+  if (skill)
+    return {
+      kind: "skill" as const,
+      query: skill[2] ?? "",
+      start: caret - (skill[2]?.length ?? 0) - 1,
+    };
   const mention = /(^|\s)@([^\s@]*)$/.exec(before);
   if (mention)
     return {
@@ -203,6 +215,13 @@ export function Composer(props: {
   const [docs, setDocs] = useState<FileUpload[]>(() => composerDraft(thread.id).files);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
+  // What the @ list is doing, so an empty or failed lookup says so instead of showing nothing.
+  const [filesState, setFilesState] = useState<{ loading: boolean; error?: string }>({
+    loading: false,
+  });
+  // Skills for $: fetched when first asked for in this thread, then kept.
+  const [skills, setSkills] = useState<AvailableSkillInfo[] | null>(null);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -317,6 +336,7 @@ export function Composer(props: {
   useEffect(() => {
     if (token?.kind !== "mention") return;
     let stale = false;
+    setFilesState((cur) => (cur.loading ? cur : { loading: true }));
     const t = setTimeout(() => {
       void request<string[]>({
         type: "project.files",
@@ -324,14 +344,39 @@ export function Composer(props: {
         threadId: thread.worktree ? thread.id : undefined,
         query: token.query,
       })
-        .then((r) => !stale && setFiles(r))
-        .catch(() => !stale && setFiles([]));
+        .then((r) => {
+          if (stale) return;
+          setFiles(r);
+          setFilesState({ loading: false });
+        })
+        .catch((e: unknown) => {
+          if (stale) return;
+          setFiles([]);
+          setFilesState({ loading: false, error: e instanceof Error ? e.message : String(e) });
+        });
     }, 60);
     return () => {
       stale = true;
       clearTimeout(t);
     };
   }, [token?.kind, token?.query, thread.projectId, thread.id, thread.worktree]);
+
+  const wantSkills = token?.kind === "skill";
+  useEffect(() => {
+    if (!wantSkills || skills) return;
+    let stale = false;
+    setSkillsError(null);
+    void request<AvailableSkillInfo[]>({
+      type: "skills.available",
+      projectId: thread.projectId,
+      threadId: thread.worktree ? thread.id : undefined,
+    })
+      .then((r) => !stale && setSkills(r))
+      .catch((e: unknown) => !stale && setSkillsError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      stale = true;
+    };
+  }, [wantSkills, skills, thread.projectId, thread.id, thread.worktree]);
 
   // The agent's own commands, from the last session it reported.
   const agentCommands = useMemo(() => {
@@ -364,6 +409,30 @@ export function Composer(props: {
         detail: f,
         apply: () => replaceToken(`@${f} `),
       }));
+    if (token.kind === "skill")
+      return (skills ?? [])
+        .map((sk) => {
+          const name = sk.name.toLowerCase();
+          const rank = !q
+            ? 1
+            : name.startsWith(q)
+              ? 3
+              : name.includes(q)
+                ? 2
+                : sk.description.toLowerCase().includes(q)
+                  ? 1
+                  : 0;
+          return { sk, rank };
+        })
+        .filter((r) => r.rank > 0)
+        .sort((a, b) => b.rank - a.rank || a.sk.name.localeCompare(b.sk.name))
+        .slice(0, 50)
+        .map(({ sk }) => ({
+          id: `$${sk.name}`,
+          label: `$${sk.name}`,
+          detail: sk.description || (sk.scope === "personal" ? "Your skill" : "This project"),
+          apply: () => replaceToken(`$${sk.name} `),
+        }));
     const own = builtins(thread, clear);
     const ownIds = new Set(own.map((c) => c.id));
     const theirs = agentCommands
@@ -373,6 +442,23 @@ export function Composer(props: {
     return [...own, ...theirs].filter((s) => s.id.slice(1).toLowerCase().includes(q)).slice(0, 50);
   })();
   const active = Math.min(highlight, Math.max(0, suggestions.length - 1));
+  // Said in the list's place when there's nothing to pick, so @ and $ never look dead.
+  const listStatus = ((): string | null => {
+    if (!token || suggestions.length) return null;
+    if (token.kind === "mention") {
+      if (filesState.error) return `Couldn't list files: ${filesState.error}`;
+      if (filesState.loading) return "Looking for files…";
+      return token.query ? `No files match "${token.query}"` : "No files in this folder yet";
+    }
+    if (token.kind === "skill") {
+      if (skillsError) return `Couldn't list skills: ${skillsError}`;
+      if (!skills) return "Looking for skills…";
+      if (!skills.length)
+        return "No skills yet. Turn some on in Skills, or add your own to .claude/skills or .agents/skills.";
+      return `No skills match "${token.query}"`;
+    }
+    return null;
+  })();
 
   // ----- Sending and the queue -----
 
@@ -443,6 +529,14 @@ export function Composer(props: {
     <div className="px-5 pt-1 pb-3">
       <PlanPanel events={events} running={running} />
       <div className="relative mx-auto w-full max-w-[46rem]">
+        {open && !suggestions.length && listStatus && (
+          <div
+            role="status"
+            className="absolute inset-x-0 bottom-full z-20 mb-2 rounded-[20px] border border-border/60 bg-popover px-3.5 py-2.5 text-xs text-muted-foreground shadow-lg"
+          >
+            {listStatus}
+          </div>
+        )}
         {open && suggestions.length > 0 && (
           <div className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-[20px] border border-border/60 bg-popover p-1 shadow-lg">
             {suggestions.map((s, i) => (
@@ -459,6 +553,8 @@ export function Composer(props: {
               >
                 {token?.kind === "mention" ? (
                   <File className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : token?.kind === "skill" ? (
+                  <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
                   <Slash className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
@@ -591,7 +687,7 @@ export function Composer(props: {
             placeholder={
               running
                 ? `Queue a follow-up for when ${agent} is done`
-                : "Ask anything. @ files, / commands"
+                : "Ask anything. @ files, $ skills, / commands"
             }
             className="field-sizing-content max-h-60 min-h-[3.25rem] px-4 pt-3 pb-1 text-sm leading-relaxed"
           />

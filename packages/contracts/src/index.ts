@@ -1521,6 +1521,15 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("issues.status") }),
   /** Rig's reviewed skills, and which are on for all projects and for this project. */
   z.object({ type: z.literal("skills.list"), projectId: z.string().optional() }),
+  /**
+   * Every skill the agent can use in this project (its own and the user's), for `$` in the
+   * composer. Returns AvailableSkillInfo[].
+   */
+  z.object({
+    type: z.literal("skills.available"),
+    projectId: z.string(),
+    threadId: z.string().optional(),
+  }),
   /** Turns one skill on or off, for all projects or just one. Returns SkillsResult. */
   z.object({
     type: z.literal("skills.set"),
@@ -1814,6 +1823,14 @@ export type SkillInfo = {
   project: boolean | null;
   /** The project has an older reviewed version than this Rig's. */
   projectOutdated?: boolean;
+};
+
+/** A skill the agent can use, as `$` in the composer lists it. */
+export type AvailableSkillInfo = {
+  name: string;
+  description: string;
+  /** In the project's folder, or the user's own (in their home folder). */
+  scope: "project" | "personal";
 };
 
 export type SkillsResult = {
