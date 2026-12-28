@@ -46,6 +46,7 @@ import { providersFingerprint } from "./providers/auth.js";
 import { claudeProvider } from "./providers/claude.js";
 import { codexProvider } from "./providers/codex.js";
 import { cursorProvider } from "./providers/cursor.js";
+import { demoProvider, loadDemoScript } from "./providers/demo.js";
 import { fakeProvider } from "./providers/fake.js";
 import { ProviderRegistry, upcomingProviders } from "./providers/registry.js";
 import type { ProviderAdapter } from "./providers/types.js";
@@ -86,26 +87,35 @@ const store = new Store(join(dir, "rig.db"));
 const serveWeb = process.env.RIG_SERVE_WEB === "1";
 // RIG_PROVIDER=fake: every provider is simulated (offline UI work and E2E tests).
 const fake = process.env.RIG_PROVIDER === "fake";
-const adapters: Partial<Record<ProviderId, ProviderAdapter>> = fake
+// RIG_PROVIDER=demo with RIG_DEMO_SCRIPT: every agent plays scripted turns (product videos).
+const demoScript =
+  process.env.RIG_PROVIDER === "demo" && process.env.RIG_DEMO_SCRIPT
+    ? loadDemoScript(process.env.RIG_DEMO_SCRIPT)
+    : null;
+const adapters: Partial<Record<ProviderId, ProviderAdapter>> = demoScript
   ? Object.fromEntries(
-      [claudeProvider, ...upcomingProviders].map((p) => [
-        p.id,
-        { ...fakeProvider, name: `${p.name} (simulated)`, capabilities: p.capabilities },
-      ]),
+      [claudeProvider, ...upcomingProviders].map((p) => [p.id, demoProvider(p, demoScript)]),
     )
-  : {
-      claude: claudeProvider,
-      codex: codexProvider,
-      gemini: geminiProvider,
-      opencode: opencodeProvider,
-      cursor: cursorProvider,
-      pi: piProvider,
-      kiro: kiroProvider,
-      fx: fxProvider,
-      grok: grokProvider,
-      muse: museProvider,
-      agy: agyProvider,
-    };
+  : fake
+    ? Object.fromEntries(
+        [claudeProvider, ...upcomingProviders].map((p) => [
+          p.id,
+          { ...fakeProvider, name: `${p.name} (simulated)`, capabilities: p.capabilities },
+        ]),
+      )
+    : {
+        claude: claudeProvider,
+        codex: codexProvider,
+        gemini: geminiProvider,
+        opencode: opencodeProvider,
+        cursor: cursorProvider,
+        pi: piProvider,
+        kiro: kiroProvider,
+        fx: fxProvider,
+        grok: grokProvider,
+        muse: museProvider,
+        agy: agyProvider,
+      };
 const providers = new ProviderRegistry(adapters);
 // Cloud computer: the relay keys this computer's Rig made for it, before pairing reads them.
 const cloudConfig = isCloud() ? loadCloudConfig() : null;
