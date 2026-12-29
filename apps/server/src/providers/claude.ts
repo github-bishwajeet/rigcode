@@ -4,6 +4,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   forkSession,
+  type HookInput,
+  type HookJSONOutput,
   type ModelUsage,
   type PermissionMode,
   type PermissionUpdate,
@@ -22,6 +24,14 @@ import { findBinary, runQuick } from "../agents/detect.js";
 import { AsyncQueue } from "../agents/queue.js";
 import { saveImageBlocks } from "../files.js";
 import { agentGitHubNote, claudeAttribution } from "../github-app.js";
+import {
+  agentEnv,
+  GUARD_NOTE,
+  injectionHint,
+  injectionWarning,
+  maskSecrets,
+  sensitiveTarget,
+} from "../guard.js";
 import { jwtExpiredAt } from "./auth.js";
 import { TOKEN_SAVER_INSTRUCTIONS } from "./token-saver.js";
 import type {
@@ -712,6 +722,25 @@ type Turn = {
 };
 
 /**
+ * Masks keys in a tool's output before Claude sees it, and warns Claude when the output tries to
+ * give it orders.
+ */
+export function guardResult(input: HookInput): HookJSONOutput {
+  if (input.hook_event_name !== "PostToolUse") return {};
+  const masked = maskSecrets(input.tool_response);
+  const text = typeof masked === "string" ? masked : JSON.stringify(masked ?? "");
+  const hint = injectionHint(text);
+  if (masked === input.tool_response && !hint) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      ...(masked !== input.tool_response ? { updatedToolOutput: masked } : {}),
+      ...(hint ? { additionalContext: injectionWarning(hint) } : {}),
+    },
+  };
+}
+
+/**
  * One Claude Code process kept open for a thread. Starting Claude Code (config, plugins, MCP
  * servers) and resuming the transcript takes seconds; a terminal session pays that once, and so
  * does this: later messages go into the same process, like typing the next prompt in the CLI.
@@ -761,21 +790,28 @@ class ClaudeSession {
         model: model ?? undefined,
         includePartialMessages: true,
         // Turns on Claude Code's task tools, which Rig shows as the plan above the composer.
-        env: { ...process.env, CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
+        env: agentEnv(process.env, { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }),
         permissionMode: mode,
         ...(bypass ? { allowDangerouslySkipPermissions: true as const } : {}),
         systemPrompt: (() => {
-          const append = [saveTokens ? TOKEN_SAVER_INSTRUCTIONS : "", agentGitHubNote(false)]
+          const append = [
+            saveTokens ? TOKEN_SAVER_INSTRUCTIONS : "",
+            agentGitHubNote(false),
+            GUARD_NOTE,
+          ]
             .filter(Boolean)
             .join("\n\n");
-          return append
-            ? { type: "preset" as const, preset: "claude_code" as const, append }
-            : { type: "preset" as const, preset: "claude_code" as const };
+          return { type: "preset" as const, preset: "claude_code" as const, append };
         })(),
         ...(claudeAttribution() ? { settings: { attribution: claudeAttribution() } } : {}),
         stderr: (d) => {
           this.stderr.push(d);
           if (this.stderr.length > 50) this.stderr.shift();
+        },
+        hooks: {
+          // Runs in every mode, even when Claude Code wouldn't ask (reads, bypass).
+          PreToolUse: [{ hooks: [(input, _id, { signal }) => this.guardTool(input, signal)] }],
+          PostToolUse: [{ hooks: [async (input) => guardResult(input)] }],
         },
         canUseTool: async (toolName, toolInput, { signal, suggestions }) => {
           // Searching the web only reads; Claude Code asks anyway, which gets tiring fast.
@@ -794,6 +830,33 @@ class ClaudeSession {
       },
     });
     this.it = this.q[Symbol.asyncIterator]();
+  }
+
+  /**
+   * Reaching Rig's private files or saved sign-ins always asks the person, whatever the mode:
+   * the agent may have been talked into it by something it read.
+   */
+  async guardTool(input: HookInput, signal: AbortSignal): Promise<HookJSONOutput> {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const target = sensitiveTarget(input.tool_input, input.cwd || this.cwd);
+    if (!target) return {};
+    const turn = this.turn;
+    const answer = turn
+      ? await turn.requestApproval(
+          { toolName: input.tool_name, input: input.tool_input, sensitive: target },
+          signal,
+        )
+      : null;
+    const allow = answer?.decision === "allow";
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: allow ? "allow" : "deny",
+        permissionDecisionReason: allow
+          ? "The user allowed this."
+          : `Rig blocked this: it reaches ${target}. The user didn't allow it.`,
+      },
+    };
   }
 
   next() {

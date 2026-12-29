@@ -74,6 +74,7 @@ import {
 } from "./github.js";
 import { BOT_TRAILER, githubApp, withRigFooter, withTrailer } from "./github-app.js";
 import { gitlabCloseMr, gitlabDeleteBranches, gitlabMergeMr, gitlabOverview } from "./gitlab.js";
+import { injectionHint, maskSecrets, maskText, sensitiveTarget } from "./guard.js";
 import { detectIntegrations } from "./integrations-detect.js";
 import { configureIssueTrackers, getIssueTrackersStatus } from "./issue-trackers.js";
 import { setRunningTurns, stopKeepAwake } from "./keep-awake.js";
@@ -1589,7 +1590,9 @@ export class Orchestrator {
     return this.emitThread(this.store.getThread(created.id) as Thread);
   }
 
-  private append(threadId: string, body: EventBody) {
+  private append(threadId: string, raw: EventBody) {
+    // Keys an agent printed or read are never shown, saved or synced.
+    const body = maskSecrets(raw);
     const event = this.store.appendEvent(threadId, body);
     this.broadcast({ type: "event", event });
     if (body.type === "turn.completed" || body.type === "user.message") {
@@ -1765,6 +1768,8 @@ export class Orchestrator {
     // Watchdog: stop the turn if the agent goes silent. Time spent waiting on the user doesn't count.
     // Before the first output, use a shorter timeout so a hung launch doesn't sit for half an hour.
     let sawOutput = false;
+    // One warning a turn about orders hidden in what the agent read.
+    let warned = false;
     let watchdog: NodeJS.Timeout | undefined;
     const arm = () => {
       clearTimeout(watchdog);
@@ -1790,7 +1795,9 @@ export class Orchestrator {
       req: ApprovalRequest,
       signal: AbortSignal,
     ): Promise<ApprovalAnswer> => {
-      const always = req.options?.length ? undefined : req.always;
+      // Private files always ask, one time at a time, whatever the mode.
+      const sensitive = req.sensitive ?? sensitiveTarget(req.input, cwd);
+      const always = req.options?.length || sensitive ? undefined : req.always;
       const allowed = this.alwaysAllowed.get(threadId);
       if (always && allowed?.has(always.key))
         return Promise.resolve({ decision: "allow", optionId: ALWAYS });
@@ -1808,6 +1815,7 @@ export class Orchestrator {
         return Promise.resolve(pick(options, "deny"));
       const mode = this.store.getThread(threadId)?.mode ?? "ask";
       if (
+        !sensitive &&
         options.some((o) => o.kind === "allow") &&
         modeAutoApprovesRequest(mode, { kind: req.kind, toolName: req.toolName })
       )
@@ -1819,8 +1827,9 @@ export class Orchestrator {
         toolName: req.toolName,
         input: req.input,
         kind: req.kind,
-        title: req.title,
-        options,
+        title: sensitive ? `reach ${sensitive}` : req.title,
+        ...(sensitive ? { sensitive: true } : {}),
+        options: sensitive ? options.filter((o) => !o.persistent) : options,
       });
       return new Promise<ApprovalAnswer>((resolveFn) => {
         const settle = (answer: ApprovalAnswer) => {
@@ -1883,7 +1892,7 @@ export class Orchestrator {
           this.broadcast({
             type: "delta",
             threadId,
-            text: out.text,
+            text: maskText(out.text),
             ...(out.reasoning ? { reasoning: true } : {}),
           });
         else if (out.kind === "session") {
@@ -1903,6 +1912,16 @@ export class Orchestrator {
             continue;
           }
           this.append(threadId, out.body);
+          const hint =
+            out.body.type === "tool.result" && !warned ? injectionHint(out.body.content) : null;
+          if (hint) {
+            warned = true;
+            this.append(threadId, {
+              type: "notice",
+              level: "warning",
+              text: `Something the agent just read contains text that reads like orders to an AI ("${hint}"). That can be an attempt to make it leak keys or files. Watch what it does next, and stop it if it goes off task.`,
+            });
+          }
         }
       }
     } catch (err) {

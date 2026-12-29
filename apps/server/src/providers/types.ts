@@ -29,6 +29,11 @@ export type ApprovalRequest = {
    * key are then allowed without asking. Only used with the default Allow / Deny choices.
    */
   always?: { key: string; label: string };
+  /**
+   * Set by Rig's guardrails: what private file or folder this reaches. The person is always
+   * asked, in every mode, and can't allow it for the rest of the thread.
+   */
+  sensitive?: string;
 };
 
 export type ApprovalAnswer = { decision: ApprovalDecision; optionId: string };

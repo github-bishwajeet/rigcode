@@ -1424,7 +1424,7 @@ const EventItem = memo(function EventItem(props: {
           <CollapsibleTrigger className="group/think flex cursor-pointer items-center gap-1.5 rounded text-xs outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
             <ChevronRight className="size-3 transition-transform group-data-[state=open]/think:rotate-90" />
             {/* Added once the agent has finished thinking; live thinking is the status row. */}
-            <ThoughtIcon className="size-3.5" /> Thought process
+            <ThoughtIcon className="size-3.5" /> Thought
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="mt-1 ml-1.5 border-l pl-3 whitespace-pre-wrap">{e.text}</div>
@@ -1485,12 +1485,27 @@ function ApprovalCard({
     });
     setBusy(null);
   };
-  // The first allow option is the primary action.
-  const primary = options.find((o) => o.kind === "allow");
+  // The first allow option is the primary action; for private files, saying no is.
+  const primary = event.sensitive
+    ? options.find((o) => o.kind === "deny")
+    : options.find((o) => o.kind === "allow");
   return (
-    <Card size="sm" className="gap-3 bg-amber-500/5 ring-amber-500/30">
+    <Card
+      size="sm"
+      className={cn(
+        "gap-3",
+        event.sensitive ? "bg-red-500/5 ring-red-500/40" : "bg-amber-500/5 ring-amber-500/30",
+      )}
+    >
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-[13px] font-normal text-amber-800 dark:text-amber-200">
+        <CardTitle
+          className={cn(
+            "flex items-center gap-2 text-[13px] font-normal",
+            event.sensitive
+              ? "text-red-800 dark:text-red-200"
+              : "text-amber-800 dark:text-amber-200",
+          )}
+        >
           <ShieldAlert className="size-4 shrink-0" />
           {event.title ? (
             <span>
@@ -1504,6 +1519,12 @@ function ApprovalCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
+        {event.sensitive && (
+          <p className="text-xs text-red-800/90 dark:text-red-200/90">
+            This holds keys or sign-ins. Agents rarely need it, and text in a file or web page can
+            trick them into asking. Only allow it if you asked for this yourself.
+          </p>
+        )}
         {/* Which file an edit or write goes to: the preview only shows its contents. */}
         {typeof (event.input as { file_path?: unknown } | undefined)?.file_path === "string" && (
           <div className="font-mono text-xs break-all text-muted-foreground">

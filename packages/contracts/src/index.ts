@@ -881,6 +881,8 @@ export const EventBody = z.discriminatedUnion("type", [
     kind: ApprovalKind.optional(),
     title: z.string().optional(),
     options: z.array(ApprovalOption).optional(),
+    /** Reaches Rig's private files or saved sign-ins: always asked, never "always allow". */
+    sensitive: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("approval.resolved"),

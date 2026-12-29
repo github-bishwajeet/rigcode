@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -16,7 +17,7 @@ import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { loadAccount } from "./account.js";
 import { clerkJwtMatchesLinkedAccount } from "./clerk-auth.js";
-import { APP_ID, VERSION } from "./config.js";
+import { APP_ID, dataDir, VERSION } from "./config.js";
 import { attachmentFile, resolveLocalMedia } from "./files.js";
 import { githubRemote } from "./github.js";
 import { AGENT_KEY, githubApp } from "./github-app.js";
@@ -159,6 +160,33 @@ export async function authorizeClient(c: Context): Promise<Response | null> {
   return c.text("Unauthorized", 401);
 }
 
+/** A simple per-minute allowance, so a runaway or hijacked agent can't pull tokens in a loop. */
+export class Budget {
+  private used: number[] = [];
+  constructor(
+    private max: number,
+    private windowMs = 60_000,
+  ) {}
+  take(now = Date.now()): boolean {
+    this.used = this.used.filter((t) => now - t < this.windowMs);
+    if (this.used.length >= this.max) return false;
+    this.used.push(now);
+    return true;
+  }
+}
+
+const tokenBudget = new Budget(30);
+
+/** Whether `cwd` is inside one of Rig's projects or its worktrees folder. */
+export function isRigFolder(cwd: string, projects: { path: string }[]): boolean {
+  const at = resolve(cwd);
+  const within = (dir: string) => {
+    const d = resolve(dir);
+    return at === d || at.startsWith(d.endsWith(sep) ? d : d + sep);
+  };
+  return projects.some((p) => within(p.path)) || within(join(dataDir(), "worktrees"));
+}
+
 export function createHttpApp(opts: {
   store: Store;
   getOrchestrator: () => Orchestrator;
@@ -255,7 +283,11 @@ export function createHttpApp(opts: {
    * in. Only callers that know the per-launch key Rig gives its agents get an answer.
    */
   app.post("/__rig/github-app/token", async (c) => {
+    // Only agents on this computer, with this launch's key, a few times a minute.
+    const from = remoteAddress(c);
+    if (!isLoopbackAddress(from)) return c.text("", 403);
     if (!sameSecret(c.req.header("x-rig-agent-key") ?? "", AGENT_KEY)) return c.text("", 403);
+    if (!tokenBudget.take()) return c.text("", 429);
     const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
     const named = String(form.repo ?? "")
       .trim()
@@ -267,8 +299,13 @@ export function createHttpApp(opts: {
           .then((r) => (r ? `${r.repo.owner}/${r.repo.repo}` : null))
           .catch(() => null)
       : null;
-    const repo = here && (!named || named === here.toLowerCase()) ? here : null;
+    // …and only in a folder Rig works in: a project or one of its worktrees.
+    const known = cwd !== "" && isRigFolder(cwd, opts.store.listProjects());
+    const repo = known && here && (!named || named === here.toLowerCase()) ? here : null;
     const token = repo ? await githubApp.botToken(repo).catch(() => null) : null;
+    console.log(
+      `[rig-gh] ${token ? "bot token" : "no token"} for ${repo ?? (named || "?")} (${cwd || "no folder"})`,
+    );
     return token ? c.text(token, 200, { "cache-control": "no-store" }) : c.text("", 404);
   });
   app.get("/__rig/server", async (c) => {

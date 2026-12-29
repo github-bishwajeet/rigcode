@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { agentEnv } from "../guard.js";
 import { spawnTarget } from "./win-spawn.js";
 
 /** Lines longer than this are dropped (protects memory from a runaway agent). */
@@ -48,7 +49,7 @@ export class AgentProcess {
     this.child = spawn(target.command, target.args, {
       windowsVerbatimArguments: target.windowsVerbatimArguments,
       cwd: opts.cwd,
-      env: opts.env ?? process.env,
+      env: agentEnv(opts.env ?? process.env),
       stdio: [stdin, "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
