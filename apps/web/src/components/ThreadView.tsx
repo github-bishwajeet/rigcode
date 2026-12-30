@@ -55,7 +55,7 @@ import { IconButton } from "./IconButton";
 import { Markdown } from "./Markdown";
 import { MediaGalleryProvider, MediaGrid } from "./MediaGallery";
 import { MenuButton } from "./mobile/MenuButton";
-import { CloudHeaderButton } from "./mobile/PairPhone";
+import { EnvironmentButton } from "./mobile/PairPhone";
 import { RenameInput } from "./RenameInput";
 import { TerminalPanel } from "./TerminalPanel";
 import { ThoughtIcon } from "./ThoughtIcon";
@@ -512,7 +512,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                   </button>
                 )}
               </div>
-              <CloudHeaderButton />
+              <EnvironmentButton compact={narrow} />
               <SaveTokensToggle thread={thread} compact={narrow} />
               {!isPopOutWindow() && !narrow && (
                 <Hint text={desktop?.popOut ? "Open in a separate window" : "Desktop only"}>

@@ -1,9 +1,12 @@
 import {
+  Check,
+  ChevronDown,
   ClipboardPaste,
   CloudIcon,
   Laptop,
   QrCode,
   RefreshCw,
+  Settings2,
   UserRound,
   Wifi,
 } from "lucide-react";
@@ -11,10 +14,18 @@ import { type ReactNode, useEffect, useState } from "react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useCloudWake } from "@/lib/cloud-wake";
-import { type Computer, cloudsOf, useComputers } from "@/lib/computers";
+import { type Computer, cloudsOf, untouchedSinceAutoMove, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { hasNative, mobile, type NativeAccount, native } from "@/lib/native";
 import { RelaySocket } from "@/lib/relay-socket";
@@ -337,27 +348,94 @@ function peekCloudStatus() {
 }
 
 /** Phone header, next to the menu button: which cloud computer this is, and a tap to see more. */
-export function CloudHeaderButton() {
+/**
+ * Phone app header: the environment in use (a computer or a cloud computer) by name, always on
+ * show, with its connection state. Tapping it lists the others to switch to.
+ */
+export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
+  const computers = useComputers((s) => s.computers);
   const paired = useComputers((s) => s.computers.find((c) => c.id === s.activeId));
+  const status = useRig((s) => s.status);
   const homeOnline = useCloudPeek((s) => s.homeOnline);
-  if (!mobile || !paired?.cloud) return null;
+  if (!mobile || !paired) return null;
+  const Icon = paired.cloud ? CloudIcon : Laptop;
+  const home = paired.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
+  const dot =
+    status === "connected"
+      ? "bg-emerald-500"
+      : status === "connecting"
+        ? "bg-amber-400 animate-pulse"
+        : "bg-muted-foreground/50";
+  const state =
+    status === "connected" ? "connected" : status === "connecting" ? "connecting" : "offline";
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`On ${paired.name}. Show status`}
-      title={paired.name}
-      onClick={peekCloudStatus}
-      className="relative shrink-0 text-muted-foreground animate-in fade-in zoom-in-90 duration-300"
-    >
-      <CloudIcon />
-      {homeOnline && (
-        <span
-          aria-hidden
-          className="absolute top-1 right-1 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background"
-        />
-      )}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Environment: ${paired.name}, ${state}. Switch environment`}
+          className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md border bg-background px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-300"
+        >
+          <span className="relative shrink-0">
+            <Icon className="size-3.5 text-muted-foreground" />
+            <span
+              aria-hidden
+              className={cn(
+                "absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-background",
+                dot,
+              )}
+            />
+          </span>
+          <span className={cn("truncate", compact ? "max-w-[5.5rem]" : "max-w-[12rem]")}>
+            {paired.name}
+          </span>
+          <ChevronDown className="size-3 shrink-0 opacity-60" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64 p-1">
+        <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
+          Environment
+        </DropdownMenuLabel>
+        {computers.map((c) => {
+          const active = c.id === paired.id;
+          const CIcon = c.cloud ? CloudIcon : Laptop;
+          const note = active
+            ? state === "connected"
+              ? "In use"
+              : state === "connecting"
+                ? "Connecting…"
+                : "Offline"
+            : c.cloud
+              ? "Cloud computer · wakes when you use it"
+              : home?.id === c.id && homeOnline
+                ? "Online"
+                : "Computer";
+          return (
+            <DropdownMenuItem
+              key={c.id}
+              className="gap-2"
+              onSelect={() => {
+                if (active) return;
+                // Picked by hand: stay there, even if the computer comes and goes.
+                if (!c.cloud) stayedHomeAt = Date.now();
+                switchComputer(c.id);
+              }}
+            >
+              <CIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px]">{c.name}</span>
+                <span className="block truncate text-2xs text-muted-foreground">{note}</span>
+              </span>
+              {active && <Check className="size-3.5 shrink-0" />}
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="gap-2 text-xs" onSelect={() => set({ view: "settings" })}>
+          <Settings2 className="size-3.5 text-muted-foreground" /> Manage computers
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -404,15 +482,25 @@ export function PhoneStatus() {
     const cloud = clouds.find((c) => c.cloud?.autoSwitch);
     if (!cloud) return;
     showToast(`${paired.name} is offline. Switched to ${cloud.name}.`, "info");
-    switchComputer(cloud.id);
+    switchComputer(cloud.id, true);
   }, [paired, status, clouds]);
-  // Back home by itself once the computer is online again.
+  // Back home by itself once the computer is online again, but only if Rig moved here by itself
+  // and nobody has worked here since. Someone working on the cloud computer stays on it; the
+  // pill and the header say the computer is back, with a button to go.
+  const running = useRig((s) => Object.values(s.threads).some((t) => t.status === "running"));
   useEffect(() => {
-    if (homeOnline && home && paired?.cloud?.autoSwitch && status !== "connecting") {
+    if (!homeOnline || !home || !paired?.cloud || status === "connecting") return;
+    if (paired.cloud.autoSwitch && untouchedSinceAutoMove(paired.id) && !running) {
       showToast(`${home.name} is back. Switched to it.`, "info");
-      switchComputer(home.id);
+      switchComputer(home.id, false);
+    } else if (!toldBack.has(paired.id)) {
+      toldBack.add(paired.id);
+      showToast(`${home.name} is back. You're still on ${paired.name}.`, "info");
     }
-  }, [homeOnline, home, paired, status]);
+  }, [homeOnline, home, paired, status, running]);
+  useEffect(() => {
+    if (!homeOnline && paired) toldBack.delete(paired.id);
+  }, [homeOnline, paired]);
 
   if (paired?.cloud) {
     const back = home && (
@@ -474,6 +562,9 @@ export function PhoneStatus() {
     </StatusPill>
   );
 }
+
+/** Environments already told their computer is back (once each time it returns). */
+const toldBack = new Set<string>();
 
 /** When the user last went back to the computer by hand; the cloud waits a while after that. */
 let stayedHomeAt = 0;

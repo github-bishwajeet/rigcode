@@ -12,8 +12,8 @@ import { Intro } from "./components/Intro";
 import { LocalModelsPanel } from "./components/LocalModelsPanel";
 import { MenuButton } from "./components/mobile/MenuButton";
 import {
-  CloudHeaderButton,
   ComputerOnly,
+  EnvironmentButton,
   PairPhone,
   PhoneStatus,
 } from "./components/mobile/PairPhone";
@@ -179,7 +179,7 @@ function Main() {
                 <span className="truncate text-sm font-medium">{VIEW_TITLES[view] ?? view}</span>
               )}
               <span className="flex-1" />
-              <CloudHeaderButton />
+              <EnvironmentButton />
             </div>
           )}
           <Fragment key={refreshKey}>

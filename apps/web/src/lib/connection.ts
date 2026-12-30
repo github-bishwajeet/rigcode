@@ -10,7 +10,13 @@ import type {
 } from "@rigcode/contracts";
 import { get, mergeEvents, moveComposerDraft, selectThread, set, showToast } from "../store";
 import { wakeCloud, wakeDone } from "./cloud-wake";
-import { activeComputer, saveCloudComputers, updateComputer, useComputers } from "./computers";
+import {
+  activeComputer,
+  noteWork,
+  saveCloudComputers,
+  updateComputer,
+  useComputers,
+} from "./computers";
 import { useRelayed } from "./media-src";
 import { mobile, native } from "./native";
 import { draftsOf, drainQueue, isDraftId, offlineRequest, syncDrafts } from "./offline";
@@ -515,7 +521,12 @@ export function installPhoneReconnect() {
   return now;
 }
 
+/** Commands that are someone working, not just looking: they keep the phone where it is. */
+const WORK =
+  /^(turn\.(send|interrupt)|approval\.respond|terminal\.(open|input)|thread\.(create|branch|handoff|freshStart)|git\.(commit|push|createPr|mergeIntoBase|updateFromBase|abortMerge)|github\.(mergePr|closePr|publish))$/;
+
 export function request<T = unknown>(command: Command): Promise<T> {
+  if (WORK.test(command.type)) noteWork();
   // Phone app with no Mac reachable: answer from what's saved on the phone.
   if (mobile && get().status === "disconnected" && (!ws || ws.readyState !== OPEN))
     return offlineRequest(command) as Promise<T>;

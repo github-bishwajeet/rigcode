@@ -192,3 +192,23 @@ export function saveCloudComputers(
 /** Cloud computers that stand in for this computer. */
 export const cloudsOf = (computers: Computer[], id: string | null) =>
   computers.filter((c) => c.cloud && c.cloud.from === id);
+
+/**
+ * Whether Rig moved to `id` by itself (its computer went offline), and nobody has worked there
+ * since. Only then does it move back by itself when the computer returns: once someone sends a
+ * message or picks an environment, it's theirs to leave.
+ */
+let autoMoved: { id: string; at: number } | null = null;
+let workedAt = 0;
+
+export function noteMove(id: string, byItself: boolean) {
+  autoMoved = byItself ? { id, at: Date.now() } : null;
+}
+
+/** Someone did something on the current environment (sent a message, answered an approval…). */
+export function noteWork() {
+  workedAt = Date.now();
+}
+
+export const untouchedSinceAutoMove = (id: string) =>
+  autoMoved?.id === id && workedAt < autoMoved.at;
