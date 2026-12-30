@@ -1,6 +1,6 @@
 /** Persisted sidebar chrome: open/closed and pixel width. */
 
-export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MIN = 280;
 export const SIDEBAR_MAX = 560;
 export const SIDEBAR_DEFAULT = 280;
 export const SIDEBAR_TOGGLE_EVENT = "rig:toggle-sidebar";

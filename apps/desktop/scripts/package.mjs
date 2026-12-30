@@ -226,6 +226,12 @@ const [outDir] = await packager({
   derefSymlinks: true,
   quiet: true,
   protocols: [{ name: "Rig", schemes: ["rigcode"] }],
+  // macOS only asks for location access (the News page's Events, when you allow it) if the app
+  // says what it's for.
+  extendInfo: {
+    NSLocationUsageDescription: "Rig shows upcoming events near you on the News page.",
+    NSLocationWhenInUseUsageDescription: "Rig shows upcoming events near you on the News page.",
+  },
 });
 
 const base = `https://github.com/github-bishwajeet/rigcode/releases/download/v${pkg.version}`;

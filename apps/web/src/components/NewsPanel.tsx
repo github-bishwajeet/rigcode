@@ -1,14 +1,24 @@
-import type { NewsItem, NewsResult, PlatformIncident, PlatformStatus } from "@rigcode/contracts";
+import type {
+  EventItem,
+  EventsResult,
+  NewsItem,
+  NewsResult,
+  PlatformIncident,
+  PlatformStatus,
+} from "@rigcode/contracts";
 import {
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  LocateFixed,
+  MapPin,
   MessageSquare,
   RefreshCw,
   SlidersHorizontal,
   TriangleAlert,
+  Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -289,12 +299,16 @@ export function NewsPanel() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="news">Tech news</TabsTrigger>
+              <TabsTrigger value="events">Events</TabsTrigger>
             </TabsList>
             <TabsContent value="status" className="mt-4">
               <StatusTab r={r} />
             </TabsContent>
             <TabsContent value="news" className="mt-4">
               <NewsTab r={r} />
+            </TabsContent>
+            <TabsContent value="events" className="mt-4">
+              <EventsTab />
             </TabsContent>
           </Tabs>
         )}
@@ -895,6 +909,39 @@ function SourceMark({ id, size = 28 }: { id: string; size?: number }) {
   );
 }
 
+/** The headline's picture; the source's mark on its colour when there's none (or it won't load). */
+function Picture({ item, className }: { item: NewsItem; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  const look = SOURCE_LOOK[item.source] ?? {
+    mark: item.source.slice(0, 1).toUpperCase(),
+    color: "#6b7280",
+  };
+  if (!item.image || broken)
+    return (
+      <span
+        aria-hidden
+        style={{ background: `linear-gradient(135deg, ${look.color}, ${look.color}99)` }}
+        className={cn(
+          "flex shrink-0 items-center justify-center overflow-hidden text-sm font-bold text-white/90",
+          className,
+        )}
+      >
+        {look.mark}
+      </span>
+    );
+  return (
+    <img
+      src={item.image}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(true)}
+      className={cn("shrink-0 bg-muted object-cover", className)}
+    />
+  );
+}
+
 function Meta({ item, source, inLink }: { item: NewsItem; source: string; inLink?: boolean }) {
   const site = domain(item.url);
   return (
@@ -936,25 +983,28 @@ function TopCard({ item, rank, source }: { item: NewsItem; rank: number; source:
       href={item.url}
       target="_blank"
       rel="noreferrer"
-      className="group flex flex-col rounded-xl border bg-card/60 p-3 transition-colors hover:border-foreground/20 hover:bg-muted/40"
+      className="group flex flex-col overflow-hidden rounded-xl border bg-card/60 transition-colors hover:border-foreground/20 hover:bg-muted/40"
     >
-      <div className="mb-2 flex items-center gap-2">
-        <span className="text-lg leading-none font-bold text-muted-foreground/50 tabular-nums">
-          {rank}
-        </span>
-        <SourceMark id={item.source} size={20} />
-        {t && (
-          <span className={cn("rounded-md px-1.5 py-px text-2xs font-medium", t.cls)}>
-            {t.label}
+      <Picture item={item} className="aspect-[16/9] w-full border-b" />
+      <div className="flex flex-1 flex-col p-3">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-lg leading-none font-bold text-muted-foreground/50 tabular-nums">
+            {rank}
           </span>
-        )}
-        {hot(item) && <span className="ml-auto text-2xs font-semibold text-orange-500">Hot</span>}
-      </div>
-      <span className="line-clamp-3 text-[13px] leading-snug font-semibold group-hover:underline">
-        {item.title}
-      </span>
-      <div className="mt-auto">
-        <Meta item={item} source={source} inLink />
+          <SourceMark id={item.source} size={20} />
+          {t && (
+            <span className={cn("rounded-md px-1.5 py-px text-2xs font-medium", t.cls)}>
+              {t.label}
+            </span>
+          )}
+          {hot(item) && <span className="ml-auto text-2xs font-semibold text-orange-500">Hot</span>}
+        </div>
+        <span className="line-clamp-3 text-[13px] leading-snug font-semibold group-hover:underline">
+          {item.title}
+        </span>
+        <div className="mt-auto">
+          <Meta item={item} source={source} inLink />
+        </div>
       </div>
     </a>
   );
@@ -963,8 +1013,13 @@ function TopCard({ item, rank, source }: { item: NewsItem; rank: number; source:
 function NewsRow({ item, source }: { item: NewsItem; source: string }) {
   const t = topicOf(item.title);
   return (
-    <li className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/30">
-      <SourceMark id={item.source} />
+    <li className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+      <a href={item.url} target="_blank" rel="noreferrer" tabIndex={-1} aria-label={item.title}>
+        <Picture
+          item={item}
+          className="h-[68px] w-[104px] rounded-lg border sm:h-[76px] sm:w-[120px]"
+        />
+      </a>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <a
@@ -986,5 +1041,302 @@ function NewsRow({ item, source }: { item: NewsItem; source: string }) {
         <Meta item={item} source={source} />
       </div>
     </li>
+  );
+}
+
+// ---------- Events ----------
+
+const EVENTS_CATEGORY_KEY = "rig.events.category";
+const EVENTS_DEVICE_KEY = "rig.events.device";
+
+const readKey = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const writeKey = (key: string, value: string | null) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {}
+};
+
+/** The device's location, rounded to about a kilometre (that's all a list of events needs). */
+let deviceSpot: { at: number; lat: number; lon: number } | null = null;
+function deviceLocation(): Promise<{ lat: number; lon: number }> {
+  if (deviceSpot && Date.now() - deviceSpot.at < 30 * 60_000) return Promise.resolve(deviceSpot);
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This device can't share its location with Rig."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const round = (n: number) => Math.round(n * 100) / 100;
+        deviceSpot = {
+          at: Date.now(),
+          lat: round(p.coords.latitude),
+          lon: round(p.coords.longitude),
+        };
+        resolve(deviceSpot);
+      },
+      (e) =>
+        reject(
+          new Error(
+            e.code === e.PERMISSION_DENIED
+              ? "Location access is off for Rig. Turn it on in your system's privacy settings, or use your internet address."
+              : "Couldn't get your location.",
+          ),
+        ),
+      { maximumAge: 30 * 60_000, timeout: 15_000 },
+    );
+  });
+}
+
+function eventDay(t: number) {
+  const d = new Date(t);
+  const today = new Date();
+  const tomorrow = new Date(Date.now() + DAY);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === tomorrow.toDateString()) return "Tomorrow";
+  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+
+function EventsTab() {
+  const [category, setCategory] = useState(() => readKey(EVENTS_CATEGORY_KEY) ?? "tech");
+  const [useDevice, setUseDevice] = useState(() => readKey(EVENTS_DEVICE_KEY) === "1");
+  const [result, setResult] = useState<EventsResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setBusy(true);
+    setError(null);
+    void (async () => {
+      let near: { lat: number; lon: number } | null = null;
+      if (useDevice)
+        try {
+          near = await deviceLocation();
+        } catch (e) {
+          if (live) setError(`${(e as Error).message} Showing events near your internet address.`);
+        }
+      try {
+        const r = await request<EventsResult>({
+          type: "events.get",
+          category,
+          near,
+          refresh: nonce > 0,
+        });
+        if (live) setResult(r);
+      } catch (e) {
+        if (live) setError((e as Error).message);
+      } finally {
+        if (live) setBusy(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [category, useDevice, nonce]);
+
+  const pick = (id: string) => {
+    setCategory(id);
+    writeKey(EVENTS_CATEGORY_KEY, id);
+  };
+  const switchDevice = (on: boolean) => {
+    setUseDevice(on);
+    writeKey(EVENTS_DEVICE_KEY, on ? "1" : null);
+  };
+
+  const categories = result?.categories ?? [{ id: "tech", name: "Tech" }];
+  const place = result?.place;
+  const where = place?.city ?? (place ? "you" : null);
+  const days: { day: string; list: EventItem[] }[] = [];
+  for (const e of result?.events ?? []) {
+    const d = eventDay(e.start);
+    const last = days[days.length - 1];
+    if (last?.day === d) last.list.push(e);
+    else days.push({ day: d, list: [e] });
+  }
+  const name = categories.find((c) => c.id === category)?.name ?? "";
+
+  return (
+    <>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        {[...categories, { id: "all", name: "All" }].map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => pick(c.id)}
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+              category === c.id
+                ? "border-foreground/20 bg-foreground/8 text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <MapPin className="size-3.5" />
+        {where ? (
+          <span>
+            Near <span className="font-medium text-foreground/80">{where}</span>
+            {place?.from === "ip" ? ", from your internet address" : ", from your location"}
+          </span>
+        ) : (
+          <span>Finding where you are…</span>
+        )}
+        <button
+          type="button"
+          onClick={() => switchDevice(!useDevice)}
+          className="inline-flex items-center gap-1 text-foreground/80 hover:text-foreground hover:underline"
+        >
+          {useDevice ? (
+            "Use internet address instead"
+          ) : (
+            <>
+              <LocateFixed className="size-3.5" /> Use my precise location
+            </>
+          )}
+        </button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="ml-auto"
+          aria-label="Refresh events"
+          disabled={busy}
+          onClick={() => setNonce((n) => n + 1)}
+        >
+          <RefreshCw className={cn(busy && "animate-spin")} />
+        </Button>
+      </div>
+      {error && <p className="mb-3 text-[13px] text-amber-600 dark:text-amber-400">{error}</p>}
+      {result?.error && <p className="mb-3 text-[13px] text-destructive">{result.error}</p>}
+      {!result ? (
+        <div className="flex justify-center py-10">
+          <Spinner className="size-4" />
+        </div>
+      ) : result.events.length === 0 && !result.error ? (
+        <p className="py-6 text-[13px] text-muted-foreground">
+          No upcoming {category === "all" ? "" : `${name} `}events near {where ?? "you"} on Luma.
+          {category !== "all" && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="underline hover:text-foreground"
+                onClick={() => pick("all")}
+              >
+                See all events
+              </button>
+            </>
+          )}
+        </p>
+      ) : (
+        <div className={cn(busy && "opacity-60 transition-opacity")}>
+          {days.map((d) => (
+            <section key={d.day} className="mb-5">
+              <h3 className="mb-2 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {d.day}
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {d.list.map((e) => (
+                  <EventCard key={e.id} e={e} />
+                ))}
+              </div>
+            </section>
+          ))}
+          <p className="pt-1 text-2xs text-muted-foreground">
+            Events from{" "}
+            <a href="https://lu.ma/discover" target="_blank" rel="noreferrer" className="underline">
+              Luma
+            </a>
+            .
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function EventCard({ e }: { e: EventItem }) {
+  const [broken, setBroken] = useState(false);
+  const start = new Date(e.start);
+  const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const month = start.toLocaleDateString(undefined, { month: "short" });
+  const away =
+    e.distanceKm == null || e.online
+      ? null
+      : e.distanceKm < 1
+        ? "under 1 km"
+        : `${e.distanceKm < 10 ? e.distanceKm.toFixed(1) : Math.round(e.distanceKm)} km`;
+  return (
+    <a
+      href={e.url}
+      target="_blank"
+      rel="noreferrer"
+      className="group flex flex-col overflow-hidden rounded-xl border bg-card/60 transition-colors hover:border-foreground/20 hover:bg-muted/40"
+    >
+      <div className="relative aspect-[2/1] w-full overflow-hidden border-b bg-muted">
+        {e.image && !broken ? (
+          <img
+            src={e.image}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setBroken(true)}
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        ) : (
+          <div className="size-full bg-gradient-to-br from-violet-500/40 via-sky-500/30 to-emerald-500/30" />
+        )}
+        <div className="absolute top-2 left-2 flex flex-col items-center rounded-lg bg-background/90 px-2 py-1 leading-none shadow-sm backdrop-blur">
+          <span className="text-[10px] font-semibold text-red-500 uppercase">{month}</span>
+          <span className="text-base font-bold tabular-nums">{start.getDate()}</span>
+        </div>
+        {(e.free || e.soldOut) && (
+          <span
+            className={cn(
+              "absolute top-2 right-2 rounded-full px-2 py-0.5 text-2xs font-semibold shadow-sm",
+              e.soldOut ? "bg-red-500 text-white" : "bg-emerald-500 text-white",
+            )}
+          >
+            {e.soldOut ? "Sold out" : "Free"}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col p-3">
+        <span className="line-clamp-2 text-[13px] leading-snug font-semibold group-hover:underline">
+          {e.name}
+        </span>
+        <span className="mt-1 text-2xs text-muted-foreground">
+          {start.toLocaleDateString(undefined, { weekday: "short" })}, {time}
+          {e.host && <> · {e.host}</>}
+        </span>
+        <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1.5 text-2xs text-muted-foreground">
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <MapPin className="size-3 shrink-0" />
+            <span className="truncate">
+              {e.online ? "Online" : e.venue || e.city || "Location on Luma"}
+            </span>
+          </span>
+          {away && <span className="tabular-nums">{away}</span>}
+          {e.going != null && e.going > 0 && (
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Users className="size-3" />
+              {e.going} going
+            </span>
+          )}
+        </div>
+      </div>
+    </a>
   );
 }

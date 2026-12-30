@@ -11,6 +11,7 @@ import type {
   IssuesListResult,
   PrPreviewLink,
   PrPreviews,
+  ReviewRequestsResult,
 } from "@rigcode/contracts";
 import {
   CheckIcon,
@@ -21,9 +22,11 @@ import {
   GitBranchIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
+  GitPullRequestIcon,
   GlobeIcon,
   LayersIcon,
   RefreshCwIcon,
+  SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
 import {
@@ -72,8 +75,9 @@ import { cn } from "@/lib/utils";
 import { request } from "../lib/connection";
 import { prefillComposer } from "../lib/shortcuts";
 import { confirmAction } from "./confirm";
+import { aiReview } from "./ReviewRequests";
 
-type Tab = "open" | "stale" | "old" | "issues";
+type Tab = "open" | "stale" | "old" | "issues" | "review";
 
 type RepoRef = { owner: string; repo: string };
 /** The repo picked in the window's switcher (GitHub only); undefined is the project's own. */
@@ -294,7 +298,7 @@ export function GitHubDialog({
 
   const switchRepo = (r: RepoRef | undefined) => {
     setData(null);
-    setTab((t) => (t === "issues" ? t : "open"));
+    setTab((t) => (t === "issues" || t === "review" ? t : "open"));
     setPicked(r);
   };
 
@@ -321,7 +325,7 @@ export function GitHubDialog({
       );
       setBrowseAs(login);
       const same = ref?.owner === picked?.owner && ref?.repo === picked?.repo;
-      setTab((t) => (t === "issues" ? t : "open"));
+      setTab((t) => (t === "issues" || t === "review" ? t : "open"));
       setPicked(ref);
       if (same) await load();
     } catch (e) {
@@ -354,11 +358,29 @@ export function GitHubDialog({
     };
   }, [data, onlyMine]);
 
+  /** Pull requests waiting for your review, on any repo: counted for the tab before it's opened. */
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open || forge !== "github") return;
+    let live = true;
+    request<ReviewRequestsResult>({ type: "github.reviewRequests" })
+      .then((r) => live && setReviewCount(r.requests.length))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open, forge]);
+
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "open", label: "Open", count: lists?.open.length },
     { id: "stale", label: "Stale", count: lists?.stale.length },
     { id: "old", label: "Old branches", count: lists?.old.length },
-    ...(forge === "github" ? [{ id: "issues" as const, label: "Issues" }] : []),
+    ...(forge === "github"
+      ? [
+          { id: "review" as const, label: "Review PRs", count: reviewCount ?? undefined },
+          { id: "issues" as const, label: "Issues" },
+        ]
+      : []),
   ];
 
   return (
@@ -466,7 +488,11 @@ export function GitHubDialog({
                 </div>
 
                 <div className="rig-scroll min-h-0 flex-1 overflow-y-auto">
-                  {tab === "issues" ? (
+                  {tab === "review" ? (
+                    <TabsContent value="review">
+                      <ReviewTab onPick={() => onOpenChange(false)} onCount={setReviewCount} />
+                    </TabsContent>
+                  ) : tab === "issues" ? (
                     <TabsContent value="issues">
                       <IssuesTab
                         projectId={projectId}
@@ -1374,6 +1400,106 @@ function BranchList({
         ))}
       </ul>
     </div>
+  );
+}
+
+// ---------- Review PRs ----------
+
+/** Open pull requests that ask you (any signed-in account) for a review, on every repo. */
+function ReviewTab({ onPick, onCount }: { onPick: () => void; onCount: (n: number) => void }) {
+  const [result, setResult] = useState<ReviewRequestsResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    request<ReviewRequestsResult>({ type: "github.reviewRequests" })
+      .then((res) => {
+        if (cancelled) return;
+        setResult(res);
+        onCount(res.requests.length);
+      })
+      .catch((e) => !cancelled && setError(errText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [onCount]);
+
+  if (error)
+    return (
+      <Centered>
+        <p className="text-destructive">{error}</p>
+      </Centered>
+    );
+  if (!result)
+    return (
+      <Centered>
+        <Spinner className="size-4" />
+      </Centered>
+    );
+  const many = result.accounts.length > 1;
+  return (
+    <>
+      {result.errors.length > 0 && (
+        <p className="px-5 pt-3 text-2xs text-destructive">
+          Couldn't check {result.errors.join("; ")}
+        </p>
+      )}
+      {!result.requests.length ? (
+        <Centered>No pull requests are waiting for your review.</Centered>
+      ) : (
+        <ul className="divide-y divide-border/60">
+          {result.requests.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 px-5 py-2.5">
+              <GitPullRequestIcon
+                className={cn(
+                  "size-4 shrink-0",
+                  r.draft ? "text-muted-foreground" : "text-emerald-500",
+                )}
+              />
+              <div className="min-w-0 flex-1">
+                <a
+                  href={r.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="line-clamp-2 text-[13px] leading-snug hover:underline"
+                >
+                  {r.title.trim() || "Untitled"}
+                </a>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+                  <span className="font-mono">
+                    {r.repo}#{r.number}
+                  </span>
+                  {r.author && <span>by {r.author}</span>}
+                  {many && <span>asks {r.account}</span>}
+                  {r.draft && <Tag>Draft</Tag>}
+                  <span>{ago(new Date(r.updatedAt).toISOString())}</span>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  onPick();
+                  void aiReview(r, result);
+                }}
+              >
+                <SparklesIcon /> AI review
+              </Button>
+              <a
+                href={`${r.url}/files`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Review on GitHub"
+                title="Review on GitHub"
+                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <ExternalLinkIcon className="size-3.5" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

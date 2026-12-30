@@ -21,6 +21,7 @@ export function setNewsFetch(f: typeof fetch) {
   fetcher = f;
   platformCache.clear();
   feedCache = null;
+  pictures.clear();
 }
 
 async function get(url: string): Promise<Response> {
@@ -60,6 +61,119 @@ function decode(s: string): string {
 const tag = (xml: string, name: string) =>
   new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i").exec(xml)?.[1];
 
+/** Web addresses Rig may fetch a page from to find its picture: not this computer or its network. */
+function publicUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    const h = u.hostname.toLowerCase();
+    return !(
+      h === "localhost" ||
+      h.endsWith(".localhost") ||
+      h.endsWith(".local") ||
+      h.endsWith(".internal") ||
+      h.endsWith(".lan") ||
+      !h.includes(".") ||
+      /^[\d.]+$/.test(h) ||
+      h.startsWith("[")
+    );
+  } catch {
+    return false;
+  }
+}
+
+const imageUrl = (u: string | undefined, base?: string): string | null => {
+  if (!u) return null;
+  try {
+    const abs = new URL(decode(u), base).href;
+    return /^https:\/\//.test(abs) ? abs : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The picture a feed entry carries: media tags, an image enclosure, else the first <img>. */
+function feedImage(block: string): string | null {
+  const b = block
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+  const media = /<media:content\b[^>]*>/gi;
+  for (const m of b.match(media) ?? [])
+    if (!/medium=["'](video|audio)/i.test(m) && !/type=["'](video|audio)/i.test(m)) {
+      const u = imageUrl(/url=["']([^"']+)["']/i.exec(m)?.[1]);
+      if (u) return u;
+    }
+  const found =
+    /<media:thumbnail\b[^>]*url=["']([^"']+)["']/i.exec(b)?.[1] ??
+    /<enclosure\b(?=[^>]*type=["']image\/)[^>]*url=["']([^"']+)["']/i.exec(b)?.[1] ??
+    /<img\b[^>]*\ssrc=["']([^"']+)["']/i.exec(b)?.[1];
+  return imageUrl(found);
+}
+
+/** A page's share picture (og:image, twitter:image). Exported for tests. */
+export function pageImage(html: string, base: string): string | null {
+  for (const meta of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    const key = /(?:property|name)=["']([^"']+)["']/i.exec(meta)?.[1]?.toLowerCase();
+    if (key !== "og:image" && key !== "og:image:url" && key !== "twitter:image") continue;
+    const u = imageUrl(/content=["']([^"']+)["']/i.exec(meta)?.[1], base);
+    if (u) return u;
+  }
+  return null;
+}
+
+/** Share pictures of linked pages, by page address, for a day. */
+const pictures = new Map<string, { at: number; image: string | null }>();
+
+async function fetchPageImage(url: string): Promise<string | null> {
+  const hit = pictures.get(url);
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.image;
+  let image: string | null = null;
+  try {
+    const res = await fetcher(url, {
+      headers: { "User-Agent": UA, Accept: "text/html" },
+      signal: AbortSignal.timeout(6_000),
+      redirect: "follow",
+    });
+    if (res.ok && /html/i.test(res.headers.get("content-type") ?? "") && res.body) {
+      // The share picture is in the <head>: read the start of the page only.
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let html = "";
+      while (html.length < 300_000) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        html += dec.decode(value, { stream: true });
+        if (/<\/head>/i.test(html)) break;
+      }
+      void reader.cancel().catch(() => {});
+      image = pageImage(html, res.url || url);
+    }
+  } catch {
+    /* no picture */
+  }
+  pictures.set(url, { at: Date.now(), image });
+  if (pictures.size > 2000) pictures.delete(pictures.keys().next().value as string);
+  return image;
+}
+
+/**
+ * Gives headlines without a picture of their own the linked page's share picture. Waits a few
+ * seconds at most; pictures found later land in the cached items for the next look.
+ */
+async function addPictures(items: NewsItem[]) {
+  const todo = items.filter((i) => !i.image && publicUrl(i.url)).slice(0, 80);
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const item = todo[next++] as NewsItem;
+      item.image = await fetchPageImage(item.url);
+    }
+  };
+  const all = Promise.all(Array.from({ length: 8 }, worker));
+  await Promise.race([all, new Promise((r) => setTimeout(r, 3_000).unref?.())]);
+}
+
 /** RSS 2.0 items or Atom entries, enough for a headline list. Exported for tests. */
 export function parseFeed(xml: string, source: string): NewsItem[] {
   const out: NewsItem[] = [];
@@ -82,6 +196,7 @@ export function parseFeed(xml: string, source: string): NewsItem[] {
       discussion: null,
       points: null,
       comments: null,
+      image: feedImage(b),
       at: Number.isFinite(at) ? at : Date.now(),
     });
   }
@@ -114,6 +229,7 @@ const FEEDS: Feed[] = [
           discussion,
           points: h.points ?? null,
           comments: h.num_comments ?? null,
+          image: null,
           at: h.created_at_i * 1000,
         };
       });
@@ -141,6 +257,7 @@ const FEEDS: Feed[] = [
         discussion: s.comments_url,
         points: s.score,
         comments: s.comment_count,
+        image: null,
         at: Date.parse(s.created_at),
       }));
     },
@@ -1134,7 +1251,9 @@ async function feeds(refresh: boolean) {
   sources.sort(
     (a, b) => FEEDS.findIndex((f) => f.id === a.id) - FEEDS.findIndex((f) => f.id === b.id),
   );
-  feedCache = { at: Date.now(), items: lists.flat().sort((a, b) => b.at - a.at), sources };
+  const items = lists.flat().sort((a, b) => b.at - a.at);
+  await addPictures(items);
+  feedCache = { at: Date.now(), items, sources };
   return feedCache;
 }
 

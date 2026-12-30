@@ -57,7 +57,8 @@ function reviewPrompt(r: ReviewRequest, checkout: boolean, accounts: string[]) {
   return lines.join("\n");
 }
 
-async function aiReview(r: ReviewRequest, result: ReviewRequestsResult) {
+/** A new thread where an agent reviews the pull request (and changes nothing on GitHub). */
+export async function aiReview(r: ReviewRequest, result: ReviewRequestsResult) {
   try {
     let projectId = r.projectId && get().projects[r.projectId] ? r.projectId : null;
     const checkout = Boolean(projectId);

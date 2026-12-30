@@ -39,6 +39,7 @@ import type { CloudRuntime } from "./cloud/runtime.js";
 import { dataDir } from "./config.js";
 import { flushCrashReports, recordCrash, setCrashConsent } from "./crash-reports.js";
 import { systemChecks } from "./doctor.js";
+import { getEvents } from "./events.js";
 import { mediaOverSocket, saveFiles, saveImages, searchFiles } from "./files.js";
 import {
   abortMerge,
@@ -1108,6 +1109,8 @@ export class Orchestrator {
       }
       case "news.get":
         return getNews({ refresh: cmd.refresh, platforms: cmd.platforms });
+      case "events.get":
+        return getEvents({ category: cmd.category, near: cmd.near, refresh: cmd.refresh });
       case "slack.status":
         return { ...slackStatus(), manifestUrl: slackManifestUrl() };
       case "slack.connect":

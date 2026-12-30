@@ -1552,6 +1552,23 @@ export const Command = z.discriminatedUnion("type", [
       .max(200)
       .optional(),
   }),
+  /** Upcoming events near the user (Luma), in one category or all. */
+  z.object({
+    type: z.literal("events.get"),
+    category: z
+      .string()
+      .regex(/^[a-z-]{1,30}$/)
+      .optional(),
+    /** The device's location, when the user allowed it; else this computer's internet address. */
+    near: z
+      .object({
+        lat: z.number().min(-90).max(90),
+        lon: z.number().min(-180).max(180),
+      })
+      .nullable()
+      .optional(),
+    refresh: z.boolean().optional(),
+  }),
   /** Slack: whether it's connected, and as whom. */
   z.object({ type: z.literal("slack.status") }),
   /** Saves the user's Slack token after Slack accepts it. */
@@ -1762,7 +1779,50 @@ export type NewsItem = {
   discussion: string | null;
   points: number | null;
   comments: number | null;
+  /** A picture for the headline: the feed's own, or the linked page's share picture. */
+  image?: string | null;
   at: number;
+};
+
+/** Where the Events tab looks around. */
+export type EventPlace = {
+  lat: number;
+  lon: number;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  /** The device's location (the user allowed it), or this computer's internet address. */
+  from: "device" | "ip";
+};
+
+export type EventItem = {
+  id: string;
+  name: string;
+  url: string;
+  image: string | null;
+  start: number;
+  end: number | null;
+  /** The event's own time zone (IANA). */
+  timezone: string | null;
+  online: boolean;
+  venue: string | null;
+  city: string | null;
+  /** From the place looked around, when the event says where it is. */
+  distanceKm: number | null;
+  host: string | null;
+  /** People going. */
+  going: number | null;
+  free: boolean | null;
+  soldOut: boolean;
+};
+
+export type EventsResult = {
+  at: number;
+  category: string;
+  categories: { id: string; name: string }[];
+  place: EventPlace | null;
+  events: EventItem[];
+  error: string | null;
 };
 
 export type NewsSource = { id: string; name: string; ok: boolean; error: string | null };
