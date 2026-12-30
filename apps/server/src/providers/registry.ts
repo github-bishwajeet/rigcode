@@ -248,6 +248,10 @@ export class ProviderRegistry {
     return this.adapters[id];
   }
 
+  all(): [ProviderId, ProviderAdapter][] {
+    return Object.entries(this.adapters) as [ProviderId, ProviderAdapter][];
+  }
+
   /** Last known statuses (empty until the first refresh). */
   list(): ProviderStatus[] {
     return ORDER.map((id) => this.statuses.get(id)).filter((s): s is ProviderStatus => !!s);

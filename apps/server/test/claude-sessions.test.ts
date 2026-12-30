@@ -59,6 +59,25 @@ function fakeClaude(gone: { ids?: string[]; as?: "exit" | "result" } = {}) {
           is_error: false,
           duration_ms: 1,
         } as unknown as SDKMessage;
+        // Background work that finishes after the reply: Claude Code answers it by itself.
+        if (text === "bg") {
+          await new Promise((r) => setTimeout(r, 20));
+          yield {
+            type: "stream_event",
+            parent_tool_use_id: null,
+            event: {
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text: "later" },
+            },
+          } as unknown as SDKMessage;
+          yield {
+            type: "result",
+            subtype: "success",
+            is_error: false,
+            duration_ms: 1,
+          } as unknown as SDKMessage;
+        }
       }
     }
     const gen = run();
@@ -109,6 +128,40 @@ describe("Claude sessions", () => {
     expect(second).toContainEqual({ kind: "delta", text: "re:again" });
     expect(fake.started).toHaveLength(1);
     expect(pool.size).toBe(1);
+    pool.closeAll();
+  });
+
+  it("hands over a reply Claude Code starts by itself after the turn", async () => {
+    const fake = fakeClaude();
+    const pool = new ClaudeSessions(fake.start);
+    const heard: string[] = [];
+    const followed: Promise<unknown[]>[] = [];
+    pool.onFollowUp((id) => {
+      heard.push(id);
+      followed.push(collect(pool.runTurn(turn("", id, { followUp: true }))));
+    });
+    await collect(pool.runTurn(turn("bg", null)));
+    await new Promise((r) => setTimeout(r, 60));
+    expect(heard).toEqual(["s1"]);
+    const out = (await followed[0]) ?? [];
+    expect(out).toContainEqual({ kind: "delta", text: "later" });
+    expect(out.at(-1)).toMatchObject({ body: { type: "turn.completed", outcome: "success" } });
+    // The next message gets its own answer.
+    const next = await collect(pool.runTurn(turn("next", "s1")));
+    expect(next).toContainEqual({ kind: "delta", text: "re:next" });
+    pool.closeAll();
+  });
+
+  it("shows a reply nobody picked up before the next answer, not instead of it", async () => {
+    const fake = fakeClaude();
+    const pool = new ClaudeSessions(fake.start);
+    await collect(pool.runTurn(turn("bg", null)));
+    await new Promise((r) => setTimeout(r, 60));
+    const next = await collect(pool.runTurn(turn("next", "s1")));
+    const texts = next.flatMap((o) =>
+      (o as { kind: string }).kind === "delta" ? [(o as { text: string }).text] : [],
+    );
+    expect(texts).toEqual(["later", "re:next"]);
     pool.closeAll();
   });
 

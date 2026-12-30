@@ -749,6 +749,17 @@ class ClaudeSession {
   readonly input = new AsyncQueue<SDKUserMessage>();
   readonly q: Query;
   private readonly it: AsyncIterator<SDKMessage>;
+  /** Messages from Claude Code, read as they come, also between turns. */
+  private inbox: SDKMessage[] = [];
+  private wake: (() => void) | null = null;
+  private ended: { error?: unknown } | null = null;
+  private pumping = false;
+  /** Background tasks Claude Code is running: id → type (local_agent, local_bash…). */
+  readonly background = new Map<string, string>();
+  /** A reply Claude Code started on its own between turns (to background work that finished). */
+  private extraOpen = false;
+  /** Results of those replies: not the answer to the next message. */
+  readonly extraResults = new WeakSet<SDKMessage>();
   sessionId: string | null;
   tasks: TaskList;
   turn: Turn | null = null;
@@ -777,6 +788,7 @@ class ClaudeSession {
     readonly saveTokens: boolean,
     start: typeof query,
     private onClose: (s: ClaudeSession) => void,
+    private onFollowUp: (sessionId: string) => void = () => {},
   ) {
     this.resumed = resume !== null;
     this.sessionId = resume;
@@ -859,8 +871,73 @@ class ClaudeSession {
     };
   }
 
-  next() {
-    return this.it.next();
+  /** Reads Claude Code's output all the time, so nothing it says between turns is lost. */
+  private pump() {
+    if (this.pumping) return;
+    this.pumping = true;
+    void (async () => {
+      try {
+        for (;;) {
+          const r = await this.it.next();
+          if (r.done) break;
+          this.note(r.value);
+          this.inbox.push(r.value);
+          this.wake?.();
+        }
+        this.ended = {};
+      } catch (error) {
+        this.ended = { error };
+      }
+      this.wake?.();
+    })();
+  }
+
+  async next(): Promise<IteratorResult<SDKMessage>> {
+    this.pump();
+    for (;;) {
+      const m = this.inbox.shift();
+      if (m) return { done: false, value: m };
+      if (this.ended) {
+        if (this.ended.error) throw this.ended.error;
+        return { done: true, value: undefined };
+      }
+      await new Promise<void>((resolve) => {
+        this.wake = resolve;
+      });
+      this.wake = null;
+    }
+  }
+
+  /** What arrived between turns. */
+  drain(): SDKMessage[] {
+    return this.inbox.splice(0);
+  }
+
+  private note(m: SDKMessage) {
+    if (m.type === "system") {
+      if (m.subtype === "background_tasks_changed") {
+        this.background.clear();
+        for (const t of m.tasks) if (!t.ambient) this.background.set(t.task_id, t.task_type);
+      } else if (m.subtype === "task_started" && m.is_backgrounded)
+        this.background.set(
+          m.task_id,
+          m.task_type ?? (m.subagent_type ? "local_agent" : "local_bash"),
+        );
+      else if (m.subtype === "task_notification") this.background.delete(m.task_id);
+      return;
+    }
+    // Claude Code answering finished background work on its own, with no turn running.
+    if (m.type === "result") {
+      if (this.extraOpen) this.extraResults.add(m);
+      this.extraOpen = false;
+    } else if (
+      !this.turn &&
+      !this.extraOpen &&
+      (m.type === "assistant" || m.type === "stream_event" || m.type === "user")
+    ) {
+      this.extraOpen = true;
+      if (this.sessionId) this.onFollowUp(this.sessionId);
+    }
   }
 
   /**
@@ -923,7 +1000,11 @@ class ClaudeSession {
   idle() {
     this.lastUsed = Date.now();
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.close(), IDLE_CLOSE_MS);
+    // Background work (a dev server Claude started) keeps it open.
+    this.timer = setTimeout(
+      () => (this.background.size ? this.idle() : this.close()),
+      IDLE_CLOSE_MS,
+    );
     this.timer.unref?.();
   }
 
@@ -961,6 +1042,12 @@ function isMissingSession(err: unknown): boolean {
 export class ClaudeSessions {
   private open = new Map<string, ClaudeSession>();
   private nextKey = 0;
+  private followUps = new Set<(sessionId: string) => void>();
+
+  /** Tells the listener when Claude Code starts a reply on its own (to finished background work). */
+  onFollowUp(listener: (sessionId: string) => void) {
+    this.followUps.add(listener);
+  }
 
   constructor(private start: typeof query = query) {}
 
@@ -1003,6 +1090,9 @@ export class ClaudeSessions {
       (closed) => {
         for (const [k, v] of this.open) if (v === closed) this.open.delete(k);
       },
+      (id) => {
+        for (const l of this.followUps) l(id);
+      },
     );
     this.open.set(key, s);
     return s;
@@ -1036,7 +1126,13 @@ export class ClaudeSessions {
   }
 
   private async *runOnce(input: TurnInput): AsyncGenerator<ProviderOutput> {
-    const s = this.take(input);
+    // A reply Claude Code started by itself: read it from the process that's writing it.
+    const open = input.sessionId ? this.open.get(input.sessionId) : undefined;
+    if (input.followUp && (!open || open.closed || open.turn)) {
+      yield { kind: "event", body: { type: "turn.completed", outcome: "success" } };
+      return;
+    }
+    const s = input.followUp && open ? open : this.take(input);
     s.busy();
     s.turn = { requestApproval: input.requestApproval };
     // Stop ends the turn right away, whether or not the closing process says anything more.
@@ -1064,7 +1160,14 @@ export class ClaudeSessions {
         s.model = input.model;
       }
       await s.baseline();
-      s.input.push(userMessage(input.prompt, input.images));
+      if (!input.followUp) {
+        // What Claude Code said between turns comes first.
+        for (const m of s.drain()) {
+          s.watch(m);
+          if (m.type !== "result") yield* translate(m, s.tasks);
+        }
+        s.input.push(userMessage(input.prompt, input.images));
+      }
       for (;;) {
         const r = await Promise.race([s.next(), aborted]);
         if (r.done) {
@@ -1093,6 +1196,8 @@ export class ClaudeSessions {
           MISSING_SESSION.test(m.result ?? "")
         )
           throw new MissingSessionError(m.result);
+        // A reply Claude Code started by itself before this message (shown, but not the answer).
+        if (m.type === "result" && !input.followUp && s.extraResults.has(m)) continue;
         if (m.type === "result") {
           const extra = s.finish(m);
           for (const out of translate(m, s.tasks))
@@ -1150,6 +1255,7 @@ export const claudeProvider: ProviderAdapter = {
     { id: "haiku", label: "Haiku" },
   ],
   runTurn: (input: TurnInput) => claudeSessions.runTurn(input),
+  onFollowUp: (listener) => claudeSessions.onFollowUp(listener),
   // Claude Code copies the transcript up to that message into a new session.
   fork: async ({ cwd, sessionId, turnRef }) =>
     (await forkSession(sessionId, { dir: cwd, upToMessageId: turnRef })).sessionId,

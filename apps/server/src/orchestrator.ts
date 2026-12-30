@@ -12,6 +12,7 @@ import {
   type FileUpload,
   type ImageUpload,
   modeAutoApprovesRequest,
+  type ProviderId,
   type ServerMessage,
   type SyncSource,
   type Thread,
@@ -229,6 +230,8 @@ export class Orchestrator {
     this.maxRunning = opts.maxRunning ?? envNumber("RIG_MAX_RUNNING_TURNS", 8);
     this.worktreeRoot = opts.worktreeRoot ?? join(dataDir(), "worktrees");
     this.terminals = new Terminals(broadcast);
+    for (const [id, adapter] of providers.all())
+      adapter.onFollowUp?.((sessionId) => this.followUp(id, sessionId));
     this.skills = new Skills({ storeDir: join(dataDir(), "skills") });
     this.local = new LocalModels(broadcast, () => {
       void this.providers
@@ -1662,7 +1665,6 @@ export class Orchestrator {
       path,
       mediaType: saved.refs[i]?.mediaType ?? "image/png",
     }));
-    this.append(threadId, { type: "turn.started" });
     const title =
       thread.title === DEFAULT_TITLE
         ? shortTitle(text) ||
@@ -1672,11 +1674,38 @@ export class Orchestrator {
               ? shortTitle(savedFiles.refs[0].name) || "File"
               : DEFAULT_TITLE)
         : thread.title;
+    const carried = this.cloudRuntime?.promptPrefix(thread) ?? "";
+    this.startTurn(
+      adapter,
+      thread,
+      thread.worktree?.path ?? project.path,
+      carried +
+        (seed
+          ? `Context carried over from an earlier conversation:\n\n${seed}\n\n---\n\n${text}`
+          : text) +
+        attachedFilesNote(savedFiles.paths) +
+        skillMentionsNote(text, availableSkills(thread.worktree?.path ?? project.path, homedir())),
+      images,
+      title,
+      false,
+    );
+  }
+
+  private startTurn(
+    adapter: NonNullable<ReturnType<ProviderRegistry["adapter"]>>,
+    thread: Thread,
+    cwd: string,
+    prompt: string,
+    images: TurnInput["images"],
+    title: string,
+    followUp: boolean,
+  ) {
+    const threadId = thread.id;
+    this.append(threadId, { type: "turn.started" });
     // Writing in an archived thread brings it back to the list.
     this.emitThread(
       this.store.updateThread(threadId, { status: "running", title, archivedAt: null }),
     );
-
     const turn: RunningTurn = {
       abort: new AbortController(),
       approvals: new Map(),
@@ -1686,20 +1715,27 @@ export class Orchestrator {
     };
     this.running.set(threadId, turn);
     setRunningTurns(this.running.size);
-    const carried = this.cloudRuntime?.promptPrefix(thread) ?? "";
-    turn.done = this.runTurn(
+    turn.done = this.runTurn(adapter, threadId, cwd, prompt, images, thread, turn, followUp);
+  }
+
+  /**
+   * The agent started replying by itself in an idle thread: background work it started (agents,
+   * a test run) finished and it's reporting back, as it would in a terminal. Shown as a turn.
+   */
+  private followUp(provider: ProviderId, sessionId: string) {
+    const thread = this.store.findThreadBySessionId(sessionId);
+    if (!thread || thread.provider !== provider || this.running.has(thread.id)) return;
+    const project = this.store.getProject(thread.projectId);
+    const adapter = this.providers.adapter(provider);
+    if (!project || !adapter) return;
+    this.startTurn(
       adapter,
-      threadId,
-      thread.worktree?.path ?? project.path,
-      carried +
-        (seed
-          ? `Context carried over from an earlier conversation:\n\n${seed}\n\n---\n\n${text}`
-          : text) +
-        attachedFilesNote(savedFiles.paths) +
-        skillMentionsNote(text, availableSkills(thread.worktree?.path ?? project.path, homedir())),
-      images,
       thread,
-      turn,
+      thread.worktree?.path ?? project.path,
+      "",
+      [],
+      thread.title,
+      true,
     );
   }
 
@@ -1760,6 +1796,7 @@ export class Orchestrator {
     images: TurnInput["images"],
     thread: Thread,
     turn: RunningTurn,
+    followUp = false,
   ) {
     // The final event is held back until the thread is idle again, so a client that
     // reacts to turn.completed can immediately send the next message.
@@ -1877,13 +1914,14 @@ export class Orchestrator {
       if (turn.abort.signal.aborted) return;
       for await (const out of adapter.runTurn({
         cwd,
-        prompt: this.skillsNote(thread, cwd, this.saverNote(thread, prompt)),
+        prompt: followUp ? "" : this.skillsNote(thread, cwd, this.saverNote(thread, prompt)),
         images,
         sessionId: thread.sessionId,
         model: thread.model,
         mode: thread.mode,
         saveTokens: thread.saveTokens,
         signal: turn.abort.signal,
+        ...(followUp ? { followUp } : {}),
         requestApproval,
       })) {
         sawOutput = true;

@@ -51,6 +51,11 @@ export type TurnInput = {
   /** Token saver on: add TOKEN_SAVER_INSTRUCTIONS the way this agent takes instructions. */
   saveTokens?: boolean;
   signal: AbortSignal;
+  /**
+   * No new message: read the reply the agent started by itself in session `sessionId` (see
+   * ProviderAdapter.onFollowUp). `prompt` and `images` are ignored.
+   */
+  followUp?: boolean;
   requestApproval: (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalAnswer>;
 };
 
@@ -75,6 +80,11 @@ export interface ProviderAdapter {
   detect(): Promise<Detection>;
   /** Suggested models for the picker. Must not throw. */
   listModels?(): Promise<ModelOption[]>;
+  /**
+   * Calls the listener when the agent starts replying on its own, with no turn running (Claude
+   * Code answering background work that just finished). Rig then runs a `followUp` turn.
+   */
+  onFollowUp?(listener: (sessionId: string) => void): void;
   /** Runs one turn. Must end by yielding a `turn.completed` event or throwing. */
   runTurn(input: TurnInput): AsyncIterable<ProviderOutput>;
   /**

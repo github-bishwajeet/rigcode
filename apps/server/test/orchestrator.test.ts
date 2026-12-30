@@ -270,6 +270,48 @@ describe("orchestrator", () => {
   });
 });
 
+describe("replies the agent starts by itself", () => {
+  it("shows them as a turn in the thread they belong to", async () => {
+    let wake: (sessionId: string) => void = () => {};
+    const adapter = {
+      ...fakeProvider,
+      onFollowUp: (l: (sessionId: string) => void) => {
+        wake = l;
+      },
+      async *runTurn(input: Parameters<typeof fakeProvider.runTurn>[0]) {
+        if (input.followUp) {
+          yield {
+            kind: "event" as const,
+            body: { type: "assistant.text" as const, text: "Both reviews are back." },
+          };
+        } else yield* fakeProvider.runTurn(input);
+        yield {
+          kind: "event" as const,
+          body: { type: "turn.completed" as const, outcome: "success" as const },
+        };
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "rig-follow-"));
+    const store = new Store(join(dir, "t.db"));
+    const orch = new Orchestrator(store, new ProviderRegistry({ claude: adapter }, []), () => {});
+    const o = { dir, store, orch, sent: [] as ServerMessage[] };
+    const t = await newThread(o as unknown as ReturnType<typeof setup>);
+    await orch.handle({ type: "turn.send", threadId: t.id, text: "review it" });
+    await waitIdle(orch, t.id);
+    const sessionId = store.getThread(t.id)?.sessionId;
+    expect(sessionId).toBeTruthy();
+    wake(sessionId as string);
+    expect(orch.isRunning(t.id)).toBe(true);
+    await waitIdle(orch, t.id);
+    const events = store.eventsAfter(t.id, 0);
+    const last = events.slice(events.findLastIndex((e) => e.type === "turn.started"));
+    expect(types(last)).toEqual(["turn.started", "assistant.text", "turn.completed"]);
+    // Nothing for a session no thread has.
+    wake("someone-else");
+    expect(orch.isRunning(t.id)).toBe(false);
+  });
+});
+
 describe("origin check", () => {
   it("allows local pages only", () => {
     expect(isAllowedOrigin(undefined)).toBe(true);
