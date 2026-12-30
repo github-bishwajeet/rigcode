@@ -837,3 +837,205 @@ body,
 .mobile .kbd-hint {
   display: none;
 }
+
+/* ---------- Experimental "Airy" look (phone app, Settings → Appearance → Style) ----------
+   Lighter and rounder, after the Parallel Space app: Plus Jakarta Sans with bold, tight
+   headings, near-black ink on white, one blue accent, soft shadows instead of borders, pill
+   search and chips, and controls that give a little when pressed. The current look is untouched
+   unless .look-airy is on <html>. */
+.look-airy {
+  --brand: #2f6bff;
+  --brand-tint: #eef3ff;
+  --radius: 1.125rem;
+  --background: #ffffff;
+  --foreground: #222222;
+  --card: #ffffff;
+  --card-foreground: #222222;
+  --popover: #ffffff;
+  --popover-foreground: #222222;
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: #f2f2f2;
+  --secondary-foreground: #222222;
+  --muted: #f7f7f7;
+  --muted-foreground: #6a6a6a;
+  --accent: #f7f7f7;
+  --accent-foreground: #222222;
+  --destructive: #c13515;
+  --border: #ebebeb;
+  --input: #dddddd;
+  --ring: color-mix(in oklab, var(--brand) 55%, transparent);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #222222;
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: #1d4ed8;
+  --sidebar-border: #ebebeb;
+  --airy-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 8%);
+}
+.look-airy.dark {
+  --brand: #5b8cff;
+  --brand-tint: color-mix(in oklab, var(--brand) 18%, transparent);
+  --background: #121212;
+  --foreground: #f2f2f2;
+  --card: #1c1c1e;
+  --card-foreground: #f2f2f2;
+  --popover: #1c1c1e;
+  --popover-foreground: #f2f2f2;
+  --secondary: #2a2a2c;
+  --secondary-foreground: #f2f2f2;
+  --muted: #1f1f21;
+  --muted-foreground: #a0a0a0;
+  --accent: #2a2a2c;
+  --accent-foreground: #f2f2f2;
+  --destructive: #ff6b4a;
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 14%);
+  --sidebar: #121212;
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: #c9d8ff;
+  --sidebar-border: rgb(255 255 255 / 8%);
+  --airy-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+.look-airy body,
+.look-airy .font-sans,
+.look-airy :is(input, textarea, button, select) {
+  font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+}
+/* Jakarta's word space is narrow at small sizes; open it up a touch. */
+.look-airy body {
+  word-spacing: 0.06em;
+}
+.look-airy :is(.text-xs, .text-2xs, .text-3xs, .text-sm, .text-\[13px\], .text-\[12px\]) {
+  word-spacing: 0.14em;
+}
+.look-airy :is(h1, h2.text-xl, h2.text-2xl, .text-2xl, .text-3xl) {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+/* Controls give a little when pressed. */
+.look-airy
+  :is([data-slot="button"], [data-slot="input-group-button"], [data-slot="toggle-group-item"]) {
+  transition:
+    transform 120ms ease-out,
+    background-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+}
+.look-airy
+  :is(
+    [data-slot="button"],
+    [data-slot="input-group-button"],
+    [data-slot="toggle-group-item"]
+  ):active:not(:disabled) {
+  transform: scale(0.96);
+}
+.look-airy [data-slot="button"] {
+  font-weight: 600;
+}
+
+/* Chips: pills; the chosen one is outlined in ink, like a picked filter. */
+.look-airy [data-slot="toggle-group-item"] {
+  border-radius: 9999px !important;
+  corner-shape: round;
+  font-weight: 500;
+  margin-inline-end: 0.375rem;
+  border: 1px solid var(--input) !important;
+}
+.look-airy [data-slot="toggle-group"] {
+  gap: 0;
+  box-shadow: none;
+}
+.look-airy [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--background);
+  border-color: var(--foreground) !important;
+  box-shadow: inset 0 0 0 1px var(--foreground);
+  color: var(--foreground);
+}
+
+/* Cards and menus float on a soft shadow instead of a border. */
+.look-airy :is([data-rig="card"], [data-slot="card"]) {
+  border-color: transparent;
+  background: var(--card);
+  box-shadow: var(--airy-shadow);
+}
+.look-airy
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"]
+  ) {
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: var(--airy-shadow);
+}
+
+/* Tabs: a row of pills. */
+.look-airy [data-slot="tabs-list"] {
+  background: transparent;
+  border: 0;
+  gap: 0.25rem;
+}
+.look-airy [data-slot="tabs-trigger"] {
+  border-radius: 9999px;
+  corner-shape: round;
+  font-weight: 600;
+}
+.look-airy [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: none;
+}
+
+/* Search: a pill. */
+.look-airy [data-rig="search"] {
+  height: 2.5rem;
+  border-radius: 9999px;
+  corner-shape: round;
+  background: var(--muted) !important;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 14px;
+}
+
+/* Sidebar threads: the open one is tinted blue. */
+.look-airy [data-thread-id] {
+  border-radius: 0.875rem;
+}
+.look-airy [data-thread-id][data-selected] {
+  background: var(--brand-tint);
+  color: var(--sidebar-accent-foreground);
+}
+
+/* Composer: a floating card, roomier, with a blue send button. */
+.look-airy [data-rig="composer"] {
+  border-color: transparent !important;
+  background: var(--card) !important;
+  backdrop-filter: none;
+  border-radius: 1.5rem;
+  box-shadow: var(--airy-shadow);
+}
+.look-airy [data-rig="composer"] [aria-label="Send"],
+.look-airy [data-rig="composer"] [aria-label="Queue"] {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.look-airy [data-rig="composer"] [aria-label="Send"]:enabled,
+.look-airy [data-rig="composer"] [aria-label="Queue"]:enabled {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--brand) 35%, transparent);
+}
+
+/* Your messages: blue bubbles. */
+.look-airy [data-rig="bubble"] {
+  background: var(--brand);
+  color: #fff;
+  border-radius: 1.375rem;
+  padding: 0.625rem 1rem;
+}
+.look-airy [data-rig="bubble"] :is(a, code) {
+  color: inherit;
+}

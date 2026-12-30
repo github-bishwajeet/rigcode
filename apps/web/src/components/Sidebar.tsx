@@ -395,6 +395,7 @@ export function Sidebar() {
       </div>
       <div className="flex items-center gap-1 px-2 pb-2">
         <InputGroup
+          data-rig="search"
           className={cn(
             "h-8 min-w-0 flex-1 border-transparent bg-transparent text-[13px] shadow-none ring-0",
             "dark:bg-transparent!",
@@ -988,6 +989,7 @@ function ThreadRow({
   return (
     <div
       data-thread-id={t.id}
+      data-selected={selected || undefined}
       className={cn(
         "group/row flex w-full min-w-0 max-w-full items-center overflow-hidden rounded-lg text-[13px] font-medium transition-colors",
         selected

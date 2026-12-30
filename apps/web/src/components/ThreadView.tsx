@@ -1363,7 +1363,10 @@ const EventItem = memo(function EventItem(props: {
               </div>
             ) : null}
             {e.text && (
-              <div className="min-w-0 max-w-full overflow-hidden rounded-[18px] bg-secondary px-3.5 py-2 leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground [overflow-wrap:anywhere]">
+              <div
+                data-rig="bubble"
+                className="min-w-0 max-w-full overflow-hidden rounded-[18px] bg-secondary px-3.5 py-2 leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground [overflow-wrap:anywhere]"
+              >
                 <UserText text={e.text} cwd={cwd} />
               </div>
             )}

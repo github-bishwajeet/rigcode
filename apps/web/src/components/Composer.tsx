@@ -614,6 +614,7 @@ export function Composer(props: {
         )}
 
         <InputGroup
+          data-rig="composer"
           onDragOver={(e) => {
             if (![...e.dataTransfer.items].some((i) => i.kind === "file")) return;
             e.preventDefault();

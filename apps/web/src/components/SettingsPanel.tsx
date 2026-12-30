@@ -21,6 +21,7 @@ import { desktop, type UpdateState, type WriterStatus } from "../lib/desktop";
 import { hasNative, mobile, nativeVersion } from "../lib/native";
 import { displayName } from "../lib/providers";
 import {
+  type Look,
   notificationsAllowed,
   setSetting,
   type Theme,
@@ -44,7 +45,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {title}
       </h2>
-      <div className="divide-y rounded-xl border bg-card/60">{children}</div>
+      <div data-rig="card" className="divide-y rounded-xl border bg-card/60">
+        {children}
+      </div>
     </section>
   );
 }
@@ -423,6 +426,27 @@ export function SettingsPanel() {
                   </ToggleGroupItem>
                 </ToggleGroup>
               </Row>
+              {mobile && (
+                <Row
+                  label="Style"
+                  hint="Experimental: try a lighter, rounder look with a new font and a blue accent."
+                >
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={s.look}
+                    onValueChange={(v) => v && setSetting("look", v as Look)}
+                  >
+                    <ToggleGroupItem value="current" className="px-3">
+                      Current
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="airy" className="px-3">
+                      Airy
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </Row>
+              )}
               <Row label="Your messages" hint="Where your chat bubbles sit in a thread.">
                 <ToggleGroup
                   type="single"

@@ -4,6 +4,8 @@ import { mobile, native, nativeDark, onNative } from "./native";
 
 export type Theme = "dark" | "light" | "system";
 export type UserMessageSide = "left" | "right";
+/** Phone app only: "airy" is an experimental lighter look (see .look-airy in index.css). */
+export type Look = "current" | "airy";
 
 export type Settings = {
   /** Agent for new threads; null = the last one used. */
@@ -13,6 +15,7 @@ export type Settings = {
   /** New threads start with the token saver on. */
   saveTokens: boolean;
   theme: Theme;
+  look: Look;
   /** Where your messages sit in the thread. */
   userMessageSide: UserMessageSide;
   /**
@@ -41,6 +44,7 @@ const DEFAULTS: Settings = {
   saveTokens: false,
   // The phone app follows the phone's light/dark setting; the desktop starts dark.
   theme: mobile ? "system" : "dark",
+  look: "current",
   userMessageSide: "right",
   readAloudVoice: null,
   readAloudRate: 0.96,
@@ -94,7 +98,14 @@ onNative((event, data) => {
 });
 useSettings.subscribe((s, prev) => {
   if (s.theme !== prev.theme) applyTheme();
+  if (s.look !== prev.look) applyLook();
 });
+
+/** The experimental look is for the phone app only; the desktop keeps the current one. */
+function applyLook() {
+  document.documentElement.classList.toggle("look-airy", mobile && settings().look === "airy");
+}
+applyLook();
 
 // ---------- Notifications ----------
 

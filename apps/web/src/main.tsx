@@ -13,6 +13,7 @@ import "./lib/settings"; // applies the theme before the first paint
 import { installShortcuts } from "./lib/shortcuts";
 import { startUsageCounts } from "./lib/usage";
 import { get, set } from "./store";
+import "@fontsource-variable/plus-jakarta-sans";
 import "./index.css";
 
 if (desktop) document.documentElement.classList.add("desktop", `desktop-${desktop.platform}`);
