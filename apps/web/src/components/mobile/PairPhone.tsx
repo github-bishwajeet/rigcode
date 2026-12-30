@@ -10,7 +10,7 @@ import {
   UserRound,
   Wifi,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -329,25 +329,9 @@ export function ComputerOnly({ view }: { view: string }) {
   );
 }
 
-/**
- * On a cloud computer the phone used to keep a pill over every screen. Now it shows for a few
- * seconds, then folds into a cloud button in the header; tapping that brings it back.
- */
-const useCloudPeek = create<{ open: boolean; homeOnline: boolean }>(() => ({
-  open: true,
-  homeOnline: false,
-}));
-const PEEK_MS = 6000;
-let peekTimer: ReturnType<typeof setTimeout> | undefined;
+/** Whether the cloud computer's own computer is online again, for the header menu. */
+const useHomeState = create<{ homeOnline: boolean }>(() => ({ homeOnline: false }));
 
-/** Shows the cloud pill, then hides it again after PEEK_MS. */
-function peekCloudStatus() {
-  clearTimeout(peekTimer);
-  useCloudPeek.setState({ open: true });
-  peekTimer = setTimeout(() => useCloudPeek.setState({ open: false }), PEEK_MS);
-}
-
-/** Phone header, next to the menu button: which cloud computer this is, and a tap to see more. */
 /**
  * Phone app header: the environment in use (a computer or a cloud computer) by name, always on
  * show, with its connection state. Tapping it lists the others to switch to.
@@ -356,7 +340,7 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
   const computers = useComputers((s) => s.computers);
   const paired = useComputers((s) => s.computers.find((c) => c.id === s.activeId));
   const status = useRig((s) => s.status);
-  const homeOnline = useCloudPeek((s) => s.homeOnline);
+  const homeOnline = useHomeState((s) => s.homeOnline);
   if (!mobile || !paired) return null;
   const Icon = paired.cloud ? CloudIcon : Laptop;
   const home = paired.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
@@ -374,7 +358,7 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           aria-label={`Environment: ${paired.name}, ${state}. Switch environment`}
-          className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md border bg-background px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-300"
+          className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-300"
         >
           <span className="relative shrink-0">
             <Icon className="size-3.5 text-muted-foreground" />
@@ -392,7 +376,13 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
           <ChevronDown className="size-3 shrink-0 opacity-60" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64 p-1">
+      <DropdownMenuContent
+        align="end"
+        // No ring or hard shadow edge: a soft, wide shadow lifts it off the page instead.
+        className="w-64 p-1 ring-0 shadow-[0_8px_28px_-6px_rgb(0_0_0/0.18)] dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]"
+        // Tapping leaves no focus ring on the button once the menu closes.
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
           Environment
         </DropdownMenuLabel>
@@ -439,29 +429,6 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** The connected-to-the-cloud pill: out for a few seconds, and again whenever there's news. */
-function CloudPeek({ news, children }: { news: string; children: ReactNode }) {
-  const open = useCloudPeek((s) => s.open);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: news is the trigger, not an input
-  useEffect(() => {
-    peekCloudStatus();
-    return () => clearTimeout(peekTimer);
-  }, [news]);
-  return (
-    <div
-      inert={!open}
-      aria-hidden={!open}
-      // Shrinks up toward the header's cloud button as it goes.
-      className={cn(
-        "flex max-w-full origin-top-left justify-center transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none",
-        open ? "pointer-events-auto" : "pointer-events-none -translate-y-4 scale-75 opacity-0",
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 /** Phone app: why there's no live connection, and what to do about it. Quiet while it retries. */
 export function PhoneStatus() {
   const status = useRig((s) => s.status);
@@ -472,7 +439,7 @@ export function PhoneStatus() {
   const clouds = cloudsOf(computers, paired?.id ?? null);
   const home = paired?.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
   const homeOnline = useHomeOnline(paired?.cloud ? home : undefined);
-  useEffect(() => useCloudPeek.setState({ homeOnline }), [homeOnline]);
+  useEffect(() => useHomeState.setState({ homeOnline }), [homeOnline]);
 
   // Offline computer with a cloud computer set to take over: switch, every time it drops (unless
   // the user just chose to stay on the computer).
@@ -486,7 +453,7 @@ export function PhoneStatus() {
   }, [paired, status, clouds]);
   // Back home by itself once the computer is online again, but only if Rig moved here by itself
   // and nobody has worked here since. Someone working on the cloud computer stays on it; the
-  // pill and the header say the computer is back, with a button to go.
+  // a toast says the computer is back and the header menu switches.
   const running = useRig((s) => Object.values(s.threads).some((t) => t.status === "running"));
   useEffect(() => {
     if (!homeOnline || !home || !paired?.cloud || status === "connecting") return;
@@ -514,17 +481,8 @@ export function PhoneStatus() {
         Back to {home.name}
       </PillButton>
     );
-    if (status === "connected")
-      return (
-        <CloudPeek news={`${paired.id}:${homeOnline}`}>
-          <StatusPill icon={null} action={back}>
-            <span className="flex items-center gap-1.5">
-              <CloudIcon className="size-3.5" /> {paired.name}
-              {homeOnline ? ` · ${home?.name} is online` : ""}
-            </span>
-          </StatusPill>
-        </CloudPeek>
-      );
+    // Connected: the header already names the environment, so no pill.
+    if (status === "connected") return null;
     return (
       <StatusPill busy={status === "connecting" || waking === paired.id} action={back}>
         <span title={problem ?? undefined}>

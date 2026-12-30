@@ -55,6 +55,8 @@ export function ComputersSettings() {
             </div>
             {active && status === "connected" ? (
               <Check className="size-4 shrink-0 text-emerald-500" />
+            ) : active && status === "connecting" ? (
+              <Spinner className="size-4 shrink-0 text-muted-foreground" />
             ) : (
               <Button variant="outline" size="xs" onClick={() => switchComputer(c.id)}>
                 {active ? "Retry" : "Use"}
