@@ -1,4 +1,3 @@
-import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-react";
 import {
   createContext,
@@ -7,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -166,10 +166,28 @@ function MediaTile({
 /** How far a downward swipe must go to close the preview, and how fast a flick may be instead. */
 const SWIPE_CLOSE_PX = 110;
 const FLICK_CLOSE_PX_PER_MS = 0.6;
+/** Movement before a touch counts as a swipe, and its direction is decided. */
+const SLOP_PX = 8;
+/** A sideways swipe turns the page past this share of the width, or when flicked this fast. */
+const PAGE_SHARE = 0.22;
+const FLICK_PAGE_PX_PER_MS = 0.35;
+/** Page turn: an ease-out that starts at the finger's speed, like a native photo viewer. */
+const PAGE_EASE = "cubic-bezier(0.22, 0.61, 0.36, 1)";
 
 /** Preview buttons: solid theme colors with a border and shadow, visible over light or dark images. */
 const LIGHTBOX_BUTTON =
   "grid place-items-center rounded-full border bg-background/90 text-foreground shadow-lg backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+type Gesture = {
+  id: number;
+  x: number;
+  y: number;
+  t: number;
+  /** Decided once the finger has moved SLOP_PX: sideways pages, down closes. */
+  axis: "x" | "down" | null;
+  /** Recent points, for the release speed. */
+  trail: { x: number; y: number; t: number }[];
+};
 
 function MediaLightbox({
   items,
@@ -185,31 +203,18 @@ function MediaLightbox({
   onFailed: (id: string) => void;
 }) {
   const total = items.length;
-  // Sideways swipes are Embla's: the neighbouring pictures slide in with the finger and it
-  // settles with momentum. Loops when there's more than one picture.
-  const [viewportRef, embla] = useEmblaCarousel({
-    startIndex: index,
-    loop: total > 2,
-    duration: 24,
-    skipSnaps: false,
-  });
-
-  // Embla → parent: the picture it settled on.
-  useEffect(() => {
-    if (!embla) return;
-    const onSelect = () => onIndex(embla.selectedScrollSnap());
-    embla.on("select", onSelect);
-    return () => {
-      embla.off("select", onSelect);
-    };
-  }, [embla, onIndex]);
-  // Parent → Embla: arrows, keys, or the list changing.
-  useEffect(() => {
-    if (embla && embla.selectedScrollSnap() !== index) embla.scrollTo(index);
-  }, [embla, index]);
-  useEffect(() => {
-    embla?.reInit({ loop: total > 2 });
-  }, [embla, total]);
+  // With three or more pictures the ends wrap around; with two, each end just resists.
+  const loop = total > 2;
+  /** Where picture i sits relative to the open one: -1 left, 0 centre, 1 right (else hidden). */
+  const offsetOf = (i: number) => {
+    let d = i - index;
+    if (loop) {
+      if (d > total / 2) d -= total;
+      if (d < -total / 2) d += total;
+    }
+    return d;
+  };
+  const canGo = (dir: 1 | -1) => loop || (index + dir >= 0 && index + dir < total);
 
   // Pictures load as they come near, and stay loaded so swiping back doesn't flash.
   const [near, setNear] = useState<Set<number>>(() => new Set([index]));
@@ -221,13 +226,22 @@ function MediaLightbox({
     });
   }, [index, total]);
 
-  // Swipe down to close. Styles are set directly while dragging so it tracks the finger at
-  // full frame rate; Embla ignores gestures that start out vertical.
+  // Everything during a gesture is written straight to styles, so it tracks the finger at full
+  // frame rate without re-rendering React.
   const stageRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const pull = useRef<{ id: number; x: number; y: number; t: number; down: boolean | null } | null>(
-    null,
-  );
+  const gesture = useRef<Gesture | null>(null);
+  const moved = useRef(false);
+  /** A page turn in flight: finished early if a new swipe starts. */
+  const turning = useRef<{ timer: number; done: () => void } | null>(null);
+
+  const setTrack = (px: number, ms = 0) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transition = ms ? `transform ${ms}ms ${PAGE_EASE}` : "none";
+    track.style.transform = px ? `translate3d(${px}px,0,0)` : "";
+  };
   const setPull = (dy: number, animate: boolean) => {
     const stage = stageRef.current;
     const backdrop = backdropRef.current;
@@ -235,7 +249,7 @@ function MediaLightbox({
     if (stage) {
       stage.style.transition = transition;
       stage.style.transform = dy
-        ? `translateY(${dy}px) scale(${1 - Math.min(0.12, dy / 2500)})`
+        ? `translate3d(0,${dy}px,0) scale(${1 - Math.min(0.12, dy / 2500)})`
         : "";
     }
     if (backdrop) {
@@ -243,39 +257,119 @@ function MediaLightbox({
       backdrop.style.opacity = dy ? String(1 - Math.min(0.75, dy / 500)) : "";
     }
   };
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" || pull.current) return;
-    pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, down: null };
-  };
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const p = pull.current;
-    if (!p || p.id !== e.pointerId) return;
-    const dx = e.clientX - p.x;
-    const dy = e.clientY - p.y;
-    if (p.down === null && Math.hypot(dx, dy) > 8) p.down = dy > 0 && Math.abs(dy) > Math.abs(dx);
-    if (p.down) setPull(Math.max(0, dy), false);
-  };
-  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
-    const p = pull.current;
-    if (!p || p.id !== e.pointerId) return;
-    pull.current = null;
-    if (!p.down) return;
-    const dy = Math.max(0, e.clientY - p.y);
-    const speed = dy / Math.max(1, e.timeStamp - p.t);
-    if (e.type !== "pointercancel" && (dy >= SWIPE_CLOSE_PX || speed >= FLICK_CLOSE_PX_PER_MS)) {
-      setPull(window.innerHeight, true);
-      window.setTimeout(onClose, 160);
-    } else setPull(0, true);
+  const finishTurn = () => {
+    const t = turning.current;
+    if (!t) return;
+    window.clearTimeout(t.timer);
+    turning.current = null;
+    t.done();
   };
 
-  const prev = () => (embla ? embla.scrollPrev() : onIndex((index - 1 + total) % total));
-  const next = () => (embla ? embla.scrollNext() : onIndex((index + 1) % total));
+  /** Slides to the next (1) or previous (-1) picture from the track's current offset. */
+  const go = (dir: 1 | -1, speed = 0) => {
+    finishTurn();
+    const width = stageRef.current?.clientWidth ?? window.innerWidth;
+    if (total < 2 || !canGo(dir)) {
+      setTrack(0, 260);
+      return;
+    }
+    const from = new DOMMatrixReadOnly(getComputedStyle(trackRef.current as Element).transform).m41;
+    const left = Math.abs(-dir * width - from);
+    // Keep the finger's speed into the slide, within sensible bounds.
+    const ms = Math.round(Math.min(340, Math.max(160, speed ? left / speed : 300)));
+    setTrack(-dir * width, ms);
+    const done = () => onIndex((index + dir + total) % total);
+    turning.current = { timer: window.setTimeout(finishTurn, ms), done };
+  };
+  // The new picture is now the centre one: put the track back under it in the same frame.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the picture changes
+  useLayoutEffect(() => {
+    setTrack(0);
+  }, [index]);
+  useEffect(() => () => window.clearTimeout(turning.current?.timer), []);
+
+  /** Speed over the last 100ms of the gesture, in px/ms along the axis. */
+  const speedOf = (g: Gesture, axis: "x" | "y") => {
+    const last = g.trail.at(-1);
+    const first = last && (g.trail.find((p) => last.t - p.t <= 100) ?? g.trail[0]);
+    if (!last || !first || last.t <= first.t) return 0;
+    return (last[axis] - first[axis]) / (last.t - first.t);
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse") return;
+    if (gesture.current) {
+      // A second finger: let go of the first gesture rather than fight it.
+      gesture.current = null;
+      setTrack(0, 260);
+      setPull(0, true);
+      return;
+    }
+    finishTurn();
+    moved.current = false;
+    const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    // Touch pointers stay with the element they started on, so no capture is needed.
+    gesture.current = { id: e.pointerId, ...p, axis: null, trail: [p] };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    g.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+    if (g.trail.length > 12) g.trail.shift();
+    if (g.axis === null) {
+      if (Math.hypot(dx, dy) < SLOP_PX) return;
+      if (Math.abs(dx) > Math.abs(dy) && total > 1) g.axis = "x";
+      else if (dy > 0) g.axis = "down";
+      else {
+        // Up, or sideways with one picture: nothing to do with this gesture.
+        gesture.current = null;
+        return;
+      }
+      moved.current = true;
+      // Start from where the finger is now, so the picture doesn't jump by the slop.
+      g.x = e.clientX - Math.sign(dx) * (g.axis === "x" ? SLOP_PX : 0);
+      g.y = e.clientY - (g.axis === "down" ? SLOP_PX : 0);
+    }
+    if (g.axis === "x") {
+      let px = e.clientX - g.x;
+      // Past either end with nothing there: follow at a third of the finger's travel.
+      if (!canGo(px < 0 ? 1 : -1)) px /= 3;
+      setTrack(px);
+    } else setPull(Math.max(0, e.clientY - g.y), false);
+  };
+  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    gesture.current = null;
+    const cancelled = e.type === "pointercancel";
+    if (g.axis === "x") {
+      const width = stageRef.current?.clientWidth ?? window.innerWidth;
+      const dx = e.clientX - g.x;
+      const v = speedOf(g, "x");
+      const flick = Math.abs(v) >= FLICK_PAGE_PX_PER_MS && Math.sign(v) === Math.sign(dx);
+      if (!cancelled && (Math.abs(dx) >= width * PAGE_SHARE || flick))
+        go(dx < 0 ? 1 : -1, Math.abs(v));
+      else setTrack(0, 260);
+    } else if (g.axis === "down") {
+      const dy = Math.max(0, e.clientY - g.y);
+      const v = speedOf(g, "y");
+      if (!cancelled && (dy >= SWIPE_CLOSE_PX || v >= FLICK_CLOSE_PX_PER_MS)) {
+        setPull(window.innerHeight, true);
+        window.setTimeout(onClose, 160);
+      } else setPull(0, true);
+    }
+  };
+
+  const prev = () => go(-1);
+  const next = () => go(1);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowLeft") onIndex((index - 1 + total) % total);
-      if (e.key === "ArrowRight") onIndex((index + 1) % total);
+      if (e.key === "ArrowLeft") prev();
+      if (e.key === "ArrowRight") next();
     };
     window.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
@@ -284,7 +378,7 @@ function MediaLightbox({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [index, total, onClose, onIndex]);
+  });
 
   return createPortal(
     <div className="fixed inset-0 z-[100]" role="dialog" aria-modal aria-label="Media preview">
@@ -292,36 +386,48 @@ function MediaLightbox({
 
       <div
         ref={stageRef}
-        className="absolute inset-0 touch-none"
+        className="absolute inset-0 touch-none overflow-hidden"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onClickCapture={(e) => {
+          // The click at the end of a swipe isn't a tap on the background.
+          if (moved.current) {
+            e.stopPropagation();
+            moved.current = false;
+          }
+        }}
       >
-        <div ref={viewportRef} className="h-full overflow-hidden">
-          <div className="flex h-full">
-            {items.map((item, i) => (
+        <div ref={trackRef} className="absolute inset-0 will-change-transform">
+          {items.map((item, i) => {
+            const at = offsetOf(i);
+            const shown = Math.abs(at) <= 1;
+            if (!near.has(i)) return null;
+            return (
               <div
                 key={item.id}
-                className="flex h-full min-w-0 shrink-0 grow-0 basis-full items-center justify-center px-3 md:px-16"
+                className="absolute inset-0 flex items-center justify-center px-3 md:px-16"
+                style={{
+                  transform: `translate3d(${at * 100}%,0,0)`,
+                  visibility: shown ? undefined : "hidden",
+                }}
                 aria-hidden={i !== index}
                 onClick={(e) => {
                   if (e.target === e.currentTarget) onClose();
                 }}
               >
-                {near.has(i) && (
-                  <ServerImg
-                    src={item.url}
-                    alt=""
-                    sized
-                    draggable={false}
-                    className="max-h-[calc(100dvh-10rem)] max-w-full select-none object-contain md:max-w-[calc(100vw-8rem)]"
-                    onError={() => onFailed(item.id)}
-                  />
-                )}
+                <ServerImg
+                  src={item.url}
+                  alt=""
+                  sized
+                  draggable={false}
+                  className="max-h-[calc(100dvh-10rem)] max-w-full select-none object-contain md:max-w-[calc(100vw-8rem)]"
+                  onError={() => onFailed(item.id)}
+                />
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </div>
 
