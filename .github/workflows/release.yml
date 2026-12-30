@@ -49,6 +49,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Packages and Gradle's downloads from earlier releases, so each run doesn't fetch them all.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ hashFiles('bun.lock', 'apps/mobile/bun.lock', 'apps/mobile/package.json') }}
+          restore-keys: android-
+
       - name: Install
         run: |
           bun install --frozen-lockfile
@@ -72,12 +82,14 @@ jobs:
 
   desktop:
     name: Mac and Windows, then publish
-    needs: android
+    # Not "needs: android": the Mac machine is often the slow part to get, so this starts at the
+    # same time and only waits for the APK right before publishing.
     runs-on: macos-latest
     environment: release
     timeout-minutes: 60
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -90,6 +102,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: desktop-${{ hashFiles('bun.lock') }}
+          restore-keys: desktop-
 
       - name: Install
         run: bun install --frozen-lockfile
@@ -114,6 +135,19 @@ jobs:
 
       - name: Build the Windows app
         run: bun run package:desktop:windows || bun run package:desktop:windows
+
+      - name: Wait for the Android build
+        run: |
+          for _ in $(seq 1 90); do
+            read -r status conclusion < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
+              --jq '.jobs[] | select(.name == "Android") | "\(.status) \(.conclusion // "-")"') || true
+            if [ "$status" = completed ]; then
+              [ "$conclusion" = success ] && exit 0
+              echo "::error::The Android build finished with: $conclusion"; exit 1
+            fi
+            sleep 20
+          done
+          echo "::error::Gave up waiting for the Android build"; exit 1
 
       - uses: actions/download-artifact@v8
         with:
