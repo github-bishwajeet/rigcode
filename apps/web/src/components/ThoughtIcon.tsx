@@ -17,8 +17,8 @@ const STEP = 6; // cell plus gap, in a 16 by 16 box
 /**
  * Rig's thinking mark: a 3×3 grid of blocks in the wordmark's stamped style. While an agent works
  * a light runs around the ring, lit in Rig blue and fading behind it, round a steady core, like
- * a small processor busy at work. Still, it rests with the top corner lit; on a finished
- * "Thought" row it plays when hovered while closed (see .rig-think in index.css).
+ * a small processor busy at work. On a finished "Thought" row it is grey and still (see .rig-think
+ * in index.css).
  */
 export function ThoughtIcon({
   active = false,

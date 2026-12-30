@@ -1424,7 +1424,7 @@ const EventItem = memo(function EventItem(props: {
           <CollapsibleTrigger className="group/think flex cursor-pointer items-center gap-1.5 rounded text-xs outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
             <ChevronRight className="size-3 transition-transform group-data-[state=open]/think:rotate-90" />
             {/* Added once the agent has finished thinking; live thinking is the status row. */}
-            <ThoughtIcon className="size-3.5" /> Thought
+            <ThoughtIcon className="size-3.5 text-muted-foreground" /> Thought
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="mt-1 ml-1.5 border-l pl-3 whitespace-pre-wrap">{e.text}</div>

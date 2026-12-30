@@ -192,17 +192,17 @@ body,
 .rig-think-cell {
   opacity: calc(0.78 - var(--i) * 0.08);
 }
-.rig-think rect:nth-child(2) {
+/* Only a live indicator is lit in blue and moves; a finished "Thought" row stays still and grey,
+   whether it's opened, closed or hovered. */
+.rig-think-on rect:nth-child(2) {
   fill: var(--rig-blue);
   opacity: 1;
 }
-.rig-think-on .rig-think-cell,
-.group\/think[data-state="closed"]:hover .rig-think-cell {
+.rig-think-on .rig-think-cell {
   animation: rig-think 1.04s linear infinite;
   animation-delay: calc(var(--i) * 0.13s - 1.04s);
 }
-.rig-think-on .rig-think-core,
-.group\/think[data-state="closed"]:hover .rig-think-core {
+.rig-think-on .rig-think-core {
   animation: rig-think-core 2.08s ease-in-out infinite;
 }
 @keyframes rig-think {
@@ -231,9 +231,7 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .rig-think-on .rig-think-cell,
-  .rig-think-on .rig-think-core,
-  .group\/think[data-state="closed"]:hover .rig-think-cell,
-  .group\/think[data-state="closed"]:hover .rig-think-core {
+  .rig-think-on .rig-think-core {
     animation: none;
   }
 }
