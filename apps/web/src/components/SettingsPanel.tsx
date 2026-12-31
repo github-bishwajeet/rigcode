@@ -267,6 +267,15 @@ function loadSettingsTab(): SettingsTab {
 }
 
 /** Rig's preferences. Stored on this Mac (in the app's local storage). */
+/** What each style looks like, under the Style picker. */
+const LOOK_HINTS: Record<Look, string> = {
+  current: "Rig's usual look: plain panels with fine borders.",
+  airy: "Lighter and rounder, with a softer font, a blue accent and soft shadows.",
+  glass: desktop
+    ? "Frosted panes with your desktop showing through. Solid if you turn on Reduce transparency."
+    : "Frosted panes over a soft colour field. Solid if you turn on Reduce transparency.",
+};
+
 export function SettingsPanel() {
   const s = useSettings();
   const providers = useRig((st) => st.providers);
@@ -426,27 +435,25 @@ export function SettingsPanel() {
                   </ToggleGroupItem>
                 </ToggleGroup>
               </Row>
-              {mobile && (
-                <Row
-                  label="Style"
-                  hint="Experimental: try a lighter, rounder look with a new font and a blue accent."
+              <Row label="Style" hint={LOOK_HINTS[s.look]}>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={s.look}
+                  onValueChange={(v) => v && setSetting("look", v as Look)}
                 >
-                  <ToggleGroup
-                    type="single"
-                    variant="outline"
-                    size="sm"
-                    value={s.look}
-                    onValueChange={(v) => v && setSetting("look", v as Look)}
-                  >
-                    <ToggleGroupItem value="current" className="px-3">
-                      Current
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="airy" className="px-3">
-                      Airy
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </Row>
-              )}
+                  <ToggleGroupItem value="current" className="px-3">
+                    Standard
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="airy" className="px-3">
+                    Airy
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="glass" className="px-3">
+                    Glass
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Row>
               <Row label="Your messages" hint="Where your chat bubbles sit in a thread.">
                 <ToggleGroup
                   type="single"

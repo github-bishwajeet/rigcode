@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, release } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type CrashReport,
@@ -253,6 +253,27 @@ const LOADING_HTML = `data:text/html;charset=utf-8,${encodeURIComponent(`<!docty
 <html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0a0a0a;color:#a3a3a3;font:14px -apple-system,system-ui,sans-serif;-webkit-app-region:drag">
 ${LOADING_MARK}</body></html>`)}`;
+
+/**
+ * The Glass style: the system frosts the desktop behind the window and the page lets it show.
+ * macOS has vibrancy everywhere; Windows has acrylic from Windows 11 22H2 (build 22621). Anywhere
+ * else the page draws its own backdrop instead, so this says whether it worked.
+ */
+function setGlass(w: BrowserWindow, on: boolean): boolean {
+  const solid = "#0a0a0a";
+  if (process.platform === "darwin") {
+    w.setVibrancy(on ? "under-window" : null);
+    w.setBackgroundColor(on ? "#00000000" : solid);
+    return on;
+  }
+  const build = Number(release().split(".")[2] ?? 0);
+  if (process.platform === "win32" && build >= 22621) {
+    w.setBackgroundMaterial(on ? "acrylic" : "none");
+    w.setBackgroundColor(on ? "#00000000" : solid);
+    return on;
+  }
+  return false;
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -643,6 +664,10 @@ if (!app.requestSingleInstanceLock()) {
   // field the page just focused. Nothing is recorded or sent by Rig itself.
   ipcMain.handle("rig:dictate", () => startSystemDictation());
   ipcMain.handle("rig:location", () => locate());
+  ipcMain.handle("rig:glass", (e, on: unknown) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    return w && !writer.owns(w) ? setGlass(w, on === true) : false;
+  });
 
   ipcMain.handle("rig:open-external", (_e, url: unknown) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return false;

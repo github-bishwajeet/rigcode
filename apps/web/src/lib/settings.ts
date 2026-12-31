@@ -1,11 +1,12 @@
 import type { ApprovalMode, ProviderId } from "@rigcode/contracts";
 import { create } from "zustand";
+import { desktop } from "./desktop";
 import { mobile, native, nativeDark, onNative } from "./native";
 
 export type Theme = "dark" | "light" | "system";
 export type UserMessageSide = "left" | "right";
-/** Phone app only: "airy" is an experimental lighter look (see .look-airy in index.css). */
-export type Look = "current" | "airy";
+/** The overall style (index.css: .look-airy, .look-glass). "current" is the standard look. */
+export type Look = "current" | "airy" | "glass";
 
 export type Settings = {
   /** Agent for new threads; null = the last one used. */
@@ -101,11 +102,26 @@ useSettings.subscribe((s, prev) => {
   if (s.look !== prev.look) applyLook();
 });
 
-/** The experimental look is for the phone app only; the desktop keeps the current one. */
+const reduceTransparency = window.matchMedia?.("(prefers-reduced-transparency: reduce)");
+
 function applyLook() {
-  document.documentElement.classList.toggle("look-airy", mobile && settings().look === "airy");
+  const look = settings().look;
+  const root = document.documentElement;
+  root.classList.toggle("look-airy", look === "airy");
+  root.classList.toggle("look-glass", look === "glass");
+  // Desktop: real system glass behind the window, unless the user asked for less transparency.
+  const native = look === "glass" && !reduceTransparency?.matches;
+  const ask = desktop?.glass;
+  if (!ask) {
+    root.classList.remove("glass-native");
+    return;
+  }
+  void ask(native)
+    .then((on) => root.classList.toggle("glass-native", on && settings().look === "glass"))
+    .catch(() => root.classList.remove("glass-native"));
 }
 applyLook();
+reduceTransparency?.addEventListener?.("change", applyLook);
 
 // ---------- Notifications ----------
 
