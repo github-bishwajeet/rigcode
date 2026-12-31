@@ -123,8 +123,22 @@ if (platform === "darwin") {
     ["-O", "-target", target, "native/writer-mac.swift", "-o", join(stage, "native/writer-mac")],
     desktopDir,
   );
+  // Where this Mac is, for the Events tab (src/location.ts).
+  run(
+    "swiftc",
+    [
+      "-O",
+      "-target",
+      target,
+      "native/location-mac.swift",
+      "-o",
+      join(stage, "native/location-mac"),
+    ],
+    desktopDir,
+  );
 } else if (platform === "win32") {
   cpSync(join(desktopDir, "native/writer-win.ps1"), join(stage, "native/writer-win.ps1"));
+  cpSync(join(desktopDir, "native/location-win.ps1"), join(stage, "native/location-win.ps1"));
 }
 
 step(`Preparing the Claude binary for ${platform}-${arch}${cross ? " (cross)" : ""}`);

@@ -1,6 +1,6 @@
 /** Persisted sidebar chrome: open/closed and pixel width. */
 
-export const SIDEBAR_MIN = 280;
+export const SIDEBAR_MIN = 250;
 export const SIDEBAR_MAX = 560;
 export const SIDEBAR_DEFAULT = 280;
 export const SIDEBAR_TOGGLE_EVENT = "rig:toggle-sidebar";
@@ -14,10 +14,12 @@ export function clampSidebarWidth(width: number) {
 
 export function readSidebarWidth() {
   try {
-    const n = Number(localStorage.getItem(WIDTH_KEY));
+    const saved = localStorage.getItem(WIDTH_KEY);
+    const n = Number(saved);
     // Prior shipped defaults — migrate to the current one.
-    const priorDefaults = [250, 256, 300, 340, 400, 440, 500];
-    if (Number.isFinite(n) && !priorDefaults.includes(n)) return clampSidebarWidth(n);
+    const priorDefaults = [256, 300, 340, 400, 440, 500];
+    if (saved && Number.isFinite(n) && n > 0 && !priorDefaults.includes(n))
+      return clampSidebarWidth(n);
   } catch {
     /* ignore */
   }

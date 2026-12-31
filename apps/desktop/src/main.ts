@@ -18,6 +18,7 @@ import {
   scrubStack,
 } from "@rigcode/contracts/crash";
 import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, shell } from "electron";
+import { locate } from "./location";
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
 import { loadShellEnv } from "./shell-env";
 import { Updater, type UpdateState } from "./updater";
@@ -641,6 +642,7 @@ if (!app.requestSingleInstanceLock()) {
   // Voice input in the composer uses the system's own, free dictation: it types into the text
   // field the page just focused. Nothing is recorded or sent by Rig itself.
   ipcMain.handle("rig:dictate", () => startSystemDictation());
+  ipcMain.handle("rig:location", () => locate());
 
   ipcMain.handle("rig:open-external", (_e, url: unknown) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return false;

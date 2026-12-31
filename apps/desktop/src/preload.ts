@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("rigDesktop", {
   revealData: (): Promise<boolean> => ipcRenderer.invoke("rig:reveal-data"),
   /** Starts the system's own dictation into the focused text field (macOS Dictation, Win+H). */
   dictate: (): Promise<boolean> => ipcRenderer.invoke("rig:dictate"),
+  /** Where this computer is, from the system's location service (src/location.ts). */
+  location: (): Promise<unknown> => ipcRenderer.invoke("rig:location"),
   /** Open https URLs in the system browser (Clerk Account Portal, docs, etc.). */
   openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke("rig:open-external", url),
   /** Open a thread / group in a detached BrowserWindow (`?threadId=` / `?groupId=`). */

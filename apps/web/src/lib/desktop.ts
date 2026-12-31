@@ -35,6 +35,10 @@ type RigDesktop = {
   runInTerminal?: (command: string) => Promise<boolean>;
   /** macOS Dictation / Windows voice typing into the focused field; missing before 0.6.91. */
   dictate?: () => Promise<boolean>;
+  /** Where this computer is, from the system's location service. Older desktop apps lack it. */
+  location?: () => Promise<
+    { lat: number; lon: number; accuracy: number } | { error: string; message: string }
+  >;
   /** Opens Rig's data folder in Finder; missing before 0.6.2. */
   revealData?: () => Promise<boolean>;
   /** Open https URLs in the system browser (Clerk sign-in); missing before 0.6.50. */

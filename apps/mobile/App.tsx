@@ -364,6 +364,8 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         mixedContentMode="always"
         domStorageEnabled
         javaScriptEnabled
+        // The News page's Events tab asks where the phone is; Android asks the user first.
+        geolocationEnabled
         setSupportMultipleWindows={false}
         overScrollMode="never"
         bounces={false}

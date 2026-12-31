@@ -35,6 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { desktop } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { request } from "../lib/connection";
 import { set as setRig, useRig } from "../store";
@@ -1067,6 +1068,22 @@ const writeKey = (key: string, value: string | null) => {
 let deviceSpot: { at: number; lat: number; lon: number } | null = null;
 function deviceLocation(): Promise<{ lat: number; lon: number }> {
   if (deviceSpot && Date.now() - deviceSpot.at < 30 * 60_000) return Promise.resolve(deviceSpot);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  // The desktop app asks the system: Electron's own geolocation needs a Google key and never answers.
+  if (desktop?.location) {
+    return desktop.location().then((r) => {
+      if ("error" in r)
+        throw new Error(
+          r.error === "denied"
+            ? "Location access is off for Rig. Turn it on in your system's privacy settings, or use your internet address."
+            : r.error === "off"
+              ? "Location Services is off. Turn it on in your system's privacy settings, or use your internet address."
+              : "Couldn't get your location.",
+        );
+      deviceSpot = { at: Date.now(), lat: round(r.lat), lon: round(r.lon) };
+      return deviceSpot;
+    });
+  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("This device can't share its location with Rig."));
@@ -1074,7 +1091,6 @@ function deviceLocation(): Promise<{ lat: number; lon: number }> {
     }
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        const round = (n: number) => Math.round(n * 100) / 100;
         deviceSpot = {
           at: Date.now(),
           lat: round(p.coords.latitude),
