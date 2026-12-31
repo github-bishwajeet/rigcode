@@ -191,7 +191,7 @@ way you installed them.
 
 - Bugs and ideas: [GitHub issues](https://github.com/github-bishwajeet/rigcode/issues/new/choose),
   or **Settings → About → Report a problem** in the app.
-- Email: [bishwajeetk003@gmail.com](mailto:bishwajeetk003@gmail.com).
+- Email: [support@jeetstack.com](mailto:support@jeetstack.com).
 - Security problems: report them privately as described in [SECURITY.md](SECURITY.md).
 
 ## Developing Rig
