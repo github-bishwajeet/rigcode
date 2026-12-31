@@ -1,7 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GitHubAppStatus } from "@rigcode/contracts";
+import { AGENT_KEY } from "./agent-key.js";
 import { dataDir } from "./config.js";
 
 /**
@@ -275,7 +275,7 @@ export class GitHubApp {
 export const githubApp = new GitHubApp();
 
 /** Lets `rig-gh` (run by agents) ask this server for a bot token. Random per launch. */
-export const AGENT_KEY = randomBytes(24).toString("base64url");
+export { AGENT_KEY };
 
 /**
  * `rig-gh`: gh, but as rig-code[bot] where the app is installed. Agents get it on their PATH and

@@ -28,6 +28,9 @@
     "format": "biome check --write .",
     "site:deploy": "node scripts/deploy-site.mjs"
   },
+  "overrides": {
+    "ws": "^8.23.4"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "turbo": "2.11.14",

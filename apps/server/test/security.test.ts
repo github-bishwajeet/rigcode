@@ -8,6 +8,7 @@ import { scrubCrashText, scrubStack } from "@rigcode/contracts";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { verifyClerkJwtClaims } from "../src/clerk-auth.js";
 import { createHttpApp, setOwnPort } from "../src/http.js";
+import { LOCAL_KEY } from "../src/local-key.js";
 import { Orchestrator } from "../src/orchestrator.js";
 import { fakeProvider } from "../src/providers/fake.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
@@ -46,7 +47,7 @@ describe("a web page can't reach Rig through 127.0.0.1", () => {
     const { port } = await start();
     const get = (site?: string) =>
       fetch(`http://127.0.0.1:${port}/__rig/server`, {
-        headers: site ? { "sec-fetch-site": site } : {},
+        headers: { "x-rig-local-key": LOCAL_KEY, ...(site ? { "sec-fetch-site": site } : {}) },
       }).then((r) => r.status);
     expect(await get("cross-site")).toBe(403);
     expect(await get("same-site")).toBe(403);
@@ -61,7 +62,7 @@ describe("a web page can't reach Rig through 127.0.0.1", () => {
     const svg = join(dir, "x.svg");
     writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
     const r = await fetch(
-      `http://127.0.0.1:${port}/__rig/local-file?path=${encodeURIComponent(svg)}`,
+      `http://127.0.0.1:${port}/__rig/local-file?path=${encodeURIComponent(svg)}&key=${LOCAL_KEY}`,
     );
     expect(r.status).toBe(200);
     expect(r.headers.get("content-security-policy")).toMatch(/^sandbox;/);
@@ -72,7 +73,9 @@ describe("a web page can't reach Rig through 127.0.0.1", () => {
     const { port } = await start();
     const opens = (origin: string) =>
       new Promise<boolean>((resolve) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { origin } } as never);
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?key=${LOCAL_KEY}`, {
+          headers: { origin },
+        } as never);
         ws.onopen = () => {
           ws.close();
           resolve(true);

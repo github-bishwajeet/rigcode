@@ -10,15 +10,22 @@ import { defineConfig, type Plugin } from "vite";
  * Vite where it is. Vite reads ~/.rigcode/server.json, written by the server on start.
  */
 function rigServerLocator(): Plugin {
-  const file = join(process.env.RIG_DATA_DIR ?? join(homedir(), ".rigcode"), "server.json");
+  const dir = process.env.RIG_DATA_DIR ?? join(homedir(), ".rigcode");
+  const file = join(dir, "server.json");
   return {
     name: "rig-server-locator",
     configureServer(server) {
       server.middlewares.use("/__rig/server", (_req, res) => {
         try {
           const { port } = JSON.parse(readFileSync(file, "utf8")) as { port: number };
+          // The window's key (apps/server/src/local-key.ts), which the dev server writes to a
+          // file only this user can read. Dev only: in the app, the desktop shell hands it over.
+          const key = readFileSync(join(dir, "local-key"), "utf8").trim();
           res.setHeader("content-type", "application/json");
-          res.end(JSON.stringify({ wsUrl: `ws://127.0.0.1:${port}/ws` }));
+          res.setHeader("cache-control", "no-store");
+          res.end(
+            JSON.stringify({ wsUrl: `ws://127.0.0.1:${port}/ws?key=${encodeURIComponent(key)}` }),
+          );
         } catch {
           res.statusCode = 503;
           res.end(JSON.stringify({ error: "Rig server is not running yet" }));

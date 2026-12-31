@@ -67,6 +67,16 @@ async function context(cwd: string, deps?: BitbucketDeps): Promise<Ctx> {
   };
 }
 
+/** Whether `url` is on Bitbucket's API host, over https. */
+function onApi(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.host === "api.bitbucket.org" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
 async function bb<T>(
   c: Ctx,
   pathOrUrl: string,
@@ -74,6 +84,8 @@ async function bb<T>(
 ): Promise<T> {
   const doFetch = c.deps?.fetch ?? globalThis.fetch;
   const url = pathOrUrl.startsWith("https://") ? pathOrUrl : `${API}${pathOrUrl}`;
+  // The user's credentials go with every request: only ever to Bitbucket's API.
+  if (!onApi(url)) throw new Error("Bitbucket sent a link outside its API; not following it.");
   let res: Response;
   try {
     res = await doFetch(url, {
@@ -123,7 +135,8 @@ async function pages<T>(c: Ctx, path: string, max: number) {
   for (let i = 0; i < max && next; i++) {
     const page: Page<T> = await bb<Page<T>>(c, next);
     out.push(...(page.values ?? []));
-    next = page.next;
+    // A next page anywhere but the API (where the credentials would go) isn't followed.
+    next = page.next && onApi(page.next) ? page.next : undefined;
   }
   return { rows: out, truncated: Boolean(next) };
 }

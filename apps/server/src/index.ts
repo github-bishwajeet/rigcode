@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createAdaptorServer } from "@hono/node-server";
 import {
@@ -30,6 +30,7 @@ import {
   writeAgentsFile,
   writeServerFile,
 } from "./lifecycle.js";
+import { LOCAL_KEY, removeLocalKeyFile, writeLocalKeyFile } from "./local-key.js";
 import { Orchestrator } from "./orchestrator.js";
 import { ensurePairingFile, listenHost } from "./pairing.js";
 import {
@@ -56,8 +57,27 @@ import { Writer } from "./writer.js";
 
 const log = (s: string) => console.log(`[rig] ${s}`);
 
+/**
+ * The data folder and what's directly in it (rig.db, crash-reports.json, pairing.json, the
+ * attachments, cloud and logs folders) become this user's only. Worktrees and models keep
+ * their modes: they're the user's code and big downloads, already shut in by the folder.
+ */
+function lockDown(dir: string) {
+  try {
+    chmodSync(dir, 0o700);
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isSymbolicLink()) continue;
+      if (e.isFile()) chmodSync(join(dir, e.name), 0o600);
+      else if (e.isDirectory() && e.name !== "worktrees" && e.name !== "bin")
+        chmodSync(join(dir, e.name), 0o700);
+    }
+  } catch {}
+}
+
 /** When launched by the desktop app, report status over IPC. */
-type ParentMessage = { type: "ready"; port: number } | { type: "fatal"; message: string };
+type ParentMessage =
+  | { type: "ready"; port: number; localKey: string }
+  | { type: "fatal"; message: string };
 const tellParent = (msg: ParentMessage) => process.send?.(msg);
 
 // 0. Rig used to be called Loom: move ~/.loomcode over before anything writes the data folder.
@@ -76,12 +96,18 @@ if (fatal.length) {
 }
 
 // 2. Storage (stop any previous Rig server first so only one process writes the DB)
+// Everything Rig keeps (the database, crash reports, cloud state, attachments) is this user's
+// only: the folder is closed to other accounts on this computer, and the files in it are too.
+// (No process-wide umask: agents inherit it and would write the user's own repos owner-only.)
 const dir = dataDir();
 mkdirSync(dir, { recursive: true, mode: 0o700 });
+// mkdir leaves an existing folder as it was (older Rigs made it readable by everyone).
+lockDown(dir);
 await stopPreviousServer(log);
 await killOrphanedAgents(log);
 AgentProcess.setLiveListener(writeAgentsFile);
 const store = new Store(join(dir, "rig.db"));
+lockDown(dir); // rig.db (and its -wal/-shm) on a first start
 
 // 3. Server
 const serveWeb = process.env.RIG_SERVE_WEB === "1";
@@ -137,7 +163,7 @@ const info: ServerInfo = {
 
 let orchestrator!: Orchestrator;
 let cloudRuntime: CloudRuntime | null = null;
-const { app, injectWebSocket, broadcast, attachClient } = createHttpApp({
+const { app, injectWebSocket, broadcast, attachClient, disconnectRemote } = createHttpApp({
   onClients: (n) => cloudRuntime?.noteClients(n),
   store,
   getOrchestrator: () => orchestrator,
@@ -146,6 +172,7 @@ const { app, injectWebSocket, broadcast, attachClient } = createHttpApp({
   getProviders: () => providers.list(),
 });
 orchestrator = new Orchestrator(store, providers, broadcast);
+orchestrator.disconnectRemote = disconnectRemote;
 orchestrator.recover();
 // After a Rig update, skills that are on for all projects move to the newly reviewed versions.
 void orchestrator.skills
@@ -242,13 +269,18 @@ try {
   console.error("[rig] couldn't set up rig-gh:", (err as Error).message);
 }
 writeServerFile(port);
-tellParent({ type: "ready", port });
+// The window's key (local-key.ts): the desktop app gets it here; anything else on this computer
+// (`bun dev`'s Vite, `bun start` in a browser) from a file only this user can read.
+if (!process.send) writeLocalKeyFile();
+tellParent({ type: "ready", port, localKey: LOCAL_KEY });
 log(
   `Server ready on http://127.0.0.1:${port} (bind ${host}${pairing.enabled ? ", mobile pairing on" : ""}${fake ? ", simulated providers" : ""}, data: ${dir})`,
 );
-if (serveWeb) log(`Open Rig: http://127.0.0.1:${port}`);
+// Not the desktop app: the browser gets the window's key from the link (it moves it out of the
+// address bar). The desktop app opens its own window with the key.
+if (serveWeb && !process.send) log(`Open Rig: http://127.0.0.1:${port}/#key=${LOCAL_KEY}`);
 if (pairing.enabled)
-  log("Mobile clients: same Wi‑Fi — sign in with the same Rig account, or use the pairing code");
+  log("Mobile clients: scan the pairing code in Settings → Mobile (end-to-end encrypted on Wi‑Fi)");
 
 // 4. Clean shutdown
 // tsx watch force-kills after ~1s if we linger — exit well under that.
@@ -277,6 +309,7 @@ const shutdown = async (signal: string) => {
   }
   AgentProcess.killAll();
   removeServerFile();
+  removeLocalKeyFile();
   // Drop open sockets so close() isn't held by WebSocket clients / keep-alives.
   (server as { closeAllConnections?: () => void }).closeAllConnections?.();
   await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -290,6 +323,7 @@ process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("exit", () => {
   removeServerFile();
+  removeLocalKeyFile();
   AgentProcess.killAll();
 });
 // Desktop app quit or crashed: don't linger as an orphan.

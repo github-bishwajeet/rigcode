@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { installAutoConnect, pairWithCode } from "./components/mobile/pair";
+import { installAutoConnect, pairFromLink } from "./components/mobile/pair";
 import { RigClerkProvider } from "./lib/clerk";
 import { savePaired, useComputers } from "./lib/computers";
 import { connect, installPhoneReconnect, request } from "./lib/connection";
@@ -30,7 +30,7 @@ if (mobile) {
   // Android back: close the drawer, leave a page, open the drawer, then leave the app.
   onNative((event, data) => {
     if (event === "resume") reconnectNow?.();
-    if (event === "pair" && typeof data === "string") pairWithCode(data);
+    if (event === "pair" && typeof data === "string") void pairFromLink(data);
     if (event !== "back") return;
     const s = get();
     if (s.drawerOpen) return set({ drawerOpen: false });
@@ -46,7 +46,7 @@ startUsageCounts();
 installAutoConnect();
 // A rigcode://pair link that opened the app (set by the shell before this ran).
 const pairLink = (window as unknown as { __rigPairLink?: string }).__rigPairLink;
-if (mobile && pairLink) pairWithCode(pairLink);
+if (mobile && pairLink) void pairFromLink(pairLink);
 installShortcuts();
 
 /** When Rig comes back to the foreground, re-check agent sign-in without waiting for the poll. */

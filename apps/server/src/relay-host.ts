@@ -17,7 +17,7 @@ import {
 import { setRemoteAwake } from "./keep-awake.js";
 import { loadPairing } from "./pairing.js";
 
-type Attach = (peer: { send(data: string): void }) => {
+type Attach = (peer: { send(data: string): void; close?(): void }) => {
   message(data: string): Promise<void>;
   close(): void;
 };
@@ -232,6 +232,10 @@ export class RelayHost {
               .seal(data)
               .then((f) => this.send(ch, f, c))
               .catch(() => {}),
+          // Rig drops it ("New code", signing out): end the channel at the relay too.
+          close: () => {
+            if (this.channels.get(ch) === c) this.drop(ch);
+          },
         });
         return; // the first frame is only the phone's hello
       }

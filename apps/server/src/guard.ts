@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { agentKeyFor } from "./agent-key.js";
 import { dataDir } from "./config.js";
 
 /**
@@ -41,14 +42,19 @@ export function hiddenFromAgents(name: string): boolean {
   return hiddenByUser().has(name);
 }
 
-/** The environment an agent starts with: everything but Rig's own keys. */
+/**
+ * The environment an agent starts with: everything but Rig's own keys. With `cwd` (the folder
+ * the agent works in), its `rig-gh` key only works for that folder (agent-key.ts).
+ */
 export function agentEnv(
   base: NodeJS.ProcessEnv = process.env,
   extra: Record<string, string | undefined> = {},
+  cwd?: string,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries({ ...base, ...extra }))
     if (v !== undefined && !hiddenFromAgents(k)) env[k] = v;
+  if (env.RIG_AGENT_KEY && cwd) env.RIG_AGENT_KEY = agentKeyFor(cwd);
   return env;
 }
 

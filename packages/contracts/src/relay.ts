@@ -12,7 +12,13 @@
  *   2 ACK    host → client  nonce (32 bytes)
  *   3 DATA   either way     counter (8 bytes, big endian) + ciphertext
  * The host attaches a session only after the client's first DATA frame decrypts, which proves
- * the client holds the secret.
+ * the client holds the secret; the client treats the connection as open only after the host's
+ * first DATA frame decrypts, which proves the host does.
+ *
+ * The same handshake runs directly over the LAN (`ws://<computer>:<port>/lan`, no channel
+ * prefix), keyed by the computer's LAN secret from the pairing code (or its relay secret, for
+ * phones paired before LAN secrets existed), with the "lan" key label. The pairing token and
+ * account JWTs are never sent over the LAN.
  */
 export const RELAY_URL = "wss://relay.jeetstack.com";
 export const HELLO = 1;
@@ -82,6 +88,11 @@ export class RelaySession {
     clientNonce: Uint8Array,
     hostNonce: Uint8Array,
     role: "client" | "host",
+    /**
+     * Which transport the keys are for. The same secret never yields the same keys on the relay
+     * and on a direct LAN connection, so frames from one can't be replayed on the other.
+     */
+    label: "relay" | "lan" = "relay",
   ): Promise<RelaySession> {
     if (secret.length < 32 || clientNonce.length !== 32 || hostNonce.length !== 32)
       throw new Error("bad relay key material");
@@ -89,8 +100,8 @@ export class RelaySession {
     salt.set(clientNonce, 0);
     salt.set(hostNonce, 32);
     const [c2h, h2c] = await Promise.all([
-      deriveKey(secret, salt, "rig relay v1 client to host"),
-      deriveKey(secret, salt, "rig relay v1 host to client"),
+      deriveKey(secret, salt, `rig ${label} v1 client to host`),
+      deriveKey(secret, salt, `rig ${label} v1 host to client`),
     ]);
     return role === "client" ? new RelaySession(c2h, h2c) : new RelaySession(h2c, c2h);
   }

@@ -151,8 +151,11 @@ export type DiscoverInfo = {
   version: string;
   port: number;
   name: string;
+  /** Sent by Rig before 1.5 only. */
   accountUserId: string | null;
   accountEmail: string | null;
+  /** Rig 1.5 and later: sha256(`${salt}:${userId}`) in hex, with a fresh salt each time. */
+  accountMatch?: { salt: string; hash: string } | null;
   pairingEnabled: boolean;
 };
 

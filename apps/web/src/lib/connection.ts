@@ -17,15 +17,20 @@ import {
   updateComputer,
   useComputers,
 } from "./computers";
+import { desktop } from "./desktop";
+import { LanSocket } from "./lan-socket";
 import { useRelayed } from "./media-src";
-import { mobile, native, web } from "./native";
+import { mobile, web } from "./native";
 import { draftsOf, drainQueue, isDraftId, offlineRequest, syncDrafts } from "./offline";
 import { applyPopOutSelection, bootPopOutParams } from "./pop-out-params";
 import { RelaySocket } from "./relay-socket";
 import { notify } from "./settings";
 
-/** A direct WebSocket, or the relay's look-alike when the phone is away from the Mac's Wi‑Fi. */
-type Sock = WebSocket | RelaySocket;
+/**
+ * This computer's window: a plain WebSocket on loopback. A phone: the encrypted LAN socket at
+ * home, or the relay's look-alike away from the computer's Wi‑Fi.
+ */
+type Sock = WebSocket | RelaySocket | LanSocket;
 const OPEN = 1;
 /** `lastHost` value meaning the relay answered last time. */
 const VIA_RELAY = "relay";
@@ -61,31 +66,64 @@ const deferred: {
   reject: (e: Error) => void;
 }[] = [];
 
+/**
+ * The key this computer's own window shows the server on every request
+ * (apps/server/src/local-key.ts): from the desktop app, or, for `bun start` in a browser, from the
+ * link the server printed (`#key=…`, moved out of the address bar at once). Under `bun dev`, Vite
+ * puts it in the socket URL itself.
+ */
+let localKey = "";
+const KEY_STORE = "rig.localKey";
+
+if (!mobile && typeof location !== "undefined") {
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
+  if (fromLink) {
+    try {
+      sessionStorage.setItem(KEY_STORE, fromLink);
+    } catch {}
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
+}
+
+async function loadLocalKey(): Promise<string> {
+  if (mobile) return "";
+  const fromApp = await desktop?.localKey?.().catch(() => null);
+  if (fromApp) {
+    localKey = fromApp;
+    return localKey;
+  }
+  try {
+    localKey = sessionStorage.getItem(KEY_STORE) ?? localKey;
+  } catch {}
+  return localKey;
+}
+
 async function locateServer(): Promise<string> {
-  const res = await fetch("/__rig/server");
+  const key = await loadLocalKey();
+  const res = await fetch("/__rig/server", {
+    headers: key ? { "x-rig-local-key": key } : {},
+    cache: "no-store",
+  });
+  if (res.status === 401)
+    console.warn(
+      "[rig] The server didn't accept this window's key. Open the link Rig printed when it started.",
+    );
   if (!res.ok) throw new Error("server not running");
-  return ((await res.json()) as ServerLocation).wsUrl;
+  const url = new URL(((await res.json()) as ServerLocation).wsUrl);
+  if (key && !url.searchParams.has("key")) url.searchParams.set("key", key);
+  return url.toString();
 }
 
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-/** Query string the phone app authenticates with (pairing code or the account's Clerk JWT). */
-let phoneAuth = "";
-let phoneBase = "";
 
 /**
- * A server URL for `/__rig/…` paths: relative on desktop and web, the paired Mac's address (with
- * its pairing code) in the phone app.
+ * A server URL for `/__rig/…` paths: relative, with the window's key, on this computer. Phones
+ * and browsers get these over their encrypted socket instead (media-src.ts): the computer's
+ * HTTP routes only answer its own window.
  */
 export function serverUrl(path: string): string {
-  // Rig on the web reaches the computer only through the relay, where these come over the socket
-  // (media-src.ts); a plain http:// address would be blocked as mixed content anyway.
-  if (!mobile || web || !path.startsWith("/")) return path;
-  const c = activeComputer();
-  const lan = c?.lastHost && c.lastHost !== VIA_RELAY ? c.lastHost : c?.hosts[0];
-  const base = phoneBase || (c && lan ? `http://${lan}:${c.port}` : "");
-  const auth = phoneAuth || (c?.token ? `token=${encodeURIComponent(c.token)}` : "");
-  if (!base) return path;
-  return `${base}${path}${auth ? `${path.includes("?") ? "&" : "?"}${auth}` : ""}`;
+  if (mobile || !localKey || !path.startsWith("/__rig/")) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(localKey)}`;
 }
 
 /** Background retries run quietly: the store (and so the screen) only changes when this does. */
@@ -131,22 +169,23 @@ async function openPaired(): Promise<Sock> {
     );
     throw new Error("no relay");
   }
-  let auth = c.token ? `token=${encodeURIComponent(c.token)}` : "";
-  if (!auth && c.hosts.length && !web) {
-    const jwt = await native("token", {}).catch(() => null);
-    if (jwt) auth = `clerkJwt=${encodeURIComponent(jwt)}`;
-    else if (!c.relay) {
-      setProblem("Sign in again in Settings to reach your computer.");
-      throw new Error("no account token");
-    }
+  // On the Wi‑Fi: the end-to-end encrypted LAN socket, keyed by the pairing secret (the LAN
+  // secret, or the relay secret for phones paired before 1.5). No secret or sign-in ever goes
+  // over the network, so an impostor at the computer's address learns nothing.
+  const lanKey = c.lan ?? c.relay?.secret;
+  if (!lanKey && !c.relay) {
+    setProblem(
+      `Pair with ${c.name} again: on it, open Rig → Settings → Mobile and scan the code. Rig now encrypts the Wi‑Fi connection, and this phone doesn't have the keys yet.`,
+    );
+    throw new Error("no pairing secret");
   }
   const hosts =
-    auth && !web
+    lanKey && !web
       ? [...new Set([c.lastHost, ...c.hosts].filter((h): h is string => !!h && h !== VIA_RELAY))]
       : [];
   const tries: { host: string; socket: Sock }[] = hosts.map((host) => ({
     host,
-    socket: new WebSocket(`ws://${host}:${c.port}/ws?${auth}`),
+    socket: new LanSocket(host, c.port, lanKey as string),
   }));
   let relay: RelaySocket | null = null;
   let relayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -200,8 +239,6 @@ async function openPaired(): Promise<Sock> {
     for (const t of tries) if (t.socket !== winner.socket) t.socket.close();
     if (relay && relay !== winner.socket) (relay as RelaySocket).close();
     if (winner.host !== c.lastHost) updateComputer(c.id, { lastHost: winner.host });
-    phoneAuth = winner.host === VIA_RELAY ? phoneAuth : auth;
-    if (winner.host !== VIA_RELAY) phoneBase = `http://${winner.host}:${c.port}`;
     setProblem(null);
     return winner.socket;
   } catch (err) {
@@ -382,7 +419,8 @@ function watch(socket: Sock, drop: () => void) {
 /** Makes `socket` the connection: wires its events and sends what was waiting. */
 function adoptSocket(socket: Sock) {
   ws = socket;
-  const relayed = socket instanceof RelaySocket;
+  // Phones (relay or LAN) get the computer's files over the encrypted socket.
+  const relayed = socket instanceof RelaySocket || socket instanceof LanSocket;
   if (useRelayed.getState().on !== relayed) useRelayed.setState({ on: relayed });
   doorbell?.close();
   doorbell = null;

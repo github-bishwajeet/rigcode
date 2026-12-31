@@ -206,6 +206,8 @@ export class Orchestrator {
   private worktreeRoot: string;
   /** Filled in after the HTTP server binds (for pairing.status). */
   port = 0;
+  /** Closes every phone and browser connection (set by index.ts from the HTTP app). */
+  disconnectRemote: () => void = () => {};
   /** This computer's cloud computers (not set when this Rig is itself one). */
   cloud?: CloudManager;
   /** Set when this Rig runs as a cloud computer. */
@@ -303,10 +305,15 @@ export class Orchestrator {
   }
 
   /**
-   * `caller.local`: this computer's own window. Only it is given the pairing token and relay
+   * `caller.local`: this computer's own window. Only it is given the pairing token, the pairing
+   * link and the LAN secret. `caller.via` is how a phone got in (end to end on the Wi‑Fi or through
+   * the relay, both with a pairing secret it already holds): those get the relay keys.
    * secret; phones (on the Wi-Fi or through the relay) already have what they need.
    */
-  async handle(cmd: Command, caller: { local: boolean } = { local: true }): Promise<unknown> {
+  async handle(
+    cmd: Command,
+    caller: { local: boolean; via?: "local" | "lan" | "relay" } = { local: true },
+  ): Promise<unknown> {
     switch (cmd.type) {
       case "project.add":
         return this.addProject(cmd.path, cmd.create === true);
@@ -830,21 +837,26 @@ export class Orchestrator {
       case "githubApp.setCredit":
         return githubApp.setCredit(cmd.on);
       case "pairing.status":
-        return this.pairingStatus(caller.local);
+        return this.pairingStatus(caller);
       case "pairing.setEnabled": {
         const before = loadPairing().enabled;
         setPairingEnabled(cmd.enabled);
         applyRelay();
+        // Phones off: the ones still connected go now, not at the next restart.
+        if (!cmd.enabled) this.disconnectRemote();
         const onLan = this.bindHost !== "127.0.0.1";
         return {
-          ...this.pairingStatus(caller.local),
+          ...this.pairingStatus(caller),
           restartRequired: cmd.enabled !== onLan || before !== cmd.enabled,
         };
       }
       case "pairing.rotateToken": {
         rotatePairingToken();
+        // New relay room: the old relay connection and its phones are gone with it.
         applyRelay();
-        return this.pairingStatus(caller.local);
+        // …and phones still connected on the Wi‑Fi go too: the old code must stop working now.
+        this.disconnectRemote();
+        return this.pairingStatus(caller);
       }
       case "media.get":
         return mediaOverSocket(cmd.url);
@@ -889,12 +901,12 @@ export class Orchestrator {
       case "pairing.setRelay": {
         setRelayEnabled(cmd.enabled);
         applyRelay();
-        return this.pairingStatus(caller.local);
+        return this.pairingStatus(caller);
       }
       case "pairing.setKeepAwake": {
         setRelayKeepAwake(cmd.keepAwake);
         applyRelay();
-        return this.pairingStatus(caller.local);
+        return this.pairingStatus(caller);
       }
       case "account.status":
         return accountStatus();
@@ -912,17 +924,15 @@ export class Orchestrator {
           imageUrl: cmd.imageUrl,
           provider: cmd.provider,
         });
-        // Same-account phones need LAN bind — enable without a separate Mobile toggle.
-        const before = loadPairing().enabled;
-        setPairingEnabled(true);
-        const onLan = this.bindHost !== "127.0.0.1";
-        return {
-          ...accountStatus(),
-          restartRequired: !onLan || !before,
-        };
+        // Signing in no longer opens this computer to the network: phones connect with the
+        // pairing code's keys (on the Wi‑Fi or through the relay), never with the account, so
+        // there's nothing for the LAN bind to do until "Allow phones on Wi‑Fi" is turned on.
+        return { ...accountStatus(), restartRequired: false };
       }
       case "account.unlink": {
         clearAccount();
+        // Whatever came in while the account was linked doesn't stay connected.
+        this.disconnectRemote();
         return accountStatus();
       }
       case "account.sessions":
@@ -1177,8 +1187,9 @@ export class Orchestrator {
     }
   }
 
-  private pairingStatus(includeSecret: boolean) {
-    const status = readPairingStatus(this.port, includeSecret);
+  private pairingStatus(caller: { local: boolean; via?: "local" | "lan" | "relay" }) {
+    const audience = caller.local ? "local" : caller.via ? "paired" : "none";
+    const status = readPairingStatus(this.port, audience);
     const onLan = this.bindHost !== "127.0.0.1";
     return {
       ...status,

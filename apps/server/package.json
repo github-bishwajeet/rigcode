@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "dev": "RIG_DEV=1 tsx watch --clear-screen=false src/index.ts",
     "start": "RIG_SERVE_WEB=1 tsx src/index.ts",
     "doctor": "tsx src/doctor-cli.ts",
     "typecheck": "tsc -p .",

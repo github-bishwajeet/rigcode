@@ -19,6 +19,16 @@ type Ask = {
 };
 
 let show: ((ask: Ask) => void) | null = null;
+const waiting: (() => void)[] = [];
+
+/** Resolves once the dialog can be shown (a link can open the app before it has rendered). */
+export function confirmReady(timeoutMs = 5000): Promise<void> {
+  if (show) return Promise.resolve();
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    setTimeout(resolve, timeoutMs);
+  });
+}
 
 /** A styled replacement for window.confirm(). Resolves true when the user confirms. */
 export function confirmAction(opts: Omit<Ask, "resolve">): Promise<boolean> {
@@ -33,6 +43,7 @@ export function ConfirmHost() {
   const [ask, setAsk] = useState<Ask | null>(null);
   useEffect(() => {
     show = setAsk;
+    for (const resolve of waiting.splice(0)) resolve();
     return () => {
       show = null;
     };

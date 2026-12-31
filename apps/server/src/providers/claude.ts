@@ -802,7 +802,7 @@ class ClaudeSession {
         model: model ?? undefined,
         includePartialMessages: true,
         // Turns on Claude Code's task tools, which Rig shows as the plan above the composer.
-        env: agentEnv(process.env, { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }),
+        env: agentEnv(process.env, { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" }, cwd),
         permissionMode: mode,
         ...(bypass ? { allowDangerouslySkipPermissions: true as const } : {}),
         systemPrompt: (() => {

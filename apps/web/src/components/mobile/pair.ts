@@ -1,9 +1,18 @@
-import { forget, noteMove, parsePairCode, savePaired, useComputers } from "@/lib/computers";
+import {
+  activeComputer,
+  forget,
+  noteMove,
+  type PairCode,
+  parsePairCode,
+  sameComputer,
+  savePaired,
+  useComputers,
+} from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { hasNative, mobile, native, web } from "@/lib/native";
 import { carryOver, clearPhoneCache, dropOutbox } from "@/lib/offline";
 import { get, showToast } from "../../store";
-import { confirmAction } from "../confirm";
+import { confirmAction, confirmReady } from "../confirm";
 
 /** Pairs with the Mac in a scanned or pasted code and connects to it. */
 export function pairWithCode(raw: string): boolean {
@@ -29,33 +38,60 @@ export function pairWithCode(raw: string): boolean {
 }
 
 /**
+ * Whether to pair with what a link holds. A link can come from anywhere (a web page, a message,
+ * another app), so it's always asked first, unless it's exactly the keys of a computer already
+ * saved here (then it only switches to it, which changes nothing it could take over).
+ */
+async function confirmLinkPairing(parsed: PairCode): Promise<boolean> {
+  const { computers } = useComputers.getState();
+  const same = sameComputer(computers, parsed);
+  const identical =
+    !!same &&
+    !!parsed.relay &&
+    same.relay?.room === parsed.relay.room &&
+    same.relay.secret === parsed.relay.secret &&
+    (!parsed.lan || same.lan === parsed.lan);
+  if (identical) return true;
+  const current = activeComputer();
+  const switching = current && current.id !== same?.id;
+  await confirmReady();
+  return confirmAction({
+    title: `Connect to ${parsed.name}?`,
+    description: `Only continue if this link came from Rig on your own computer. ${
+      web ? "This browser" : "This phone"
+    } will see its projects and threads and can run its agents.${
+      switching ? ` It switches from ${current.name} to ${parsed.name}.` : ""
+    }`,
+    confirmLabel: "Connect",
+  });
+}
+
+/**
+ * A pairing link that opened the app (`rigcode://pair?…`, from the camera app, a message or a
+ * web page): asks first, then pairs.
+ */
+export async function pairFromLink(raw: string): Promise<boolean> {
+  const parsed = parsePairCode(raw);
+  if (!parsed) return pairWithCode(raw); // shows why it isn't a pairing code
+  if (!(await confirmLinkPairing(parsed))) return false;
+  return pairWithCode(raw);
+}
+
+/**
  * Rig on the web opened from a computer's browser link (`#pair=…`): checks it's wanted, then
  * pairs. The link leaves the address bar and the history either way, since it holds the keys to
- * that computer. A computer this browser already knows just connects.
+ * that computer.
  */
 export async function pairFromWebLink(): Promise<void> {
   if (!web) return;
   const raw = new URLSearchParams(location.hash.slice(1)).get("pair");
   if (!raw) return;
   history.replaceState(history.state, "", location.pathname + location.search);
-  const parsed = parsePairCode(raw);
-  if (!parsed) {
+  if (!parsePairCode(raw)) {
     showToast("That browser link is incomplete. Copy it again from Rig on your computer.");
     return;
   }
-  const known = useComputers
-    .getState()
-    .computers.some((c) => !c.cloud && !!parsed.relay && c.relay?.room === parsed.relay.room);
-  if (!known) {
-    const ok = await confirmAction({
-      title: `Connect to ${parsed.name}?`,
-      description:
-        "Only continue if this link came from Rig on your own computer. This browser will see its projects and threads and can run its agents.",
-      confirmLabel: "Connect",
-    });
-    if (!ok) return;
-  }
-  pairWithCode(raw);
+  await pairFromLink(raw);
 }
 
 /** Opens the camera; pairs if a Rig code was scanned. */
@@ -83,11 +119,24 @@ export async function findWithAccount(quiet = false): Promise<boolean> {
       );
     return false;
   }
-  const before = useComputers.getState().activeId;
-  const computer = savePaired({ hosts: [hit.host], port: hit.port, token: "", name: hit.name });
-  if (before && computer.id !== before) clearPhoneCache(before);
-  reconnect();
-  if (!quiet) showToast(`Connected to ${computer.name}`, "info");
+  // Found on the Wi‑Fi, but the account alone isn't a key: Rig never sends a sign-in to a
+  // computer that hasn't proven it's the one this phone paired with. A computer already paired
+  // here just connects (its encrypted handshake proves it); a new one needs its code scanned.
+  const { computers } = useComputers.getState();
+  const known = computers.find(
+    (c) => !c.cloud && (c.lan || c.relay) && c.hosts.includes(hit.host) && c.port === hit.port,
+  );
+  if (!known) {
+    if (!quiet)
+      showToast(
+        `Found ${hit.name} on this Wi‑Fi. To connect, open Rig → Settings → Mobile there and scan the code.`,
+        "info",
+      );
+    return false;
+  }
+  if (useComputers.getState().activeId !== known.id) switchComputer(known.id);
+  else reconnect();
+  if (!quiet) showToast(`Connecting to ${known.name}`, "info");
   return true;
 }
 

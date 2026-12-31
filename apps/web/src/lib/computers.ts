@@ -6,8 +6,13 @@ export type Computer = {
   name: string;
   hosts: string[];
   port: number;
-  /** Pairing code from the Mac. Empty when it was found through the account (Clerk JWT instead). */
+  /**
+   * Pairing code from the computer. Only tells pairing links apart now: it isn't sent anywhere.
+   * Empty for computers paired from a browser link or found through the account.
+   */
   token: string;
+  /** Keys the encrypted connection on the Wi‑Fi (`lan=` in the pairing link, Rig 1.5 and later). */
+  lan?: string;
   /** Address that answered last time; tried first. "relay" when the relay did. */
   lastHost?: string;
   /** Rig relay room and key, for reaching the Mac away from its Wi‑Fi. */
@@ -74,9 +79,24 @@ export type PairCode = Omit<Computer, "id" | "pairedAt">;
 /** Where Rig on the web lives; its links carry the pairing link after `#pair=`. */
 export const WEB_ORIGIN = "https://app.rig.jeetstack.com";
 
-/** The browser link for a pairing link. The pairing link sits in the #fragment, which browsers never send to the site. */
-export const webPairLink = (pairUrl: string) =>
-  `${WEB_ORIGIN}/#pair=${encodeURIComponent(pairUrl)}`;
+/**
+ * The browser link for a pairing link. The pairing link sits in the #fragment, which browsers
+ * never send to the site. A browser only ever uses the relay, so the link carries only the relay
+ * room and key (and the name): not the computer's addresses, pairing code or LAN key.
+ */
+export const webPairLink = (pairUrl: string) => {
+  let inner = pairUrl;
+  try {
+    const q = new URL(pairUrl).searchParams;
+    const keep = new URLSearchParams();
+    for (const k of ["relay", "key", "name"]) {
+      const v = q.get(k);
+      if (v) keep.set(k, v);
+    }
+    inner = `rigcode://pair?${keep}`;
+  } catch {}
+  return `${WEB_ORIGIN}/#pair=${encodeURIComponent(inner)}`;
+};
 
 /**
  * Reads the QR / link from desktop Settings → Mobile: `rigcode://pair?host=…&port=…&token=…`.
@@ -102,32 +122,54 @@ export function parsePairCode(raw: string): PairCode | null {
     .filter((h) => /^[\w.:-]+$/.test(h));
   const port = Number(q.get("port") ?? q.get("p") ?? 4580);
   const token = q.get("token") ?? q.get("t") ?? "";
-  if (!hosts.length || !Number.isInteger(port) || port <= 0 || port > 65535 || !token) return null;
   const room = q.get("relay") ?? "";
   const secret = q.get("key") ?? "";
   const relay =
     /^[\w-]{22,64}$/.test(room) && /^[\w-]{43,}$/.test(secret) ? { room, secret } : undefined;
+  const lan = q.get("lan") ?? "";
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  // A link for the Wi‑Fi has the addresses and code; a browser link only the relay's keys.
+  if (!(hosts.length && token) && !relay) return null;
   return {
-    hosts,
+    hosts: relay && !token ? [] : hosts,
     port,
-    token,
+    token: hosts.length ? token : "",
     name: (q.get("name") ?? q.get("n") ?? "").slice(0, 60) || "Computer",
     ...(relay ? { relay } : {}),
+    ...(/^[\w-]{43,}$/.test(lan) ? { lan } : {}),
   };
 }
 
-/** Adds (or refreshes) a Mac and makes it the one the app uses. */
+/**
+ * The saved computer a pairing link is for, if any: the same relay room (one per computer), or
+ * the same pairing code at an address in common. Sharing an address alone isn't enough (another
+ * computer can have it on another network, or take it over), and a different computer's keys are
+ * never overwritten by a link.
+ */
+export function sameComputer(computers: Computer[], p: PairCode): Computer | undefined {
+  return (
+    (p.relay && computers.find((c) => !c.cloud && c.relay?.room === p.relay?.room)) ||
+    (p.token
+      ? computers.find(
+          (c) => !c.cloud && c.token === p.token && c.hosts.some((h) => p.hosts.includes(h)),
+        )
+      : undefined)
+  );
+}
+
+/** Adds (or refreshes) a computer and makes it the one the app uses. */
 export function savePaired(p: PairCode): Computer {
   const s = useComputers.getState();
-  // The same Mac again: the same relay room (one per computer), or else an address in common.
-  const same =
-    (p.relay && s.computers.find((c) => !c.cloud && c.relay?.room === p.relay?.room)) ||
-    s.computers.find((c) => !c.cloud && c.hosts.some((h) => p.hosts.includes(h)));
+  const same = sameComputer(s.computers, p);
   const computer: Computer = {
     ...p,
     name: (p.name === "Mac" || p.name === "Computer") && same ? same.name : p.name,
+    // Only the same computer's link fills in what this one leaves out.
     token: p.token || same?.token || "",
+    hosts: p.hosts.length ? p.hosts : (same?.hosts ?? []),
+    port: p.hosts.length ? p.port : (same?.port ?? p.port),
     relay: p.relay ?? same?.relay,
+    lan: p.lan ?? same?.lan,
     id: same?.id ?? crypto.randomUUID(),
     pairedAt: Date.now(),
   };

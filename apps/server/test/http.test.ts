@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createAdaptorServer } from "@hono/node-server";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHttpApp } from "../src/http.js";
+import { LOCAL_KEY } from "../src/local-key.js";
 import { Orchestrator } from "../src/orchestrator.js";
 import { fakeProvider } from "../src/providers/fake.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
@@ -30,7 +31,7 @@ async function start() {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   closers.push(() => server.close());
   const port = (server.address() as AddressInfo).port;
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?key=${LOCAL_KEY}`);
   const messages: Record<string, unknown>[] = [];
   ws.onmessage = (m) => messages.push(JSON.parse(String(m.data)));
   await new Promise((r) => (ws.onopen = r));
@@ -75,7 +76,7 @@ describe("WebSocket protocol", () => {
 
   it("rejects WebSocket connections from other websites", async () => {
     const c = await start();
-    const res = await fetch(`http://127.0.0.1:${c.port}/ws`, {
+    const res = await fetch(`http://127.0.0.1:${c.port}/ws?key=${LOCAL_KEY}`, {
       headers: { origin: "https://evil.example" },
     });
     expect(res.status).toBe(403);

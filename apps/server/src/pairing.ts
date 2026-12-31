@@ -8,8 +8,16 @@ import { relayConnected } from "./relay-host.js";
 export type PairingFile = {
   /** When true, the server listens on the LAN and accepts token-authenticated clients. */
   enabled: boolean;
-  /** Shared secret phones must present on `/ws?token=…`. */
+  /**
+   * The pairing code shown in Settings. Since 1.5 it is no longer accepted over the network (it
+   * used to travel in clear on `ws://…/ws?token=`); it only tells pairing links apart.
+   */
   token: string;
+  /**
+   * Keys the end-to-end encrypted LAN connection (`/lan`, packages/contracts/src/relay.ts).
+   * Shared with paired phones in the pairing link only; never sent over the network by Rig.
+   */
+  lanSecret?: string;
   /** Reaching this Mac through the Rig relay when the phone isn't on the same Wi‑Fi. */
   relay?: RelayConfig;
 };
@@ -56,6 +64,10 @@ export type PairingStatus = {
 
 const pairingPath = () => join(dataDir(), "pairing.json");
 
+export function newSecret() {
+  return randomBytes(32).toString("base64url");
+}
+
 function newToken() {
   // Short enough to type, long enough to be impractical to guess on a LAN.
   return randomBytes(9).toString("base64url");
@@ -76,10 +88,17 @@ export function loadPairing(): PairingFile {
         typeof relay.room === "string" &&
         typeof relay.hostKey === "string" &&
         typeof relay.secret === "string";
-      return { enabled: raw.enabled, token: raw.token, ...(relayOk ? { relay } : {}) };
+      const lanSecret =
+        typeof raw.lanSecret === "string" && raw.lanSecret.length >= 43 ? raw.lanSecret : undefined;
+      return {
+        enabled: raw.enabled,
+        token: raw.token,
+        ...(lanSecret ? { lanSecret } : {}),
+        ...(relayOk ? { relay } : {}),
+      };
     }
   } catch {}
-  return { enabled: false, token: newToken() };
+  return { enabled: false, token: newToken(), lanSecret: newSecret() };
 }
 
 export function savePairing(next: PairingFile) {
@@ -138,10 +157,12 @@ export function pairUrl(
   token: string,
   name?: string,
   relay?: { room: string; secret: string },
+  lanSecret?: string,
 ) {
   // `host` may list several addresses (comma separated); the phone tries each.
   const q = new URLSearchParams({ host, port: String(port), token });
   if (name) q.set("name", name);
+  if (lanSecret) q.set("lan", lanSecret);
   if (relay) {
     q.set("relay", relay.room);
     q.set("key", relay.secret);
@@ -149,7 +170,18 @@ export function pairUrl(
   return `rigcode://pair?${q}`;
 }
 
-export function pairingStatus(port: number, includeSecret: boolean): PairingStatus {
+/**
+ * Who is asking for the pairing status:
+ * - "local": this computer's own window (it shows the QR code): everything.
+ * - "paired": a phone or browser that proved it holds one of this computer's pairing secrets
+ *   (LAN or relay, end to end): only the relay room and key, so a phone paired on the Wi‑Fi
+ *   can still reach the computer away from it once the relay is turned on.
+ * - anything else: no secrets.
+ */
+export type PairingAudience = "local" | "paired" | "none";
+
+export function pairingStatus(port: number, audience: PairingAudience): PairingStatus {
+  const includeSecret = audience === "local";
   const file = loadPairing();
   const hosts = pairingHosts();
   const bind = file.enabled ? "lan" : "loopback";
@@ -167,6 +199,7 @@ export function pairingStatus(port: number, includeSecret: boolean): PairingStat
             file.token,
             hostname().replace(/\.local$/, ""),
             file.relay?.enabled ? file.relay : undefined,
+            file.lanSecret,
           )
         : undefined,
     bind,
@@ -175,20 +208,33 @@ export function pairingStatus(port: number, includeSecret: boolean): PairingStat
           enabled: file.relay.enabled,
           connected: relayConnected(),
           keepAwake: file.relay.keepAwake ?? true,
-          // Phones keep these to reach the computer away from home, so every signed-in
-          // client gets them (the pairing token above is only for this computer's window).
-          ...(file.relay.enabled ? { room: file.relay.room, secret: file.relay.secret } : {}),
+          // Phones keep these to reach the computer away from home. Only clients that already
+          // hold a pairing secret get them (and the window); "New code" changes them and
+          // disconnects every phone.
+          ...(file.relay.enabled && audience !== "none"
+            ? { room: file.relay.room, secret: file.relay.secret }
+            : {}),
         }
       : { enabled: false, connected: false, keepAwake: true },
   };
 }
 
-/** Ensure a pairing.json exists so restarts keep a stable token. */
+/** Ensure a pairing.json exists (with a LAN secret) so restarts keep stable keys. */
 export function ensurePairingFile() {
-  if (existsSync(pairingPath())) return loadPairing();
-  const fresh = loadPairing();
+  const cur = loadPairing();
+  if (existsSync(pairingPath()) && cur.lanSecret) return cur;
+  const fresh = { ...cur, lanSecret: cur.lanSecret ?? newSecret() };
   savePairing(fresh);
   return fresh;
+}
+
+/**
+ * Secrets a LAN client may key its end-to-end session with: the LAN secret, and the relay
+ * secret for phones paired before LAN secrets existed (they only have that one).
+ */
+export function lanSecrets(): string[] {
+  const p = loadPairing();
+  return [p.lanSecret, p.relay?.secret].filter((s): s is string => !!s && s.length >= 43);
 }
 
 export function setPairingEnabled(enabled: boolean): PairingFile {
@@ -221,6 +267,7 @@ export function rotatePairingToken(): PairingFile {
   const next = {
     ...cur,
     token: newToken(),
+    lanSecret: newSecret(),
     ...(cur.relay
       ? { relay: { ...newRelayConfig(cur.relay.enabled), keepAwake: cur.relay.keepAwake } }
       : {}),
