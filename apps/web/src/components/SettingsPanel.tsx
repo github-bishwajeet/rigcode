@@ -52,14 +52,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** A setting: its name and hint on the left, its control on the right. Long hints share the
+ * line with the control; a wide control that can't fit drops to its own line, still on the right. */
 function Row(props: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-56">
         <div className="text-[13px] font-medium">{props.label}</div>
         {props.hint && <div className="mt-0.5 text-xs text-muted-foreground">{props.hint}</div>}
       </div>
-      <div className="shrink-0">{props.children}</div>
+      <div className="ml-auto shrink-0">{props.children}</div>
     </div>
   );
 }

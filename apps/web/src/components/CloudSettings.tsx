@@ -322,11 +322,11 @@ function Row({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-56">
         <div className="text-[13px] font-medium">{title}</div>
         <div className="mt-0.5 text-xs text-muted-foreground">{detail}</div>
       </div>
-      {children}
+      <div className="ml-auto shrink-0">{children}</div>
     </div>
   );
 }

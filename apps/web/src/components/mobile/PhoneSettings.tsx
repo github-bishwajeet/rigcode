@@ -126,7 +126,7 @@ export function PhoneAccountSettings() {
   if (account.signedIn)
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="truncate text-[13px] font-medium">{account.email ?? "Signed in"}</div>
           <div className="mt-0.5 text-xs text-muted-foreground">
             Rig finds a computer signed into this account on your Wi‑Fi by itself.
@@ -135,6 +135,7 @@ export function PhoneAccountSettings() {
         <Button
           variant="outline"
           size="sm"
+          className="ml-auto"
           disabled={!!busy}
           onClick={async () => {
             setBusy("out");
