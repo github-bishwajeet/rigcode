@@ -307,6 +307,7 @@ function FocusExit() {
       type="button"
       onClick={() => setSetting("focus", false)}
       title="Leave Focus mode (⌘⇧F)"
+      data-rig="focus-exit"
       className="absolute bottom-3 left-3 z-30 rounded-full border bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       Leave Focus

@@ -146,6 +146,19 @@ export function ThreadView({ thread }: { thread: Thread }) {
 
   // Stick to the bottom while new output arrives, unless the user scrolled up.
   const scroller = useRef<HTMLDivElement>(null);
+  // The composer and what sits on it. In the Glass style it floats over the thread, which scrolls
+  // on under it; --dock-h tells the thread how much room to leave at the bottom (index.css).
+  const dock = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = dock.current;
+    const column = el?.parentElement;
+    if (!el || !column) return;
+    const ro = new ResizeObserver(() =>
+      column.style.setProperty("--dock-h", `${el.offsetHeight}px`),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const pinned = useRef(true);
   /** Blocks instant scroll snaps while a smooth "Latest" animation runs. */
   const smoothScrolling = useRef(false);
@@ -603,6 +616,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                 }
                 // else: still "pinned" while new rows measure taller — keep button hidden
               }}
+              data-rig="thread-scroller"
               className={cn(
                 "rig-scroll absolute inset-0",
                 !thread.archivedAt && "pt-12 [.desktop_&]:pt-[52px]",
@@ -678,6 +692,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
               </div>
             </div>
             <div
+              data-rig="latest"
               className={cn(
                 "pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center transition-[opacity,transform] duration-200 ease-out",
                 atBottom || (events.length === 0 && !running)
@@ -692,6 +707,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                 variant="secondary"
                 disabled={atBottom}
                 onClick={scrollToBottom}
+                data-rig="latest-button"
                 className={cn(
                   "pointer-events-auto h-8 gap-1.5 rounded-full border bg-background/90 px-3 text-xs shadow-md backdrop-blur-sm",
                   (atBottom || (events.length === 0 && !running)) && "pointer-events-none",
@@ -704,47 +720,49 @@ export function ThreadView({ thread }: { thread: Thread }) {
             </div>
           </div>
 
-          <div className="px-3 md:px-5">
-            <ContextWatch thread={thread} events={events} running={running} />
+          <div ref={dock} data-rig="dock">
+            <div className="px-3 md:px-5">
+              <ContextWatch thread={thread} events={events} running={running} />
+            </div>
+            <Composer
+              thread={thread}
+              agent={agent}
+              events={events}
+              footer={
+                <>
+                  <Hint text="A shell in this thread's folder (⌘J)">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={showTerminal}
+                      onClick={toggleTerminal}
+                      className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                    >
+                      <SquareTerminal className="size-3.5" />
+                      <span className="hidden sm:inline">Terminal</span>
+                    </Button>
+                  </Hint>
+                  <Hint text="Show changed files and commit (⌘⇧E)">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={showChanges}
+                      onClick={toggleChanges}
+                      className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                    >
+                      <GitBranch className="size-3.5" />
+                      <span className="hidden sm:inline">Changes</span>
+                      {changeCount ? (
+                        <Badge variant="secondary" className="h-4 min-w-4 px-1 text-3xs">
+                          {changeCount}
+                        </Badge>
+                      ) : null}
+                    </Button>
+                  </Hint>
+                </>
+              }
+            />
           </div>
-          <Composer
-            thread={thread}
-            agent={agent}
-            events={events}
-            footer={
-              <>
-                <Hint text="A shell in this thread's folder (⌘J)">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={showTerminal}
-                    onClick={toggleTerminal}
-                    className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                  >
-                    <SquareTerminal className="size-3.5" />
-                    <span className="hidden sm:inline">Terminal</span>
-                  </Button>
-                </Hint>
-                <Hint text="Show changed files and commit (⌘⇧E)">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={showChanges}
-                    onClick={toggleChanges}
-                    className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                  >
-                    <GitBranch className="size-3.5" />
-                    <span className="hidden sm:inline">Changes</span>
-                    {changeCount ? (
-                      <Badge variant="secondary" className="h-4 min-w-4 px-1 text-3xs">
-                        {changeCount}
-                      </Badge>
-                    ) : null}
-                  </Button>
-                </Hint>
-              </>
-            }
-          />
           {showTerminal && (
             <TerminalPanel
               projectId={thread.projectId}
