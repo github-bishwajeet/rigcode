@@ -362,21 +362,21 @@ button:active,
 
 :root {
   --eyebrow-a: #0060c7;
-  --eyebrow-b: #5b3fd6;
+  --eyebrow-b: #0b3d91;
   --eyebrow-c: #0284c7;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --eyebrow-a: #60a5fa;
-    --eyebrow-b: #a78bfa;
+    --eyebrow-b: #3b82f6;
     --eyebrow-c: #67e8f9;
   }
 }
 
 :root[data-theme="dark"] {
   --eyebrow-a: #60a5fa;
-  --eyebrow-b: #a78bfa;
+  --eyebrow-b: #3b82f6;
   --eyebrow-c: #67e8f9;
 }
 
