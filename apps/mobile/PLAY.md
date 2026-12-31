@@ -51,8 +51,8 @@ same commit as the GitHub APK.
 
 ## Each release
 
-After the release commit and tag (AGENTS.md), run `node scripts/build-android.mjs --play` on that
-commit and upload the bundle as a new release in Play Console (internal track first, then
+The release workflow builds the bundle next to the APK and keeps it as the run's `android-play`
+artifact (not attached to the GitHub release). Upload it as a new release in Play Console (internal track first, then
 production). The release notes can be the summary from `docs/releases/<version>.md`.
 
 ## What the Play build asks for

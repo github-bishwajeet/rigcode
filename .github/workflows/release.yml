@@ -95,7 +95,7 @@ jobs:
           bun install --frozen-lockfile
           bun install --frozen-lockfile --cwd apps/mobile
 
-      - name: Build and sign the APK
+      - name: Build and sign the APK and the Play bundle
         env:
           KEYSTORE_B64: ${{ secrets.RIG_ANDROID_KEYSTORE_B64 }}
           RIG_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RIG_ANDROID_KEYSTORE_PASSWORD }}
@@ -103,12 +103,21 @@ jobs:
           export RIG_ANDROID_KEYSTORE="$RUNNER_TEMP/rig-release.p12"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RIG_ANDROID_KEYSTORE"
           node apps/mobile/scripts/build-android.mjs
+          # The Google Play bundle, from the same commit and versionCode (apps/mobile/PLAY.md).
+          node apps/mobile/scripts/build-android.mjs --play
           rm -f "$RIG_ANDROID_KEYSTORE"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
           path: apps/mobile/release/Rig-android-*.apk
+          if-no-files-found: error
+
+      # Not attached to the GitHub release: it's uploaded to Play Console by hand.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-play
+          path: apps/mobile/release/Rig-android-*.aab
           if-no-files-found: error
 
   desktop:
