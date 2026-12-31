@@ -85,8 +85,8 @@ describe("signed update feed", () => {
     );
   });
 
-  it("refuses everything while the public key is the placeholder", async () => {
-    expect(UPDATE_PUBLIC_KEY).toMatch(/PLACEHOLDER/);
+  it("pins a real release key, and a test key's signature doesn't pass it", async () => {
+    expect(Buffer.from(UPDATE_PUBLIC_KEY, "base64")).toHaveLength(32);
     expect(verifyFeed(Buffer.from(body), signed(body))).toBe(false);
   });
 

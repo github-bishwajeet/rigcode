@@ -652,6 +652,8 @@ function masterTick(nowMs) {
       if (spine) spine.style.opacity = clamp(1 - weight * 2.4, 0, 1).toFixed(2);
     } else {
       panel.style.flexGrow = "1";
+      const inner = panel.querySelector(".acc-inner");
+      if (inner) inner.style.opacity = "";
     }
   }
 

@@ -106,16 +106,16 @@ code {
   border-radius: 6px;
 }
 
-.is-hidden {
-  display: none !important;
+[class].is-hidden {
+  display: none;
 }
 
 .codex-sq {
   border-radius: 3.5px;
 }
 
-.text-emerald {
-  color: #34d399 !important;
+[class].text-emerald {
+  color: #34d399;
 }
 
 .inv-light {
@@ -139,9 +139,7 @@ code {
   filter: invert(0.92);
 }
 
-button,
-.btn,
-.gh-link {
+button {
   transition:
     transform 140ms var(--ease-out-expo),
     background-color 150ms ease,
@@ -151,10 +149,8 @@ button,
 }
 
 button:active,
-.btn:active,
-.gh-link:active,
-.is-pressed {
-  transform: scale(0.93) !important;
+[class].is-pressed {
+  transform: scale(0.93);
 }
 
 /* ==========================================================================
@@ -471,9 +467,9 @@ button:active,
   .rig-app {
     grid-template-columns: 204px 1fr;
   }
-  .rig-changes {
+  .rig-app .rig-changes {
     grid-column: 1 / -1;
-    border-left: 0 !important;
+    border-left: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
@@ -1793,9 +1789,9 @@ button:active,
   touch-action: none;
 }
 
-.slider-thumb:active {
+.slider-rig .slider-thumb:active {
   cursor: grabbing;
-  transform: scale(1.12) !important;
+  transform: scale(1.12);
 }
 
 .slider-cursor {
@@ -1913,7 +1909,6 @@ button:active,
   }
   .acc-inner {
     min-width: 0;
-    opacity: 1 !important;
   }
 }
 
@@ -2011,10 +2006,11 @@ button:active,
   border: 1px solid var(--line);
 }
 
-.choice-primary {
-  background: var(--cobalt) !important;
-  border-color: var(--cobalt) !important;
-  color: #fff !important;
+.mini-choices span.choice-primary,
+span.choice-primary {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #fff;
 }
 
 .guard-red-pill {
@@ -2379,7 +2375,6 @@ tr:last-child td {
 }
 
 .scan-readout {
-  font-style: normal;
   font:
     700 19px ui-monospace,
     "SF Mono",
@@ -2437,7 +2432,6 @@ tr:last-child td {
 
 .scan-item em {
   margin-left: auto;
-  font-style: normal;
   font:
     600 12.5px ui-monospace,
     "SF Mono",
