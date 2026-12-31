@@ -7,7 +7,7 @@ import { savePaired, useComputers } from "./lib/computers";
 import { connect, installPhoneReconnect, request } from "./lib/connection";
 import { startCrashReports } from "./lib/crash";
 import { desktop } from "./lib/desktop";
-import { legacyPair, mobile, native, onNative } from "./lib/native";
+import { legacyPair, mobile, native, onNative, touch, web } from "./lib/native";
 import { installOffline } from "./lib/offline";
 import "./lib/settings"; // applies the theme before the first paint
 import { installShortcuts } from "./lib/shortcuts";
@@ -18,8 +18,9 @@ import "./index.css";
 
 if (desktop) document.documentElement.classList.add("desktop", `desktop-${desktop.platform}`);
 let reconnectNow: (() => void) | undefined;
+if (touch) document.documentElement.classList.add("mobile");
+if (web) document.documentElement.classList.add("web");
 if (mobile) {
-  document.documentElement.classList.add("mobile");
   // Upgrading from the old native screens: keep the Mac they paired with.
   const legacy = legacyPair();
   if (legacy && !useComputers.getState().computers.length)

@@ -60,7 +60,7 @@ import { useNarrow } from "@/lib/narrow";
 import { cn } from "@/lib/utils";
 import { request, run } from "../lib/connection";
 import { desktop } from "../lib/desktop";
-import { mobile } from "../lib/native";
+import { mobile, touch } from "../lib/native";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
 import { shortcutMod } from "../lib/shortcuts";
@@ -443,7 +443,7 @@ export function Sidebar() {
   const freshProjects = sortedProjects.filter((p) => !staleProjects.includes(p));
   // Phone app: pull the thread list down to connect again and reload.
   const asideRef = useRef<HTMLElement>(null);
-  const pullState = usePullToRefresh(asideRef, refreshApp, mobile);
+  const pullState = usePullToRefresh(asideRef, refreshApp, touch);
 
   return (
     <aside

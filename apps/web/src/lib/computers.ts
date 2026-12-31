@@ -71,9 +71,17 @@ export const activeComputer = () => {
 
 export type PairCode = Omit<Computer, "id" | "pairedAt">;
 
+/** Where Rig on the web lives; its links carry the pairing link after `#pair=`. */
+export const WEB_ORIGIN = "https://rig.jeetstack.com";
+
+/** The browser link for a pairing link. The pairing link sits in the #fragment, which browsers never send to the site. */
+export const webPairLink = (pairUrl: string) =>
+  `${WEB_ORIGIN}/#pair=${encodeURIComponent(pairUrl)}`;
+
 /**
  * Reads the QR / link from desktop Settings → Mobile: `rigcode://pair?host=…&port=…&token=…`.
- * `host` may list several addresses separated by commas.
+ * `host` may list several addresses separated by commas. A Rig on the web link
+ * (`https://rig.jeetstack.com/#pair=<that link>`) works too.
  */
 export function parsePairCode(raw: string): PairCode | null {
   let url: URL;
@@ -81,6 +89,10 @@ export function parsePairCode(raw: string): PairCode | null {
     url = new URL(raw.trim());
   } catch {
     return null;
+  }
+  if (url.protocol === "https:" || url.protocol === "http:") {
+    const inner = new URLSearchParams(url.hash.slice(1)).get("pair") ?? "";
+    return inner.startsWith("rigcode:") ? parsePairCode(inner) : null;
   }
   if (!["rigcode:", "ai.rigcode.mobile:"].includes(url.protocol)) return null;
   const q = url.searchParams;
@@ -107,8 +119,10 @@ export function parsePairCode(raw: string): PairCode | null {
 /** Adds (or refreshes) a Mac and makes it the one the app uses. */
 export function savePaired(p: PairCode): Computer {
   const s = useComputers.getState();
-  // The same Mac again: an address in common.
-  const same = s.computers.find((c) => c.hosts.some((h) => p.hosts.includes(h)));
+  // The same Mac again: the same relay room (one per computer), or else an address in common.
+  const same =
+    (p.relay && s.computers.find((c) => !c.cloud && c.relay?.room === p.relay?.room)) ||
+    s.computers.find((c) => !c.cloud && c.hosts.some((h) => p.hosts.includes(h)));
   const computer: Computer = {
     ...p,
     name: (p.name === "Mac" || p.name === "Computer") && same ? same.name : p.name,

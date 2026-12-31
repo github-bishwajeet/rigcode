@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 import { request, run } from "../lib/connection";
-import { mobile } from "../lib/native";
+import { mobile, touch } from "../lib/native";
 import { drainQueue, isDraftId, retryQueued } from "../lib/offline";
 import { createThread } from "../lib/providers";
 import { FOCUS_COMPOSER_EVENT, PREFILL_COMPOSER_EVENT } from "../lib/shortcuts";
@@ -259,7 +259,7 @@ export function Composer(props: {
 
   // Desktop: ready to type. Phone: opening a thread shouldn't pop the keyboard over it.
   useEffect(() => {
-    if (!mobile) input.current?.focus();
+    if (!touch) input.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -517,7 +517,7 @@ export function Composer(props: {
       return;
     }
     // On a phone keyboard Enter is a new line; the send button sends.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !mobile) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
       e.preventDefault();
       void submit();
     }

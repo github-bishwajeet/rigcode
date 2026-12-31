@@ -1,0 +1,16 @@
+# The page holds the keys to the computers it's paired with, so it runs only its own scripts and
+# can only talk to the relay (and GitHub, to wake a sleeping cloud computer).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' wss://relay.jeetstack.com https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  # no-transform: Cloudflare adds nothing to the page (no analytics script).
+  Cache-Control: no-cache, no-transform
+
+# Built files have a content hash in their name, so they never change.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

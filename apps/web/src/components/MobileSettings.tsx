@@ -1,13 +1,22 @@
 "use client";
 
 import type { PairingStatus } from "@rigcode/contracts";
-import { Coffee, Copy, Globe, RefreshCw, Smartphone } from "lucide-react";
+import {
+  Coffee,
+  Copy,
+  ExternalLink,
+  Globe,
+  MonitorSmartphone,
+  RefreshCw,
+  Smartphone,
+} from "lucide-react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { webPairLink } from "../lib/computers";
 import { request } from "../lib/connection";
 
 /** Settings → Mobile: LAN pairing for the phone console. */
@@ -201,6 +210,36 @@ export function MobileSettings() {
             disabled={busy === "awake"}
             onCheckedChange={(on) => void setKeepAwake(on)}
           />
+        </div>
+      )}
+
+      {status.enabled && status.relay?.enabled && status.pairUrl && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+          <div className="min-w-0 flex-1 basis-56">
+            <div className="flex items-center gap-2 text-[13px] font-medium">
+              <MonitorSmartphone className="size-3.5 text-muted-foreground" />
+              Use Rig in a browser
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Open this link in any browser, on any computer or phone, and Rig on the web connects
+              to this Mac through the relay. Anyone with the link can use Rig here, so keep it to
+              yourself. New code below turns every old link off.
+            </p>
+          </div>
+          <div className="ml-auto flex shrink-0 gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void copy(webPairLink(status.pairUrl!), "Browser link")}
+            >
+              <Copy /> Copy link
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={webPairLink(status.pairUrl)} target="_blank" rel="noreferrer">
+                <ExternalLink /> Open
+              </a>
+            </Button>
+          </div>
         </div>
       )}
 

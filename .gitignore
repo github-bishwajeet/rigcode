@@ -20,3 +20,4 @@ apps/mobile/release/
 # Editor and local agent settings
 .vscode/
 .claude/settings.local.json
+apps/web/dist-web/

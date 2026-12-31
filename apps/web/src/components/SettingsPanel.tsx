@@ -18,7 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { activeComputer } from "../lib/computers";
 import { crashAskAvailable } from "../lib/crash";
 import { desktop, type UpdateState, type WriterStatus } from "../lib/desktop";
-import { hasNative, mobile, nativeVersion } from "../lib/native";
+import { hasNative, mobile, nativeVersion, thisDevice, web } from "../lib/native";
 import { displayName } from "../lib/providers";
 import {
   type Look,
@@ -299,7 +299,7 @@ export function SettingsPanel() {
       <div className="mx-auto max-w-3xl px-4 py-6 md:px-6 md:py-8">
         <h1 className="text-lg font-semibold">Settings</h1>
         <p className="mt-1 mb-6 text-[13px] text-muted-foreground">
-          These apply to new threads and to this {mobile ? "phone" : "computer"}. Each thread can
+          These apply to new threads and to this {mobile ? thisDevice : "computer"}. Each thread can
           still change its own agent, model and approval mode.
         </p>
 
@@ -547,7 +547,9 @@ export function SettingsPanel() {
               <Row
                 label={
                   mobile
-                    ? `Rig for ${nativeVersion ? "Android" : "phones"}${nativeVersion ? ` ${nativeVersion}` : ""}`
+                    ? web
+                      ? `Rig on the web ${__RIG_VERSION__}`
+                      : `Rig for ${nativeVersion ? "Android" : "phones"}${nativeVersion ? ` ${nativeVersion}` : ""}`
                     : `Rig${server?.version ? ` ${server.version}` : ""}`
                 }
                 hint={

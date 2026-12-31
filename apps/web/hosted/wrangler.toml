@@ -1,0 +1,11 @@
+# Rig on the web: the web app, built with VITE_RIG_WEB=1, served at rig.jeetstack.com. It talks
+# only to the relay (end-to-end encrypted) and keeps no data of its own.
+# Deploy: bun run --cwd apps/web deploy:hosted
+name = "rig-web"
+compatibility_date = "2025-06-01"
+workers_dev = false
+routes = [{ pattern = "rig.jeetstack.com", custom_domain = true }]
+
+[assets]
+directory = "../dist-web"
+not_found_handling = "single-page-application"

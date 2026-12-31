@@ -1,8 +1,9 @@
 import { forget, noteMove, parsePairCode, savePaired, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
-import { hasNative, mobile, native } from "@/lib/native";
+import { hasNative, mobile, native, web } from "@/lib/native";
 import { carryOver, clearPhoneCache, dropOutbox } from "@/lib/offline";
 import { get, showToast } from "../../store";
+import { confirmAction } from "../confirm";
 
 /** Pairs with the Mac in a scanned or pasted code and connects to it. */
 export function pairWithCode(raw: string): boolean {
@@ -13,12 +14,48 @@ export function pairWithCode(raw: string): boolean {
     );
     return false;
   }
+  if (web && !parsed.relay) {
+    showToast(
+      "This computer can't be reached from a browser yet. On it, open Rig → Settings → Mobile, turn on Reach this Mac away from Wi‑Fi, then copy the browser link again.",
+    );
+    return false;
+  }
   const before = useComputers.getState().activeId;
   const computer = savePaired(parsed);
   if (before && computer.id !== before) clearPhoneCache(before);
   reconnect();
   showToast(`Paired with ${computer.name}`, "info");
   return true;
+}
+
+/**
+ * Rig on the web opened from a computer's browser link (`#pair=…`): checks it's wanted, then
+ * pairs. The link leaves the address bar and the history either way, since it holds the keys to
+ * that computer. A computer this browser already knows just connects.
+ */
+export async function pairFromWebLink(): Promise<void> {
+  if (!web) return;
+  const raw = new URLSearchParams(location.hash.slice(1)).get("pair");
+  if (!raw) return;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  const parsed = parsePairCode(raw);
+  if (!parsed) {
+    showToast("That browser link is incomplete. Copy it again from Rig on your computer.");
+    return;
+  }
+  const known = useComputers
+    .getState()
+    .computers.some((c) => !c.cloud && !!parsed.relay && c.relay?.room === parsed.relay.room);
+  if (!known) {
+    const ok = await confirmAction({
+      title: `Connect to ${parsed.name}?`,
+      description:
+        "Only continue if this link came from Rig on your own computer. This browser will see its projects and threads and can run its agents.",
+      confirmLabel: "Connect",
+    });
+    if (!ok) return;
+  }
+  pairWithCode(raw);
 }
 
 /** Opens the camera; pairs if a Rig code was scanned. */

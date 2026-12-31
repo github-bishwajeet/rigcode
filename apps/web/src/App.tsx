@@ -23,6 +23,7 @@ import {
   usePullToRefresh,
   useRefreshKey,
 } from "./components/mobile/PullToRefresh";
+import { pairFromWebLink } from "./components/mobile/pair";
 import { NewsPanel } from "./components/NewsPanel";
 import {
   CrashAsk,
@@ -46,7 +47,7 @@ import { Wordmark } from "./components/Wordmark";
 import { useComputers } from "./lib/computers";
 import { desktop } from "./lib/desktop";
 import { useFocusMode, useMacInset, useNarrow } from "./lib/narrow";
-import { mobile } from "./lib/native";
+import { mobile, touch, web } from "./lib/native";
 import {
   applyPopOutSelection,
   bootPopOutParams,
@@ -76,8 +77,9 @@ export function App() {
       <Main />
       {!mobile && <SetupGuide />}
       <ConfirmHost />
+      {web && <WebPairLink />}
       <CommandPalette />
-      <Toaster position={mobile ? "top-center" : "bottom-right"} />
+      <Toaster position={touch ? "top-center" : "bottom-right"} />
       <ReviewRequestsWatcher />
       <Intro />
     </TooltipProvider>
@@ -104,7 +106,7 @@ function Main() {
   const welcome = mobile && !paired && !hasProjects && !thread && !(view in OWN_PAGES);
   // Phone app: pull down from the top of any page to connect again and reload it.
   const mainRef = useRef<HTMLElement>(null);
-  const pullState = usePullToRefresh(mainRef, refreshApp, mobile);
+  const pullState = usePullToRefresh(mainRef, refreshApp, touch);
   const refreshKey = useRefreshKey();
 
   // Detached windows: select ?threadId= / ?groupId= once the snapshot is in, and clear
@@ -330,4 +332,18 @@ function FocusCorner() {
       </button>
     </div>
   );
+}
+
+/**
+ * Rig on the web: pairs from a computer's browser link (`#pair=…`), on load and when one is
+ * pasted into the address bar of an open tab. Mounted after ConfirmHost so it can ask first.
+ */
+function WebPairLink() {
+  useEffect(() => {
+    void pairFromWebLink();
+    const onHash = () => void pairFromWebLink();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return null;
 }

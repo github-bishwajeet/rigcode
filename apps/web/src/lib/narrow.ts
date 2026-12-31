@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { desktop } from "./desktop";
-import { mobile } from "./native";
+import { mobile, web } from "./native";
 import { isPopOutWindow } from "./pop-out-params";
 import { useSettings } from "./settings";
 
@@ -11,7 +11,9 @@ const QUERY = "(max-width: 767px)";
 
 const media = typeof window !== "undefined" ? window.matchMedia(QUERY) : null;
 
-export const isNarrow = () => mobile || !!media?.matches;
+// Rig on the web goes by the window's width like the desktop app: the full layout on a
+// computer, the phone layout on a phone.
+export const isNarrow = () => (mobile && !web) || !!media?.matches;
 
 /** True in the phone app and in windows narrower than a tablet. */
 export function useNarrow() {

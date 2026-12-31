@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ClipboardPaste,
   CloudIcon,
+  Globe,
   Laptop,
   QrCode,
   RefreshCw,
@@ -27,11 +28,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCloudWake } from "@/lib/cloud-wake";
 import { type Computer, cloudsOf, untouchedSinceAutoMove, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
-import { hasNative, mobile, type NativeAccount, native } from "@/lib/native";
+import { useNarrow } from "@/lib/narrow";
+import { hasNative, mobile, type NativeAccount, native, thisDevice, web } from "@/lib/native";
 import { RelaySocket } from "@/lib/relay-socket";
 import { cn } from "@/lib/utils";
 import { set, showToast, useRig } from "../../store";
 import { PillButton, StatusPill } from "../Notices";
+import { openSettingsTab } from "../SettingsPanel";
 import { Wordmark } from "../Wordmark";
 import { findWithAccount, pairWithCode, scanAndPair, switchComputer } from "./pair";
 
@@ -87,8 +90,8 @@ export function PairControls({ findButton = true }: { findButton?: boolean }) {
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="rigcode://pair?…"
-            aria-label="Pairing link"
+            placeholder={web ? "https://rig.jeetstack.com/#pair=…" : "rigcode://pair?…"}
+            aria-label={web ? "Browser link" : "Pairing link"}
             className="font-mono text-xs"
           />
           <Button type="submit" variant="outline" disabled={!code.trim()}>
@@ -110,6 +113,7 @@ export function PairControls({ findButton = true }: { findButton?: boolean }) {
  * from the menu.
  */
 export function PairPhone() {
+  const narrow = useNarrow();
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
       <div className="w-full max-w-md">
@@ -117,7 +121,7 @@ export function PairPhone() {
           <Wordmark className="mb-5 h-7 text-foreground" />
           <h1 className="text-xl font-semibold tracking-tight">Connect to your computer</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Your agents run in Rig on your Mac or Windows PC. Connect this phone to see your
+            Your agents run in Rig on your Mac or Windows PC. Connect this {thisDevice} to see your
             threads, send messages and approve changes from anywhere.
           </p>
         </div>
@@ -140,26 +144,49 @@ export function PairPhone() {
                   On your computer, open Rig and go to <b>Settings → Mobile</b>.
                 </span>
               </li>
-              <li className="flex gap-3">
-                <Wifi className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span>Turn on Allow phones on Wi‑Fi, with both on the same Wi‑Fi.</span>
-              </li>
-              <li className="flex gap-3">
-                <QrCode className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span>Scan the QR code it shows.</span>
-              </li>
+              {web ? (
+                <>
+                  <li className="flex gap-3">
+                    <Wifi className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span>
+                      Turn on <b>Allow phones on Wi‑Fi</b> and <b>Reach this Mac away from Wi‑Fi</b>
+                      .
+                    </span>
+                  </li>
+                  <li className="flex gap-3">
+                    <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span>
+                      Open its <b>browser link</b> in this browser, or copy it and paste it here.
+                    </span>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li className="flex gap-3">
+                    <Wifi className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span>Turn on Allow phones on Wi‑Fi, with both on the same Wi‑Fi.</span>
+                  </li>
+                  <li className="flex gap-3">
+                    <QrCode className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span>Scan the QR code it shows.</span>
+                  </li>
+                </>
+              )}
             </ol>
             <PairControls findButton={false} />
           </CardContent>
         </Card>
-        <Button
-          variant="link"
-          size="sm"
-          className="mt-3 w-full text-muted-foreground"
-          onClick={() => set({ drawerOpen: true })}
-        >
-          Look around first
-        </Button>
+        {/* The wide layout already shows the sidebar. */}
+        {narrow && (
+          <Button
+            variant="link"
+            size="sm"
+            className="mt-3 w-full text-muted-foreground"
+            onClick={() => set({ drawerOpen: true })}
+          >
+            Look around first
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -421,7 +448,7 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
           );
         })}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="gap-2 text-xs" onSelect={() => set({ view: "settings" })}>
+        <DropdownMenuItem className="gap-2 text-xs" onSelect={() => openSettingsTab("mobile")}>
           <Settings2 className="size-3.5 text-muted-foreground" /> Manage computers
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -495,7 +522,7 @@ export function PhoneStatus() {
   if (!paired)
     return (
       <StatusPill
-        action={<PillButton onClick={() => set({ view: "settings" })}>Connect</PillButton>}
+        action={<PillButton onClick={() => openSettingsTab("mobile")}>Connect</PillButton>}
       >
         Not connected to a computer
       </StatusPill>

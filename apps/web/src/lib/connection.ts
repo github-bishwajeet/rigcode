@@ -18,7 +18,7 @@ import {
   useComputers,
 } from "./computers";
 import { useRelayed } from "./media-src";
-import { mobile, native } from "./native";
+import { mobile, native, web } from "./native";
 import { draftsOf, drainQueue, isDraftId, offlineRequest, syncDrafts } from "./offline";
 import { applyPopOutSelection, bootPopOutParams } from "./pop-out-params";
 import { RelaySocket } from "./relay-socket";
@@ -77,7 +77,9 @@ let phoneBase = "";
  * its pairing code) in the phone app.
  */
 export function serverUrl(path: string): string {
-  if (!mobile || !path.startsWith("/")) return path;
+  // Rig on the web reaches the computer only through the relay, where these come over the socket
+  // (media-src.ts); a plain http:// address would be blocked as mixed content anyway.
+  if (!mobile || web || !path.startsWith("/")) return path;
   const c = activeComputer();
   const lan = c?.lastHost && c.lastHost !== VIA_RELAY ? c.lastHost : c?.hosts[0];
   const base = phoneBase || (c && lan ? `http://${lan}:${c.port}` : "");
@@ -121,8 +123,16 @@ function ringDoorbell(socket: RelaySocket) {
 async function openPaired(): Promise<Sock> {
   const c = activeComputer();
   if (!c) throw new Error("No computer paired");
+  // Rig on the web: an https page can't open plain ws:// connections to the computer's
+  // addresses, so the relay is the only way there.
+  if (web && !c.relay) {
+    setProblem(
+      `${c.name} can't be reached from a browser yet. On it, open Rig → Settings → Mobile, turn on Reach this Mac away from Wi‑Fi, then open its browser link again.`,
+    );
+    throw new Error("no relay");
+  }
   let auth = c.token ? `token=${encodeURIComponent(c.token)}` : "";
-  if (!auth && c.hosts.length) {
+  if (!auth && c.hosts.length && !web) {
     const jwt = await native("token", {}).catch(() => null);
     if (jwt) auth = `clerkJwt=${encodeURIComponent(jwt)}`;
     else if (!c.relay) {
@@ -130,9 +140,10 @@ async function openPaired(): Promise<Sock> {
       throw new Error("no account token");
     }
   }
-  const hosts = auth
-    ? [...new Set([c.lastHost, ...c.hosts].filter((h): h is string => !!h && h !== VIA_RELAY))]
-    : [];
+  const hosts =
+    auth && !web
+      ? [...new Set([c.lastHost, ...c.hosts].filter((h): h is string => !!h && h !== VIA_RELAY))]
+      : [];
   const tries: { host: string; socket: Sock }[] = hosts.map((host) => ({
     host,
     socket: new WebSocket(`ws://${host}:${c.port}/ws?${auth}`),

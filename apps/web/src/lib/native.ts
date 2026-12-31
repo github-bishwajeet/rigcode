@@ -3,6 +3,10 @@
  * paired Mac over Wi‑Fi. The shell injects `window.rigNativeShell` before the page loads and
  * answers calls through `window.__rigNative`.
  *
+ * Rig on the web (rig.jeetstack.com, built with VITE_RIG_WEB=1) is the same UI in any browser.
+ * Like the phone app it runs nothing itself: it talks to a paired computer, always through the
+ * relay (a page served over https can't open plain connections to a computer on the network).
+ *
  * In a browser, `?mobile` (remembered) turns phone mode on for development; native calls then fail
  * and the UI falls back to pasting a pairing code.
  */
@@ -18,8 +22,12 @@ type Shell = {
 
 const shell = (window as unknown as { rigNativeShell?: Shell }).rigNativeShell;
 
-export const mobile: boolean = (() => {
-  if (shell) return true;
+/** Rig on the web: the hosted build, in any browser. */
+export const web: boolean = !shell && import.meta.env.VITE_RIG_WEB === "1";
+
+/** Phone mode for development (`?mobile`, remembered). */
+const devPhone: boolean = (() => {
+  if (shell || web) return false;
   try {
     const q = new URLSearchParams(location.search);
     if (q.has("mobile")) localStorage.setItem("rig.mobile", q.get("mobile") === "0" ? "0" : "1");
@@ -28,6 +36,26 @@ export const mobile: boolean = (() => {
     return false;
   }
 })();
+
+/**
+ * A remote client: the phone app or Rig on the web. It runs nothing itself and talks to a paired
+ * computer, so there's no local server, setup guide or local models, and it keeps working from
+ * what it saved while that computer is out of reach.
+ */
+export const mobile: boolean = !!shell || web || devPhone;
+
+/**
+ * A touch screen with an on-screen keyboard: the phone app, or Rig on the web on a phone or
+ * tablet. Enter adds a line instead of sending, the composer doesn't grab focus (that would pop
+ * the keyboard up), pull down refreshes, and keyboard shortcut hints are hidden.
+ */
+export const touch: boolean =
+  !!shell ||
+  devPhone ||
+  (web && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+
+/** What this client is, for wording: "browser" on the web, "phone" in the phone app. */
+export const thisDevice: "browser" | "phone" = web ? "browser" : "phone";
 
 /** The phone's dark-mode setting at load, or null when unknown. Later changes arrive as "scheme" events. */
 export const nativeDark: boolean | null = typeof shell?.dark === "boolean" ? shell.dark : null;

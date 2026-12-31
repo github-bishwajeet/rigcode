@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useComputers } from "@/lib/computers";
-import { hasNative, type NativeAccount, native } from "@/lib/native";
+import { hasNative, type NativeAccount, native, thisDevice, web } from "@/lib/native";
 import { showToast, useRig } from "../../store";
 import { confirmAction } from "../confirm";
 import { GitHubMark, GoogleMark, PairControls } from "./PairPhone";
@@ -19,7 +19,7 @@ export function ComputersSettings() {
   const forget = async (id: string, name: string) => {
     const ok = await confirmAction({
       title: `Forget ${name}?`,
-      description: "Its threads disappear from this phone. Nothing changes on that computer.",
+      description: `Its threads disappear from this ${thisDevice}. Nothing changes on that computer.`,
       confirmLabel: "Forget",
       destructive: true,
     });
@@ -44,13 +44,17 @@ export function ComputersSettings() {
                   ? status === "connected"
                     ? c.cloud
                       ? "Connected to the cloud computer"
-                      : `Connected at ${c.lastHost ?? c.hosts[0]}${c.token ? "" : " · through your account"}`
+                      : c.lastHost === "relay"
+                        ? "Connected through the Rig relay (end-to-end encrypted)"
+                        : `Connected at ${c.lastHost ?? c.hosts[0]}${c.token ? "" : " · through your account"}`
                     : status === "connecting"
                       ? "Connecting…"
                       : (problem ?? "Offline")
                   : c.cloud
                     ? "Cloud computer (GitHub Codespace) · wakes when you use it"
-                    : `${c.hosts[0]}:${c.port}`}
+                    : web || !c.hosts[0]
+                      ? "Through the Rig relay"
+                      : `${c.hosts[0]}:${c.port}`}
               </div>
             </div>
             {active && status === "connected" ? (
@@ -76,8 +80,9 @@ export function ComputersSettings() {
       <div className="px-4 py-4">
         {computers.length === 0 && (
           <p className="mb-3 text-xs text-muted-foreground">
-            On your Mac or PC, open Rig, go to Settings → Mobile and turn on Allow phones on Wi‑Fi.
-            Then scan the QR code it shows.
+            {web
+              ? "On your Mac or PC, open Rig, go to Settings → Mobile, turn on Allow phones on Wi‑Fi and Reach this Mac away from Wi‑Fi, then open its browser link here or paste it below."
+              : "On your Mac or PC, open Rig, go to Settings → Mobile and turn on Allow phones on Wi‑Fi. Then scan the QR code it shows."}
           </p>
         )}
         <PairControls />
@@ -101,7 +106,9 @@ export function PhoneAccountSettings() {
   if (!hasNative())
     return (
       <div className="px-4 py-3 text-xs text-muted-foreground">
-        Sign in with Google or GitHub in the Rig phone app.
+        {web
+          ? "Nothing to sign in to here. Your Rig account lives in Rig on your computer; this browser reaches that computer with its browser link instead."
+          : "Sign in with Google or GitHub in the Rig phone app."}
       </div>
     );
   if (!account)
