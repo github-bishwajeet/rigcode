@@ -90,7 +90,7 @@ export function PairControls({ findButton = true }: { findButton?: boolean }) {
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder={web ? "https://rig.jeetstack.com/#pair=…" : "rigcode://pair?…"}
+            placeholder={web ? "https://app.rig.jeetstack.com/#pair=…" : "rigcode://pair?…"}
             aria-label={web ? "Browser link" : "Pairing link"}
             className="font-mono text-xs"
           />

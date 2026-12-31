@@ -72,7 +72,7 @@ export const activeComputer = () => {
 export type PairCode = Omit<Computer, "id" | "pairedAt">;
 
 /** Where Rig on the web lives; its links carry the pairing link after `#pair=`. */
-export const WEB_ORIGIN = "https://rig.jeetstack.com";
+export const WEB_ORIGIN = "https://app.rig.jeetstack.com";
 
 /** The browser link for a pairing link. The pairing link sits in the #fragment, which browsers never send to the site. */
 export const webPairLink = (pairUrl: string) =>
@@ -81,7 +81,7 @@ export const webPairLink = (pairUrl: string) =>
 /**
  * Reads the QR / link from desktop Settings → Mobile: `rigcode://pair?host=…&port=…&token=…`.
  * `host` may list several addresses separated by commas. A Rig on the web link
- * (`https://rig.jeetstack.com/#pair=<that link>`) works too.
+ * (`https://app.rig.jeetstack.com/#pair=<that link>`) works too.
  */
 export function parsePairCode(raw: string): PairCode | null {
   let url: URL;

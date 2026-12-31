@@ -2,6 +2,12 @@
 // redeploy for a new version. This only picks the button for the visitor's system, shows the
 // latest version number and copies install commands. No tracking.
 
+// Rig on the web lives at app.rig.jeetstack.com. Rig 1.4.0 made browser pairing links on this
+// address (https://rig.jeetstack.com/#pair=...); send those on with the fragment intact.
+if (location.hash.startsWith("#pair=")) {
+  location.replace(`https://app.rig.jeetstack.com/${location.hash}`);
+}
+
 const REPO = "github-bishwajeet/rigcode";
 const LATEST = `https://github.com/${REPO}/releases/latest/download`;
 

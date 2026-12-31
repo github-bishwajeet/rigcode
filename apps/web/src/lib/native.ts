@@ -3,7 +3,7 @@
  * paired Mac over Wi‑Fi. The shell injects `window.rigNativeShell` before the page loads and
  * answers calls through `window.__rigNative`.
  *
- * Rig on the web (rig.jeetstack.com, built with VITE_RIG_WEB=1) is the same UI in any browser.
+ * Rig on the web (app.rig.jeetstack.com, built with VITE_RIG_WEB=1) is the same UI in any browser.
  * Like the phone app it runs nothing itself: it talks to a paired computer, always through the
  * relay (a page served over https can't open plain connections to a computer on the network).
  *
