@@ -16,6 +16,7 @@ import { AgentProcess } from "../agents/process.js";
 import { AsyncQueue } from "../agents/queue.js";
 import { VERSION } from "../config.js";
 import { agentGitHubNote } from "../github-app.js";
+import { vaultFingerprint } from "../vault.js";
 import { cliDetector } from "./registry.js";
 import { TOKEN_SAVER_INSTRUCTIONS } from "./token-saver.js";
 import type {
@@ -461,7 +462,27 @@ class CodexServer {
   }
 
   /** Starts the app server if needed and returns a ready peer. */
+  /** The vault secrets the running process was started with (vaultFingerprint). */
+  private secrets = "";
+  private retired = new WeakSet<AgentProcess>();
+
   ensure(): Promise<JsonRpcPeer> {
+    // One process serves every thread, so its environment only changes on a restart: when a
+    // secret for all projects was saved or changed, restart it once nothing is running in it.
+    // (Secrets for one project come from `rig-secret`: this process isn't in any project.)
+    if (
+      this.peer &&
+      this.proc?.running &&
+      !this.starting &&
+      this.sinks.size === 0 &&
+      this.secrets !== vaultFingerprint(homedir())
+    ) {
+      const old = this.proc;
+      this.retired.add(old);
+      this.proc = null;
+      this.peer = null;
+      void old.stop();
+    }
     if (this.peer && this.proc?.running) return Promise.resolve(this.peer);
     this.starting ??= this.start().finally(() => {
       this.starting = null;
@@ -473,6 +494,7 @@ class CodexServer {
     const command = (this.opts.command ?? (() => findBinary(["codex"])))();
     if (!command) throw new Error(`Codex is not installed. Install it with: ${INSTALL}`);
     let peer!: JsonRpcPeer;
+    this.secrets = vaultFingerprint(homedir());
     const proc = new AgentProcess({
       command,
       args: this.opts.args ?? ["app-server"],
@@ -493,6 +515,8 @@ class CodexServer {
         `Codex stopped unexpectedly (${exit.signal ?? `exit code ${exit.code}`}).${tail ? `\n${tail}` : ""}`,
       );
       peer.close(err);
+      // Restarted on purpose (ensure): the threads now run in the new process.
+      if (this.retired.has(proc)) return;
       if (this.proc === proc) {
         this.proc = null;
         this.peer = null;

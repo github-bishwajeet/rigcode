@@ -20,6 +20,7 @@ import {
   scrubStack,
 } from "@rigcode/contracts";
 import { dataDir, VERSION } from "./config.js";
+import { maskText } from "./guard.js";
 
 /**
  * Opt-in crash reports (packages/contracts/src/crash.ts). Reports wait in <data>/crashes/ as
@@ -60,8 +61,11 @@ export function recordCrash(
     const home = homedir();
     const report: CrashReport = {
       source,
-      message: crashMessage(error, home),
-      stack: scrubStack(extra?.stack ?? (error instanceof Error ? error.stack : undefined), home),
+      // Masked too: a saved secret shorter than what scrubbing catches never leaves this computer.
+      message: maskText(crashMessage(error, home)),
+      stack: maskText(
+        scrubStack(extra?.stack ?? (error instanceof Error ? error.stack : undefined), home),
+      ),
       version: scrubCrashText(extra?.version ?? VERSION).slice(0, 40),
       platform: crashPlatform(process.platform),
       at: Date.now(),

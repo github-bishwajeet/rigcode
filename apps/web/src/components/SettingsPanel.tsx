@@ -38,6 +38,7 @@ import { IntegrationsSettings } from "./IntegrationsSettings";
 import { MobileSettings } from "./MobileSettings";
 import { ComputersSettings, PhoneAccountSettings } from "./mobile/PhoneSettings";
 import { ProviderIcon } from "./ProviderIcon";
+import { SecretsSettings } from "./SecretsSettings";
 
 const REPORT_URL = "https://github.com/github-bishwajeet/rigcode/issues/new/choose";
 const SUPPORT_MAIL = "mailto:bishwajeetk003@gmail.com";
@@ -250,6 +251,7 @@ const SETTINGS_TABS = [
   "appearance",
   "account",
   "integrations",
+  "secrets",
   "mobile",
   "cloud",
   "shortcuts",
@@ -323,6 +325,7 @@ export function SettingsPanel() {
             <TabsTrigger value="appearance">Appearance</TabsTrigger>
             <TabsTrigger value="account">Account</TabsTrigger>
             <TabsTrigger value="integrations">Integrations</TabsTrigger>
+            <TabsTrigger value="secrets">Secrets</TabsTrigger>
             <TabsTrigger value="mobile">{mobile ? "Computer" : "Mobile"}</TabsTrigger>
             {!mobile && <TabsTrigger value="cloud">Cloud</TabsTrigger>}
             {!mobile && <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>}
@@ -513,6 +516,10 @@ export function SettingsPanel() {
 
           <TabsContent value="integrations">
             <IntegrationsSettings />
+          </TabsContent>
+
+          <TabsContent value="secrets">
+            <SecretsSettings />
           </TabsContent>
 
           <TabsContent value="mobile">

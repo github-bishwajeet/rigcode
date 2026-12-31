@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { ServerMessage, TerminalInfo } from "@rigcode/contracts";
 import type { IPty } from "node-pty";
+import { vaultEnv } from "./vault.js";
 
 const require = createRequire(import.meta.url);
 
@@ -83,6 +84,8 @@ export class Terminals {
       ...(win ? { useConptyDll: true } : {}),
       env: {
         ...shellEnv(),
+        // The secrets saved in Rig for this folder's project, as agents get them.
+        ...vaultEnv(cwd),
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         TERM_PROGRAM: "Rig",

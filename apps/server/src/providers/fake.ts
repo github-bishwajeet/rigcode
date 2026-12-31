@@ -1,3 +1,5 @@
+import { agentEnv } from "../guard.js";
+import { vaultEnv } from "../vault.js";
 import type { ProviderAdapter, ProviderOutput, TurnInput } from "./types.js";
 
 const fakeDetect = async () => ({
@@ -14,7 +16,8 @@ const fakeDetect = async () => ({
  * Prompt keywords: "tool" → asks approval for a Write; "slow" → waits until interrupted
  * (after a session event); "mute" → waits with no output at all; "fail" → throws;
  * "choose" → approval with agent-provided options; "stream" → a long markdown reply, streamed
- * slowly; "big" → reports a nearly full context.
+ * slowly; "big" → reports a nearly full context; "secretenv" → names the vault secrets an agent
+ * started here would have in its environment, with their lengths (never the values).
  */
 export const fakeProvider: ProviderAdapter = {
   id: "fake",
@@ -40,6 +43,14 @@ export const fakeProvider: ProviderAdapter = {
       model: input.model ?? "fake-model",
     };
     if (input.prompt.includes("fail")) throw new Error("fake failure");
+    if (input.prompt.includes("secretenv")) {
+      const env = agentEnv(process.env, {}, input.cwd);
+      const names = Object.keys(vaultEnv(input.cwd)).sort();
+      const text = `Secrets in my environment: ${names.map((n) => `${n} (${env[n]?.length ?? 0} characters)`).join(", ") || "none"}`;
+      yield { kind: "event", body: { type: "assistant.text", text } };
+      yield { kind: "event", body: { type: "turn.completed", outcome: "success", durationMs: 1 } };
+      return;
+    }
     if (input.prompt.includes("slow")) {
       if (!input.signal.aborted)
         await new Promise<void>((resolve) =>

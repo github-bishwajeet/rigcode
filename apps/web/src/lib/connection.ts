@@ -24,6 +24,7 @@ import { mobile, web } from "./native";
 import { draftsOf, drainQueue, isDraftId, offlineRequest, syncDrafts } from "./offline";
 import { applyPopOutSelection, bootPopOutParams } from "./pop-out-params";
 import { RelaySocket } from "./relay-socket";
+import { secretsChanged, toastSaved } from "./secrets";
 import { notify } from "./settings";
 
 /**
@@ -665,6 +666,9 @@ function onMessage(msg: ServerMessage) {
       if (bootPopOutParams()?.popout) applyPopOutSelection();
       return;
     }
+    case "secrets.changed":
+      secretsChanged();
+      return;
     case "threadGroups.updated":
       set({ threadGroups: msg.groups });
       if (bootPopOutParams()?.popout) applyPopOutSelection();
@@ -717,6 +721,8 @@ function onMessage(msg: ServerMessage) {
         };
       });
       if (type === "turn.completed" || type === "approval.requested") notifyAbout(msg.event);
+      // Keys taken out of a message just now (not when a thread's history loads).
+      if (msg.event.type === "notice" && msg.event.secrets?.length) toastSaved(msg.event.secrets);
       if (
         type === "turn.completed" &&
         msg.event.type === "turn.completed" &&

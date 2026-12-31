@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { agentKeyFor } from "./agent-key.js";
 import { dataDir } from "./config.js";
+import { vaultEnv, vaultValues, vaultVersion } from "./vault.js";
 
 /**
  * Guardrails between agents and the person's secrets. An agent can be talked into things by
@@ -55,8 +56,9 @@ export function hiddenFromAgents(name: string): boolean {
 }
 
 /**
- * The environment an agent starts with: everything but Rig's own keys. With `cwd` (the folder
- * the agent works in), its `rig-gh` key only works for that folder (agent-key.ts).
+ * The environment an agent starts with: everything but Rig's own keys, plus the secrets saved in
+ * Rig's vault for the project `cwd` is in (vault.ts). With `cwd` (the folder the agent works in),
+ * its `rig-gh` and `rig-secret` key only works for that folder (agent-key.ts).
  */
 export function agentEnv(
   base: NodeJS.ProcessEnv = process.env,
@@ -66,6 +68,7 @@ export function agentEnv(
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries({ ...base, ...extra }))
     if (v !== undefined && !hiddenFromAgents(k)) env[k] = v;
+  Object.assign(env, vaultEnv(cwd, env));
   if (env.RIG_AGENT_KEY && cwd) env.RIG_AGENT_KEY = agentKeyFor(cwd);
   return env;
 }
@@ -87,19 +90,36 @@ const KEY_PATTERNS = [
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /\bxai-[A-Za-z0-9]{40,}\b/g,
   /\bnpm_[A-Za-z0-9]{36}\b/g,
+  /\bph[cx]_[A-Za-z0-9]{30,}\b/g,
+  /\bsntry[su]_[A-Za-z0-9+/=_-]{50,}/g,
+  /\bhf_[A-Za-z0-9]{30,}\b/g,
+  /\bgsk_[A-Za-z0-9]{40,}\b/g,
+  /\bsbp_[a-f0-9]{40}\b/g,
+  /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g,
+  /\bdop_v1_[a-f0-9]{64}\b/g,
+  /\br8_[A-Za-z0-9]{30,}\b/g,
+  /\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9_.-]{30,}/g,
+  /\bfo1_[A-Za-z0-9_-]{30,}/g,
+  /\bnfp_[A-Za-z0-9]{36,}\b/g,
+  /\bdckr_pat_[A-Za-z0-9_-]{24,}/g,
+  /\bGOCSPX-[A-Za-z0-9_-]{28}\b/g,
 ];
 
 export const MASK = "[hidden by Rig]";
 
 /** Variables whose values are secrets, by name. */
-const SECRET_NAME =
+export const SECRET_NAME =
   /(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL|AUTH)/i;
 
-let cached: { at: number; values: string[] } | null = null;
+let cached: { at: number; vault: number; values: string[] } | null = null;
 
-/** Secret values from Rig's environment (long enough that masking them can't hit normal text). */
+/**
+ * Secret values from Rig's environment (long enough that masking them can't hit normal text),
+ * and every value saved in Rig's vault: an agent that prints one shows its name, never the value.
+ */
 function secretValues(): string[] {
-  if (cached && Date.now() - cached.at < 30_000) return cached.values;
+  const version = vaultVersion();
+  if (cached && cached.vault === version && Date.now() - cached.at < 30_000) return cached.values;
   const values = new Set<string>();
   for (const [k, v] of Object.entries(process.env)) {
     const val = v?.trim();
@@ -110,8 +130,13 @@ function secretValues(): string[] {
       values.add(val);
     }
   }
+  for (const v of vaultValues()) values.add(v);
   // Longest first, so a key that contains another is masked whole.
-  cached = { at: Date.now(), values: [...values].sort((a, b) => b.length - a.length) };
+  cached = {
+    at: Date.now(),
+    vault: version,
+    values: [...values].sort((a, b) => b.length - a.length),
+  };
   return cached.values;
 }
 
@@ -122,7 +147,7 @@ export function resetSecretCache() {
 
 /** `text` with keys and Rig's secret values replaced by a marker. */
 export function maskText(text: string): string {
-  if (text.length < 12) return text;
+  if (text.length < 8) return text;
   let out = text;
   for (const v of secretValues()) if (out.includes(v)) out = out.split(v).join(MASK);
   for (const p of KEY_PATTERNS) out = out.replace(p, MASK);

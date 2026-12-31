@@ -13,12 +13,15 @@ import {
   type ImageUpload,
   modeAutoApprovesRequest,
   type ProviderId,
+  type SecretRef,
+  type SecretsList,
   type ServerMessage,
   type SyncSource,
   type Thread,
 } from "@rigcode/contracts";
 import { accountStatus, clearAccount, linkAccount, loadAccount } from "./account.js";
 import { quitProcesses, systemStats } from "./activity.js";
+import { insideRoot, realPath } from "./agent-key.js";
 import {
   bitbucketDeclinePr,
   bitbucketDeleteBranches,
@@ -113,6 +116,7 @@ import {
   relayStatus,
 } from "./remote.js";
 import { reviewRequests } from "./review-requests.js";
+import { detectSecrets, replaceSecrets } from "./secret-detect.js";
 import { availableSkills, skillMentionsNote } from "./skills/available.js";
 import { NATIVE_SKILLS, Skills } from "./skills/index.js";
 import {
@@ -132,6 +136,14 @@ import { DEFAULT_TITLE, type Store } from "./store.js";
 import { historyCountLabel, loadImportedHistory } from "./sync/history.js";
 import { Terminals } from "./terminals.js";
 import { TrackerError, trackerBoard, trackerSetStatus, trackerStatuses } from "./tracker-board.js";
+import {
+  heldFromEnv,
+  normalizeName,
+  setVaultProjectResolver,
+  toInfo,
+  type VaultEntry,
+  vault,
+} from "./vault.js";
 import { buildHandoffSeed, handoffResult, listSubagents } from "./wave-agents.js";
 import { listForges, listIssues, listPrStacks, listRepos } from "./wave-git.js";
 import {
@@ -233,6 +245,10 @@ export class Orchestrator {
     this.maxRunning = opts.maxRunning ?? envNumber("RIG_MAX_RUNNING_TURNS", 8);
     this.worktreeRoot = opts.worktreeRoot ?? join(dataDir(), "worktrees");
     this.terminals = new Terminals(broadcast);
+    // Agents get the secrets of the project they work in (vault.ts).
+    setVaultProjectResolver((cwd) => this.projectIdForCwd(cwd));
+    // Clients ask for the list again; values are never sent around.
+    vault()?.onChange(() => broadcast({ type: "secrets.changed" }));
     for (const [id, adapter] of providers.all())
       adapter.onFollowUp?.((sessionId) => this.followUp(id, sessionId));
     this.skills = new Skills({ storeDir: join(dataDir(), "skills") });
@@ -379,7 +395,8 @@ export class Orchestrator {
       case "thread.handoff": {
         const from = this.requireThread(cmd.threadId);
         this.requireUsableProvider(cmd.toProvider);
-        const summary = cmd.summary?.trim() || null;
+        const captured = cmd.summary?.trim() ? this.captureSecrets(cmd.summary.trim()) : null;
+        const summary = captured?.text || null;
         const seed = buildHandoffSeed({
           from,
           toProvider: cmd.toProvider,
@@ -398,7 +415,12 @@ export class Orchestrator {
           text: seed.notice.text,
         });
         if (seed.summaryMessage) {
-          this.append(next.id, { type: "user.message", text: seed.summaryMessage.text });
+          this.append(next.id, {
+            type: "user.message",
+            text: seed.summaryMessage.text,
+            ...(captured?.refs.length ? { secrets: captured.refs } : {}),
+          });
+          if (captured) this.noteSaved(next.id, captured);
         }
         next = this.store.getThread(next.id) as Thread;
         this.emitThread(next);
@@ -787,6 +809,46 @@ export class Orchestrator {
       case "thread.history":
         this.requireThread(cmd.threadId);
         return this.store.eventsAfter(cmd.threadId, cmd.afterSeq);
+      case "secrets.list":
+        return this.listSecrets(caller.local);
+      case "secrets.reveal": {
+        // Values only go to this computer's own window: never to a phone, the web or the relay.
+        if (!caller.local)
+          throw new UserError("Secret values can only be shown on the computer they're saved on.");
+        const e = this.requireVault().get(cmd.id);
+        if (!e) throw new UserError("That secret isn't in the vault anymore");
+        return { value: e.value };
+      }
+      case "secrets.create": {
+        const scope = this.checkScope(cmd.scope ?? "all");
+        const { entry } = this.vaultCall((v) =>
+          v.save({
+            name: cmd.name,
+            service: cmd.service,
+            note: cmd.note,
+            value: cmd.value,
+            scope,
+            source: "settings",
+          }),
+        );
+        return toInfo(entry);
+      }
+      case "secrets.update": {
+        const scope = cmd.scope === undefined ? undefined : this.checkScope(cmd.scope);
+        return toInfo(
+          this.vaultCall((v) =>
+            v.update(cmd.id, {
+              name: cmd.name,
+              service: cmd.service,
+              note: cmd.note,
+              value: cmd.value,
+              scope,
+            }),
+          ),
+        );
+      }
+      case "secrets.delete":
+        return this.vaultCall((v) => v.delete(cmd.id));
       case "turn.send":
         return this.sendTurn(
           cmd.threadId,
@@ -1614,8 +1676,291 @@ export class Orchestrator {
       level: "info",
       text: `Started fresh from "${from.title}" with the summary below as the first message. The full conversation stays in the old thread.`,
     });
-    this.store.appendEvent(created.id, { type: "user.message", text: summary.slice(0, 20_000) });
+    const captured = this.captureSecrets(summary.slice(0, 20_000));
+    this.store.appendEvent(created.id, {
+      type: "user.message",
+      text: captured.text,
+      ...(captured.refs.length ? { secrets: captured.refs } : {}),
+    });
     return this.emitThread(this.store.getThread(created.id) as Thread);
+  }
+
+  // ── Secrets vault ──────────────────────────────────────────────────────────────────────
+
+  /** The Rig project a folder belongs to: a project, or a thread's worktree. */
+  projectIdForCwd(cwd: string): string | null {
+    let at: string;
+    try {
+      at = realPath(cwd);
+    } catch {
+      return null;
+    }
+    let best: { id: string; len: number } | null = null;
+    const consider = (dir: string, id: string) => {
+      const root = realPath(dir);
+      if (insideRoot(at, root) && (!best || root.length > best.len))
+        best = { id, len: root.length };
+    };
+    for (const p of this.store.listProjects()) consider(p.path, p.id);
+    for (const t of this.store.listThreads())
+      if (t.worktree) consider(t.worktree.path, t.projectId);
+    return (best as { id: string } | null)?.id ?? null;
+  }
+
+  private requireVault() {
+    const v = vault();
+    if (!v) throw new UserError("Rig's secrets vault isn't available here");
+    return v;
+  }
+
+  /** Runs a vault change, turning its errors (bad name, can't open) into messages for the person. */
+  private vaultCall<T>(fn: (v: NonNullable<ReturnType<typeof vault>>) => T): T {
+    const v = this.requireVault();
+    try {
+      return fn(v);
+    } catch (err) {
+      throw new UserError((err as Error).message);
+    }
+  }
+
+  /** Projects named in a scope must exist (so a phone can't save scopes for made-up ids). */
+  private checkScope(scope: "all" | string[]): "all" | string[] {
+    if (scope === "all") return scope;
+    const ids = [...new Set(scope)];
+    for (const id of ids) this.requireProject(id);
+    if (!ids.length) throw new UserError("Pick at least one project, or all projects");
+    return ids;
+  }
+
+  private listSecrets(local: boolean): SecretsList {
+    const v = vault();
+    if (!v)
+      return {
+        secrets: [],
+        backend: null,
+        storage: "The vault isn't available here.",
+        error: null,
+        canReveal: false,
+      };
+    const status = v.status();
+    let secrets: SecretsList["secrets"] = [];
+    try {
+      secrets = v.info();
+    } catch {}
+    return {
+      secrets,
+      backend: status.backend,
+      storage: status.label,
+      error: status.error,
+      canReveal: local,
+    };
+  }
+
+  /**
+   * Takes the keys out of something the person wrote and saves them in the vault. Returns the
+   * text with `$NAME` in their place, what was saved, and a note for the agent (not shown).
+   */
+  captureSecrets(text: string): { text: string; refs: SecretRef[]; note: string; error?: string } {
+    const found = detectSecrets(text);
+    const v = vault();
+    if (!found.length || !v) return { text, refs: [], note: "" };
+    const saved: { entry: VaultEntry; value: string }[] = [];
+    try {
+      for (const f of found) {
+        // The same value twice in one message is one secret.
+        if (saved.some((s) => s.value === f.value)) continue;
+        let name: string;
+        try {
+          name = normalizeName(f.name);
+        } catch {
+          name = "SECRET";
+        }
+        const { entry } = v.save({
+          name,
+          service: f.service,
+          note: f.note ?? "",
+          value: f.value,
+          scope: "all",
+          source: "chat",
+        });
+        saved.push({ entry, value: f.value });
+      }
+    } catch (err) {
+      // The vault can't be opened (Keychain locked): the message is masked as before.
+      console.error("[rig] couldn't save a secret from chat:", (err as Error).message);
+      if (!saved.length)
+        return {
+          text,
+          refs: [],
+          note: "",
+          error: `Rig couldn't save the key in this message to its vault, so it's hidden in the thread instead. ${(err as Error).message}`,
+        };
+    }
+    const out = replaceSecrets(
+      text,
+      saved.map((s) => ({ value: s.value, name: s.entry.name })),
+    );
+    const refs = saved.map((s) => ({
+      id: s.entry.id,
+      name: s.entry.name,
+      service: s.entry.service,
+    }));
+    const list = refs.map((r) => `${r.name} (${r.service})`).join(", ");
+    const inEnv = saved.filter((s) => !heldFromEnv(s.entry.name)).map((s) => `$${s.entry.name}`);
+    const held = saved.filter((s) => heldFromEnv(s.entry.name)).map((s) => s.entry.name);
+    const note = [
+      `Rig saved ${list} in its vault on this computer.`,
+      inEnv.length
+        ? `${inEnv.length === 1 ? "It's" : "They're"} set in your environment as ${inEnv.join(", ")}: use ${inEnv.length === 1 ? "it" : "them"} by name and never print the value.`
+        : "",
+      held.length
+        ? `${held.join(", ")} ${held.length === 1 ? "isn't" : "aren't"} set in your environment because it would change how agents sign in: use $(rig-secret get NAME) in the one command that needs it.`
+        : "",
+      "If a variable isn't set (a long-running agent started before it was saved), `$(rig-secret get NAME)` gives the value.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return { text: out, refs, note: `\n\n<rig-secrets>\n${note}\n</rig-secrets>` };
+  }
+
+  /** "Saved X to Secrets" in the thread, linking to Settings; or why it couldn't be. */
+  private noteSaved(threadId: string, captured: { refs: SecretRef[]; error?: string }) {
+    if (captured.error)
+      this.append(threadId, { type: "notice", level: "warning", text: captured.error });
+    if (!captured.refs.length) return;
+    this.append(threadId, {
+      type: "notice",
+      level: "info",
+      text: `Saved ${captured.refs.map((r) => r.name).join(", ")} to Secrets. Agents use ${captured.refs.length === 1 ? "it" : "them"} by name; the key itself isn't in the thread or sent to the model.`,
+      secrets: captured.refs,
+    });
+  }
+
+  /** Per thread, the session and secret names the agent was last told about. */
+  private secretsNoted = new Map<string, { session: string | null; names: string }>();
+
+  /**
+   * Tells the agent which saved secrets it can use, by name: once per session, and again when
+   * the list changes. Never values.
+   */
+  private secretsNote(thread: Thread, cwd: string, prompt: string) {
+    const v = vault();
+    if (!v?.exists) return prompt;
+    const entries = v.inScope(this.projectIdForCwd(cwd));
+    const names = entries
+      .map((e) => e.name)
+      .sort()
+      .join(",");
+    const last = this.secretsNoted.get(thread.id);
+    this.secretsNoted.set(thread.id, { session: thread.sessionId, names });
+    if (!names) return prompt;
+    const sameSession = last && (last.session === thread.sessionId || last.session === null);
+    if (sameSession && last.names === names) return prompt;
+    const shown = entries.slice(0, 60);
+    const list = shown
+      .map((e) => `${e.name} (${e.service}${heldFromEnv(e.name) ? ", via rig-secret only" : ""})`)
+      .join(", ");
+    const more = entries.length > shown.length ? ` and ${entries.length - shown.length} more` : "";
+    return `<rig-secrets>\nSecrets the user saved in Rig, set in your environment by name: ${list}${more}. Use them as $NAME in commands and config, never print or echo their values, and don't write them into files that get committed. \`rig-secret list\` lists them, \`$(rig-secret get NAME)\` gives one when it isn't in the environment, and \`printf %s "$VALUE" | rig-secret set NAME --service S\` saves a new token you create.\n</rig-secrets>\n\n${prompt}`;
+  }
+
+  /**
+   * `rig-secret` (agents, through http.ts): what an agent in `cwd` may do. `root` is the folder
+   * its key is bound to (null: the launch key, for agents serving many projects).
+   */
+  agentSecrets(req: {
+    op: string;
+    cwd: string;
+    root: string | null;
+    name?: string;
+    value?: string;
+    service?: string;
+    note?: string;
+    /** "powershell": `env` prints `$env:NAME = '…'` lines. */
+    shell?: string;
+  }): { status: number; body: string } {
+    const v = vault();
+    if (!v) return { status: 404, body: "Rig's vault isn't available" };
+    // An agent bound to one folder can't name another project's folder.
+    if (req.root !== null && (!req.cwd || !insideRoot(req.cwd, req.root)))
+      return { status: 403, body: "Not in the folder this agent was started in" };
+    const projectId = req.cwd ? this.projectIdForCwd(req.cwd) : null;
+    const allowed = () => {
+      try {
+        return v
+          .all()
+          .filter((e) => e.scope === "all" || (projectId !== null && e.scope.includes(projectId)));
+      } catch (err) {
+        throw Object.assign(new Error((err as Error).message), { status: 503 });
+      }
+    };
+    try {
+      switch (req.op) {
+        case "list":
+          return {
+            status: 200,
+            body: allowed()
+              .map(
+                (e) => `${e.name}\t${e.service}${e.note ? `\t${e.note.replace(/\s+/g, " ")}` : ""}`,
+              )
+              .join("\n"),
+          };
+        case "get": {
+          const e = allowed().find((x) => x.name === req.name);
+          if (!e)
+            return { status: 404, body: `No secret called ${req.name ?? ""} for this project` };
+          v.touch([e.id]);
+          return { status: 200, body: e.value };
+        }
+        case "env":
+          return {
+            status: 200,
+            body: allowed()
+              .map((e) =>
+                req.shell === "powershell"
+                  ? `$env:${e.name} = '${e.value.replace(/'/g, "''")}'`
+                  : `export ${e.name}='${e.value.replace(/'/g, `'\\''`)}'`,
+              )
+              .join("\n"),
+          };
+        case "set": {
+          const value = (req.value ?? "").replace(/\r?\n$/, "");
+          if (!value) return { status: 400, body: "No value on stdin" };
+          if (value.length > 64_000) return { status: 400, body: "That value is too long" };
+          let name: string;
+          try {
+            name = normalizeName(req.name ?? "");
+          } catch (err) {
+            return { status: 400, body: (err as Error).message };
+          }
+          const existing = allowed().find((x) => x.name === name);
+          // Setting a name the agent can see replaces its value (a rotated token).
+          const entry = existing
+            ? v.update(existing.id, {
+                value,
+                ...(req.service ? { service: req.service } : {}),
+                ...(req.note ? { note: req.note } : {}),
+              })
+            : v.save({
+                name,
+                service: req.service || "Other",
+                note: req.note,
+                value,
+                scope: projectId ? [projectId] : "all",
+                source: "agent",
+              }).entry;
+          console.log(
+            `[rig-secret] saved ${entry.name} (${projectId ? "this project" : "all projects"})`,
+          );
+          return { status: 200, body: entry.name };
+        }
+        default:
+          return { status: 400, body: "Unknown command" };
+      }
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 500;
+      return { status, body: (err as Error).message };
+    }
   }
 
   private append(threadId: string, raw: EventBody) {
@@ -1632,12 +1977,12 @@ export class Orchestrator {
 
   private sendTurn(
     threadId: string,
-    text: string,
+    rawText: string,
     uploads: ImageUpload[],
     clientId?: string,
     fileUploads: FileUpload[] = [],
   ) {
-    if (!text.trim() && !uploads.length && !fileUploads.length)
+    if (!rawText.trim() && !uploads.length && !fileUploads.length)
       throw new UserError("The message is empty");
     const thread = this.requireThread(threadId);
     // The phone sends again what it didn't hear back about; once is enough.
@@ -1669,6 +2014,11 @@ export class Orchestrator {
           .flatMap((e) => (e.type === "user.message" && e.text.trim() ? [e.text.trim()] : []))
           .join("\n\n");
 
+    // Keys in the message go to the vault before anything is saved or sent: the thread and the
+    // agent only ever see `$NAME`, so the key survives restarts, compaction and handoffs.
+    const captured = this.captureSecrets(rawText);
+    const text = captured.text;
+
     let saved: ReturnType<typeof saveImages>;
     let savedFiles: ReturnType<typeof saveFiles>;
     try {
@@ -1684,8 +2034,10 @@ export class Orchestrator {
       text,
       ...(saved.refs.length ? { images: saved.refs } : {}),
       ...(savedFiles.refs.length ? { files: savedFiles.refs } : {}),
+      ...(captured.refs.length ? { secrets: captured.refs } : {}),
       ...(clientId ? { clientId } : {}),
     });
+    this.noteSaved(threadId, captured);
     const images = saved.paths.map((path, i) => ({
       path,
       mediaType: saved.refs[i]?.mediaType ?? "image/png",
@@ -1709,6 +2061,7 @@ export class Orchestrator {
           ? `Context carried over from an earlier conversation:\n\n${seed}\n\n---\n\n${text}`
           : text) +
         attachedFilesNote(savedFiles.paths) +
+        captured.note +
         skillMentionsNote(text, availableSkills(thread.worktree?.path ?? project.path, homedir())),
       images,
       title,
@@ -1937,9 +2290,18 @@ export class Orchestrator {
       }
       // Stopped while the worktree was being prepared: don't start the agent at all.
       if (turn.abort.signal.aborted) return;
+      // The secrets this turn's agent has in its environment were used just now.
+      const v = vault();
+      if (v?.exists) v.touch(v.inScope(this.projectIdForCwd(cwd)).map((e) => e.id));
       for await (const out of adapter.runTurn({
         cwd,
-        prompt: followUp ? "" : this.skillsNote(thread, cwd, this.saverNote(thread, prompt)),
+        prompt: followUp
+          ? ""
+          : this.secretsNote(
+              thread,
+              cwd,
+              this.skillsNote(thread, cwd, this.saverNote(thread, prompt)),
+            ),
         images,
         sessionId: thread.sessionId,
         model: thread.model,

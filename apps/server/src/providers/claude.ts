@@ -32,6 +32,7 @@ import {
   maskSecrets,
   sensitiveTarget,
 } from "../guard.js";
+import { vaultFingerprint } from "../vault.js";
 import { jwtExpiredAt } from "./auth.js";
 import { TOKEN_SAVER_INSTRUCTIONS } from "./token-saver.js";
 import type {
@@ -777,6 +778,8 @@ class ClaudeSession {
   private timer: NodeJS.Timeout | undefined;
   readonly stderr: string[] = [];
   readonly resumed: boolean;
+  /** The vault secrets this process was started with (its environment can't change later). */
+  readonly secrets: string;
 
   constructor(
     readonly key: string,
@@ -791,6 +794,7 @@ class ClaudeSession {
     private onFollowUp: (sessionId: string) => void = () => {},
   ) {
     this.resumed = resume !== null;
+    this.secrets = vaultFingerprint(cwd);
     this.sessionId = resume;
     this.tasks = (resume && sessionTasks.get(resume)) || newTaskList();
     this.q = start({
@@ -1066,7 +1070,9 @@ export class ClaudeSessions {
       !reuse.turn &&
       reuse.cwd === input.cwd &&
       reuse.bypass === bypass &&
-      reuse.saveTokens === saveTokens
+      reuse.saveTokens === saveTokens &&
+      // A secret saved or changed since it started: a new process, so the agent gets it.
+      reuse.secrets === vaultFingerprint(input.cwd)
     )
       return reuse;
     reuse?.close();

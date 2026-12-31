@@ -3,6 +3,7 @@ import {
   DEFAULT_APPROVAL_OPTIONS,
   type ProviderId,
   type ProviderStatus,
+  type SecretRef,
   type Thread,
   type ThreadEvent,
   type TurnUsage,
@@ -17,6 +18,7 @@ import {
   GitBranch,
   GitBranchPlus,
   Info,
+  KeyRound,
   PanelTopOpen,
   ShieldAlert,
   SquareTerminal,
@@ -24,7 +26,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ import { collectThreadMedia, extractMediaFromText } from "../lib/media";
 import { useFocusMode, useMacInset, useNarrow } from "../lib/narrow";
 import { linkifyPaths } from "../lib/pathify";
 import { isPopOutWindow, popOutThread } from "../lib/pop-out";
+import { openSecret } from "../lib/secrets";
 import {
   armShipNow,
   SHIP_EVENT,
@@ -73,8 +76,39 @@ const EMPTY: ThreadEvent[] = [];
 const KEYBOARD_PX = 150;
 
 /** User bubble text with clickable local paths. */
-function UserText({ text, cwd }: { text: string; cwd?: string }) {
-  return <>{linkifyPaths(text, cwd)}</>;
+function UserText({ text, cwd, secrets }: { text: string; cwd?: string; secrets?: SecretRef[] }) {
+  if (!secrets?.length) return <>{linkifyPaths(text, cwd)}</>;
+  // `$NAME` where Rig took a key out of the message: a chip that opens it in Settings.
+  const byName = new Map(secrets.map((s) => [s.name, s]));
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`\\$(${names.join("|")})(?![A-Z0-9_])`, "g");
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(...linkifyPaths(text.slice(last, at), cwd));
+    const ref = byName.get(m[1] as string) as SecretRef;
+    out.push(<SecretChip key={`${at}-${ref.id}`} secret={ref} />);
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push(...linkifyPaths(text.slice(last), cwd));
+  return <>{out}</>;
+}
+
+/** A saved secret named in a message: its name and service, never the value. */
+function SecretChip({ secret }: { secret: SecretRef }) {
+  return (
+    <button
+      type="button"
+      title={`Saved in Secrets (${secret.service}). Agents use it as $${secret.name}.`}
+      onClick={() => openSecret(secret.id)}
+      className="mx-0.5 inline-flex max-w-full translate-y-px items-center gap-1 rounded-md border border-border/70 bg-background/60 px-1.5 py-px align-baseline font-mono text-[0.85em] leading-snug text-foreground hover:bg-background focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+      <span className="truncate">{secret.name}</span>
+      <span className="font-sans text-muted-foreground">{secret.service}</span>
+    </button>
+  );
 }
 /** Threads whose terminal panel is open, kept while Rig runs. */
 const openTerminals = new Set<string>();
@@ -1377,7 +1411,7 @@ const EventItem = memo(function EventItem(props: {
                 data-rig="bubble"
                 className="min-w-0 max-w-full overflow-hidden rounded-[18px] bg-secondary px-3.5 py-2 leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground [overflow-wrap:anywhere]"
               >
-                <UserText text={e.text} cwd={cwd} />
+                <UserText text={e.text} cwd={cwd} secrets={e.secrets} />
               </div>
             )}
             <span
@@ -1428,7 +1462,22 @@ const EventItem = memo(function EventItem(props: {
             e.level === "warning" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
           )}
         >
-          <Info className="mt-0.5 size-3.5 shrink-0" /> {e.text}
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {e.text}
+            {e.secrets?.length ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="text-foreground underline underline-offset-2 hover:no-underline"
+                  onClick={() => openSecret(e.secrets?.[0]?.id)}
+                >
+                  Open Secrets
+                </button>
+              </>
+            ) : null}
+          </span>
         </div>
       );
     case "reasoning.text":

@@ -191,6 +191,7 @@ export class Budget {
 }
 
 const tokenBudget = new Budget(30);
+const secretBudget = new Budget(120);
 
 /** Whether `cwd` (resolved through symlinks) is inside one of Rig's projects or its worktrees folder. */
 export function isRigFolder(cwd: string, projects: { path: string }[]): boolean {
@@ -360,6 +361,30 @@ export function createHttpApp(opts: {
       `[rig-gh] ${token ? "bot token" : "no token"} for ${repo ?? (named || "?")} (${cwd || "no folder"})`,
     );
     return token ? c.text(token, 200, { "cache-control": "no-store" }) : c.text("", 404);
+  });
+  /**
+   * `rig-secret` (run by agents on this computer): the vault's secrets for the project the agent
+   * works in. Guarded like the rig-gh token: loopback only, this launch's agent key, a budget.
+   * A key bound to one folder (agent-key.ts) only reaches that folder's project.
+   */
+  app.post("/__rig/secrets", async (c) => {
+    if (!isLoopbackAddress(remoteAddress(c))) return c.text("", 403);
+    const scope = agentKeyScope(c.req.header("x-rig-agent-key") ?? "");
+    if (!scope) return c.text("", 403);
+    if (!secretBudget.take()) return c.text("Too many requests. Try again in a minute.", 429);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const field = (k: string) => (typeof form[k] === "string" ? (form[k] as string) : "");
+    const r = opts.getOrchestrator().agentSecrets({
+      op: field("op"),
+      cwd: field("cwd"),
+      root: scope.root,
+      name: field("name").trim(),
+      value: field("value"),
+      service: field("service").trim().slice(0, 60),
+      note: field("note").trim().slice(0, 500),
+      shell: field("shell"),
+    });
+    return c.text(r.body, r.status as 200, { "cache-control": "no-store" });
   });
   app.get("/__rig/server", async (c) => {
     const denied = await authorizeClient(c);

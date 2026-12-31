@@ -53,7 +53,9 @@ import { fakeProvider } from "./providers/fake.js";
 import { ProviderRegistry, upcomingProviders } from "./providers/registry.js";
 import type { ProviderAdapter } from "./providers/types.js";
 import { installRelay } from "./relay-host.js";
+import { installRigSecret } from "./rig-secret.js";
 import { Store } from "./store.js";
+import { initVault, vault } from "./vault.js";
 import { Writer } from "./writer.js";
 
 const log = (s: string) => console.log(`[rig] ${s}`);
@@ -172,6 +174,8 @@ const { app, injectWebSocket, broadcast, attachClient, disconnectRemote } = crea
   serveWeb,
   getProviders: () => providers.list(),
 });
+// The secrets vault (vault.ts): nothing is read, and the Keychain isn't asked, until it's used.
+initVault(dir);
 orchestrator = new Orchestrator(store, providers, broadcast);
 orchestrator.disconnectRemote = disconnectRemote;
 orchestrator.recover();
@@ -266,7 +270,7 @@ orchestrator.bindHost = host;
 info.port = port;
 // Agents started from here get `rig-gh` on their PATH (posts as rig-code[bot]).
 try {
-  installRigGh(port);
+  installRigSecret(installRigGh(port));
 } catch (err) {
   console.error("[rig] couldn't set up rig-gh:", (err as Error).message);
 }
@@ -310,6 +314,7 @@ const shutdown = async (signal: string) => {
     // Best-effort; force timer still fires.
   }
   AgentProcess.killAll();
+  vault()?.flush();
   removeServerFile();
   removeLocalKeyFile();
   // Drop open sockets so close() isn't held by WebSocket clients / keep-alives.

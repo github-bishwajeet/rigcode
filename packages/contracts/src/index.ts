@@ -181,6 +181,49 @@ export const ImageRef = z.object({
 });
 export type ImageRef = z.infer<typeof ImageRef>;
 
+// ---------- Secrets vault ----------
+
+/** A secret's env-var style name, what agents use it by (CLOUDFLARE_API_TOKEN). */
+export const SecretName = z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/);
+/** Every project on this computer, or only these. */
+export const SecretScope = z.union([z.literal("all"), z.array(z.string().max(200)).max(500)]);
+export type SecretScope = z.infer<typeof SecretScope>;
+export const SecretSource = z.enum(["chat", "settings", "agent"]);
+export type SecretSource = z.infer<typeof SecretSource>;
+export type VaultBackend = "keychain" | "dpapi" | "file";
+
+/** A saved secret named in a message (its value was replaced by `$NAME`). */
+export const SecretRef = z.object({ id: z.string(), name: z.string(), service: z.string() });
+export type SecretRef = z.infer<typeof SecretRef>;
+
+/** A secret as Settings lists it: never its value. */
+export type SecretInfo = {
+  id: string;
+  name: string;
+  service: string;
+  note: string;
+  scope: SecretScope;
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+  source: SecretSource;
+  /** How long the value is, in characters. */
+  length: number;
+};
+
+/** Result of `secrets.list`. */
+export type SecretsList = {
+  secrets: SecretInfo[];
+  /** Where the vault's key is kept (null: not created yet and not known). */
+  backend: VaultBackend | null;
+  /** One line for Settings about how the vault is stored. */
+  storage: string;
+  /** Set when the vault exists but couldn't be opened. */
+  error: string | null;
+  /** Only this computer's own window may see or copy values. */
+  canReveal: boolean;
+};
+
 export const ApprovalKind = z.enum(["command", "file", "permission", "question", "other"]);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;
 
@@ -846,6 +889,8 @@ export const EventBody = z.discriminatedUnion("type", [
     images: z.array(ImageRef).optional(),
     /** Documents sent with the message, saved where the agent can read them. */
     files: z.array(FileRef).optional(),
+    /** Secrets Rig took out of the message and saved; the text has `$NAME` in their place. */
+    secrets: z.array(SecretRef).optional(),
   }),
   z.object({ type: z.literal("turn.started") }),
   z.object({
@@ -898,6 +943,8 @@ export const EventBody = z.discriminatedUnion("type", [
     type: z.literal("notice"),
     level: z.enum(["info", "warning"]),
     text: z.string(),
+    /** Secrets this notice is about (saved from the message): links to Settings → Secrets. */
+    secrets: z.array(SecretRef).optional(),
   }),
   z.object({ type: z.literal("reasoning.text"), text: z.string() }),
   z.object({
@@ -1637,6 +1684,30 @@ export const Command = z.discriminatedUnion("type", [
    * Detect issue / chat / forge integrations on this Mac (gh, apps, saved keys).
    * Used by the empty-thread icon strip. Returns IntegrationsDetectResult.
    */
+  /** The vault's secrets, without values. Returns SecretsList. */
+  z.object({ type: z.literal("secrets.list") }),
+  /** One secret's value. Only this computer's own window may ask. Returns { value }. */
+  z.object({ type: z.literal("secrets.reveal"), id: z.string().max(200) }),
+  /** Saves a secret. Returns SecretInfo (an existing entry when the value is already saved). */
+  z.object({
+    type: z.literal("secrets.create"),
+    name: SecretName,
+    service: z.string().max(60),
+    note: z.string().max(500).optional(),
+    value: z.string().min(1).max(64_000),
+    scope: SecretScope.optional(),
+  }),
+  /** Changes a secret; omitted fields stay. Returns SecretInfo. */
+  z.object({
+    type: z.literal("secrets.update"),
+    id: z.string().max(200),
+    name: SecretName.optional(),
+    service: z.string().max(60).optional(),
+    note: z.string().max(500).optional(),
+    value: z.string().min(1).max(64_000).optional(),
+    scope: SecretScope.optional(),
+  }),
+  z.object({ type: z.literal("secrets.delete"), id: z.string().max(200) }),
   z.object({
     type: z.literal("integrations.detect"),
     projectId: z.string().optional(),
@@ -1682,6 +1753,8 @@ export type ServerMessage =
     }
   /** Cloud computers changed (setup progress, state, work to bring back). */
   | { type: "cloud"; status: CloudStatus }
+  /** The vault changed: clients ask again with `secrets.list`. Never carries values. */
+  | { type: "secrets.changed" }
   | { type: "project.upserted"; project: Project }
   | { type: "project.removed"; projectId: string }
   | { type: "thread.upserted"; thread: Thread }
