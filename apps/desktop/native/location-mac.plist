@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Info.plist for "Rig Location.app" (native/location-mac.swift). macOS only asks for and grants
+     location access to app bundles, so the helper is one: no Dock icon, its own usage text. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>dev.rigcode.app.location</string>
+  <key>CFBundleName</key>
+  <string>Rig</string>
+  <key>CFBundleDisplayName</key>
+  <string>Rig</string>
+  <key>CFBundleExecutable</key>
+  <string>location-mac</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSLocationUsageDescription</key>
+  <string>Rig shows upcoming events near you on the News page.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Rig shows upcoming events near you on the News page.</string>
+</dict>
+</plist>

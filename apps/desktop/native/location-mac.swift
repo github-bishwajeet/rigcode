@@ -1,9 +1,10 @@
 // Where this Mac is, for the News page's Events tab. Chromium's own location lookup in Electron
 // goes through Google's service and needs a key Rig doesn't have, so it never answers; macOS's
-// Location Services does. Started by Rig's desktop app (apps/desktop/src/location.ts), so macOS
-// asks the user about Rig, the app that started it.
+// Location Services does. macOS only asks about and grants location to app bundles, so this runs
+// as "Rig Location.app" (Info.plist: native/location-mac.plist), opened by Rig's desktop app
+// (apps/desktop/src/location.ts) with `open`, and writes its answer to the file after --out.
 //
-// Prints one JSON line and exits:
+// Writes (and prints) one JSON line and exits:
 //   {"lat":Double,"lon":Double,"accuracy":Double}
 //   {"error":"denied"|"off"|"unavailable"|"timeout","message":String}
 import CoreLocation
@@ -11,11 +12,18 @@ import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+let outPath: String? = {
+  let args = CommandLine.arguments
+  guard let i = args.firstIndex(of: "--out"), i + 1 < args.count else { return nil }
+  return args[i + 1]
+}()
+
 func finish(_ obj: [String: Any]) -> Never {
   if let data = try? JSONSerialization.data(withJSONObject: obj),
     let line = String(data: data, encoding: .utf8)
   {
     print(line)
+    if let outPath { try? (line + "\n").write(toFile: outPath, atomically: true, encoding: .utf8) }
   }
   exit(0)
 }

@@ -123,7 +123,11 @@ if (platform === "darwin") {
     ["-O", "-target", target, "native/writer-mac.swift", "-o", join(stage, "native/writer-mac")],
     desktopDir,
   );
-  // Where this Mac is, for the Events tab (src/location.ts).
+  // Where this Mac is, for the Events tab (src/location.ts). An app bundle: macOS only gives
+  // location access to apps. Signed along with Rig.app (codesign --deep).
+  const locApp = join(stage, "native/Rig Location.app/Contents");
+  mkdirSync(join(locApp, "MacOS"), { recursive: true });
+  cpSync(join(desktopDir, "native/location-mac.plist"), join(locApp, "Info.plist"));
   run(
     "swiftc",
     [
@@ -132,7 +136,7 @@ if (platform === "darwin") {
       target,
       "native/location-mac.swift",
       "-o",
-      join(stage, "native/location-mac"),
+      join(locApp, "MacOS/location-mac"),
     ],
     desktopDir,
   );
