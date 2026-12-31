@@ -78,7 +78,7 @@ import {
   writeSidebarOpen,
   writeSidebarWidth,
 } from "../lib/sidebar-layout";
-import { selectThread, set, showToast, useRig } from "../store";
+import { get, selectThread, set, showToast, useRig } from "../store";
 import { AddProject } from "./AddProject";
 import { confirmAction } from "./confirm";
 import { IconButton } from "./IconButton";
@@ -122,11 +122,85 @@ function NarrowSidebar() {
         )}
       />
       <div
+        data-rig="drawer"
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-[320px] border-r bg-sidebar transition-transform duration-200 ease-out",
           open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
         aria-hidden={!open}
+      >
+        <Sidebar />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Focus mode: the sidebar is out of the way but always a gesture away. Point at the window's
+ * left edge, press ⌘B, click Sidebar in the corner (App.tsx), or press ⌘K to search, and it
+ * floats in over the page. It slides away when the pointer leaves it (if pointing opened it), on
+ * Escape, on a click outside, or once you pick a thread or a page (store.ts closes the drawer).
+ */
+export function FocusSidebar() {
+  const open = useRig((s) => s.drawerOpen);
+  const byPointer = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const width = fitSidebarWidth(readSidebarWidth());
+  const wait = (fn: () => void, ms: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(fn, ms);
+  };
+  const show = (pointer: boolean) => {
+    clearTimeout(timer.current);
+    byPointer.current = pointer;
+    set({ drawerOpen: true });
+  };
+  const hide = () => {
+    clearTimeout(timer.current);
+    byPointer.current = false;
+    set({ drawerOpen: false });
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listeners read refs; attach once
+  useEffect(() => {
+    const onToggle = () => (get().drawerOpen ? hide() : show(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && get().drawerOpen) hide();
+      // ⌘K searches threads, which live in the sidebar.
+      if (shortcutMod(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") show(false);
+    };
+    window.addEventListener(SIDEBAR_TOGGLE_EVENT, onToggle);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener(SIDEBAR_TOGGLE_EVENT, onToggle);
+      window.removeEventListener("keydown", onKey);
+      clearTimeout(timer.current);
+      set({ drawerOpen: false });
+    };
+  }, []);
+  return (
+    <>
+      {/* The window's left edge: rest the pointer there for a moment to bring the sidebar in. */}
+      <div
+        aria-hidden
+        className="fixed inset-y-0 left-0 z-40 w-1.5"
+        onPointerEnter={() => wait(() => show(true), 140)}
+        onPointerLeave={() => !get().drawerOpen && clearTimeout(timer.current)}
+      />
+      {open && <div aria-hidden className="fixed inset-0 z-40" onPointerDown={hide} />}
+      <div
+        data-rig="focus-sidebar"
+        aria-hidden={!open}
+        style={{ width }}
+        onPointerEnter={() => clearTimeout(timer.current)}
+        onPointerLeave={() => byPointer.current && wait(hide, 400)}
+        // Keyboard focus landing inside (⌘K search, Tab) brings it in too.
+        onFocusCapture={() => !get().drawerOpen && show(false)}
+        className={cn(
+          "fixed top-2 bottom-2 left-2 z-50 flex overflow-hidden rounded-2xl border bg-sidebar text-sidebar-foreground shadow-2xl transition-[transform,opacity] duration-200 ease-out",
+          open
+            ? "translate-x-0 opacity-100"
+            : "pointer-events-none -translate-x-[calc(100%+1rem)] opacity-0",
+        )}
       >
         <Sidebar />
       </div>

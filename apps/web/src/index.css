@@ -1278,10 +1278,23 @@ body,
 .look-glass .bg-sidebar .bg-sidebar {
   background: transparent;
 }
-/* The phone layout's drawer is a glass sheet. */
-.look-glass .bg-sidebar:not([data-rig="sidebar-panel"] *, [data-rig="sidebar-panel"]) {
+/* The phone layout's drawer and Focus mode's floating sidebar are glass sheets over the page. */
+.look-glass :is([data-rig="drawer"], [data-rig="focus-sidebar"]) {
+  border-color: transparent;
   background: var(--g-tint-float);
   backdrop-filter: var(--g-blur-float);
+  box-shadow:
+    inset 1px 1px 0 -0.5px var(--g-spec),
+    inset -1px -1px 0 -0.5px var(--g-spec-soft),
+    inset 0 0 0 0.5px var(--g-spec-soft),
+    0 0 0 0.5px var(--g-edge),
+    var(--g-shadow-float);
+}
+.look-glass [data-rig="focus-sidebar"] {
+  border-radius: 18px;
+}
+.look-glass :is([data-rig="drawer"], [data-rig="focus-sidebar"]) .bg-sidebar {
+  background: transparent;
 }
 /* Rows: plain fills inside the glass. The open thread is a raised, lighter fill. */
 .look-glass [data-thread-id] {

@@ -470,7 +470,7 @@ export function SettingsPanel() {
               {!mobile && (
                 <Row
                   label="Focus mode"
-                  hint={`Hides the sidebar and the side rail so only the thread is left. ${mod}⇧F turns it on and off.`}
+                  hint={`Hides the sidebar and the side rail so only the thread is left. Point at the window's left edge or press ${mod}B to bring the sidebar in. ${mod}⇧F turns Focus on and off.`}
                 >
                   <Switch checked={s.focus} onCheckedChange={(on) => setSetting("focus", on)} />
                 </Row>

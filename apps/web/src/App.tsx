@@ -1,4 +1,4 @@
-import { Cloud } from "lucide-react";
+import { Cloud, PanelLeft } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
@@ -35,7 +35,7 @@ import {
 import { Onboarding } from "./components/Onboarding";
 import { ReviewRequestsWatcher } from "./components/ReviewRequests";
 import { openSettingsTab, SettingsPanel } from "./components/SettingsPanel";
-import { SidebarFrame } from "./components/Sidebar";
+import { FocusSidebar, SidebarFrame } from "./components/Sidebar";
 import { SkillsPanel } from "./components/SkillsPanel";
 import { SyncPanel } from "./components/SyncPanel";
 import { SetupGuide } from "./components/setup/SetupGuide";
@@ -54,6 +54,7 @@ import {
   isPopOutWindow,
 } from "./lib/pop-out";
 import { setSetting } from "./lib/settings";
+import { toggleSidebar } from "./lib/sidebar-layout";
 import { cn } from "./lib/utils";
 import { type ConnStatus, hasBooted, useRig } from "./store";
 
@@ -142,7 +143,8 @@ function Main() {
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {!popout && !focusMode && <SidebarFrame />}
-        {focusMode && <FocusExit />}
+        {focusMode && <FocusSidebar />}
+        {focusMode && <FocusCorner />}
         <main
           ref={mainRef}
           className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background"
@@ -300,17 +302,32 @@ function CloudWorkNotice() {
   );
 }
 
-/** Focus mode hides the sidebar, so the way back stays in reach in a corner. */
-function FocusExit() {
+/** Focus mode hides the sidebar, so the way to it, and out of Focus, stays in a corner. */
+function FocusCorner() {
+  const mod = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
+  const chip =
+    "inline-flex items-center gap-1.5 rounded-full border bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
   return (
-    <button
-      type="button"
-      onClick={() => setSetting("focus", false)}
-      title="Leave Focus mode (⌘⇧F)"
-      data-rig="focus-exit"
-      className="absolute bottom-3 left-3 z-30 rounded-full border bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
-      Leave Focus
-    </button>
+    <div className="absolute bottom-3 left-3 z-30 flex gap-1.5">
+      <button
+        type="button"
+        onClick={toggleSidebar}
+        title={`Sidebar (${mod}B), or point at the window's left edge`}
+        data-rig="focus-exit"
+        className={chip}
+      >
+        <PanelLeft className="size-3.5" />
+        Sidebar
+      </button>
+      <button
+        type="button"
+        onClick={() => setSetting("focus", false)}
+        title={`Leave Focus mode (${mod}⇧F)`}
+        data-rig="focus-exit"
+        className={chip}
+      >
+        Leave Focus
+      </button>
+    </div>
   );
 }
