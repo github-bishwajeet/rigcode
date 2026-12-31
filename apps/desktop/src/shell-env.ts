@@ -5,7 +5,7 @@ const MARKER = "__RIG_ENV_MARKER__";
 
 /**
  * Apps launched from the Dock/Finder don't get your terminal's environment (PATH, AWS/Bedrock
- * settings, ANTHROPIC_API_KEY…). Read it from a login shell, like VS Code and T3 Code do.
+ * settings, ANTHROPIC_API_KEY…). Read it from a login shell, the way code editors do.
  */
 export function loadShellEnv(timeoutMs = 10_000): Promise<NodeJS.ProcessEnv> {
   const fallbackPath = [

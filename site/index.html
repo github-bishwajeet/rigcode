@@ -6,7 +6,7 @@
     <title>Rig: a free, open source desktop app for coding agents</title>
     <meta
       name="description"
-      content="Rig is a free, open source Mac and Windows app for coding agents. Use Claude Code, Codex, Gemini CLI, OpenCode, Cursor and more in any project, watch edits stream live, and approve changes before they run."
+      content="Rig is a free, open source Mac and Windows app for coding agents. Use Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Antigravity and more in any project, watch edits stream live, and approve changes before they run."
     />
     <link rel="canonical" href="https://rig.jeetstack.com/" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -44,219 +44,843 @@
     <script src="/main.js" defer></script>
   </head>
   <body>
-    <nav class="nav">
-      <a class="brand" href="/" aria-label="Rig home">
-        <img src="/icon.svg" alt="" width="28" height="28" />
-        <span>Rig</span>
-      </a>
-      <div class="nav-links">
-        <a href="#features">Features</a>
-        <a href="#cleanup">Clean up</a>
-        <a href="#agents">Agents</a>
-        <a href="#download">Download</a>
-        <a class="gh" href="https://github.com/github-bishwajeet/rigcode">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-          GitHub
+    <nav class="nav" aria-label="Primary">
+      <div class="nav-inner">
+        <a class="brand" href="/" aria-label="Rig home">
+          <img src="/icon.svg" alt="" width="28" height="28" />
+          <span>Rig</span>
         </a>
+
+        <div class="nav-links">
+          <a href="#intelligence">Features</a>
+          <a href="#agents">Agents</a>
+          <a href="#cleanup">Clean up</a>
+          <a href="#download">Download</a>
+          <a href="#faq">Questions</a>
+        </div>
+
+        <div class="nav-right">
+          <button
+            type="button"
+            class="icon-toggle"
+            id="theme-toggle"
+            aria-label="Switch light or dark appearance"
+            title="Switch theme"
+          >
+            <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+            </svg>
+            <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+            </svg>
+          </button>
+
+          <a class="gh-link" href="https://github.com/github-bishwajeet/rigcode">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
       </div>
     </nav>
 
+    <!-- ======================================================================
+         HERO & PIXEL-AUTHENTIC RIG DESKTOP APP LIVE MULTI-AGENT CHOREOGRAPHY
+         ====================================================================== -->
     <header class="hero">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <h1 class="sr-only">Rig</h1>
-      <svg class="wordmark" viewBox="0 0 1116 424" aria-hidden="true">
-        <defs>
-          <linearGradient id="wm" gradientUnits="userSpaceOnUse" x1="982" y1="-904" x2="134" y2="1328">
-            <stop offset="0" stop-color="#0071e3" />
-            <stop offset="0.5" stop-color="#0071e3" />
-            <stop offset="0.5" stop-color="currentColor" />
-            <stop offset="1" stop-color="currentColor" />
-          </linearGradient>
-        </defs>
-        <g fill="url(#wm)" fill-rule="evenodd">
-          <path d="M0 0H424V424H0Z M156 84H280V172H156Z M156 424V290L290 424Z M424 220L340 290L424 360Z" />
-          <path d="M480 0H636V424H480Z" />
-          <path d="M692 0H1116V110H832V314H1006V212H1116V424H692Z" />
-        </g>
-      </svg>
-      <p class="headline">Your coding agents, with a window</p>
-      <p class="lede">
-        A free, open source desktop app for Claude Code, Codex, Gemini CLI, OpenCode, Cursor and
-        more. Run agents side by side, watch every edit as a diff, and approve changes before they
-        happen.
-      </p>
-      <div class="cta">
-        <a class="btn primary" id="primary-download" href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" /></svg>
-          <span>Download for macOS</span>
-        </a>
-        <a class="btn secondary" href="https://github.com/github-bishwajeet/rigcode">
-          <svg viewBox="0 0 16 16" aria-hidden="true" class="fill"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-          <span>View on GitHub</span>
-        </a>
+      <div class="horizon-glow" aria-hidden="true"></div>
+
+      <div class="hero-intro">
+        <svg class="wordmark" viewBox="0 0 1116 424" role="img" aria-label="Rig">
+          <defs>
+            <linearGradient id="wm" gradientUnits="userSpaceOnUse" x1="982" y1="-904" x2="134" y2="1328">
+              <stop offset="0" stop-color="#0071e3" />
+              <stop offset="0.5" stop-color="#0071e3" />
+              <stop offset="0.5" stop-color="currentColor" />
+              <stop offset="1" stop-color="currentColor" />
+            </linearGradient>
+          </defs>
+          <g fill="url(#wm)" fill-rule="evenodd">
+            <path d="M0 0H424V424H0Z M156 84H280V172H156Z M156 424V290L290 424Z M424 220L340 290L424 360Z" />
+            <path d="M480 0H636V424H480Z" />
+            <path d="M692 0H1116V110H832V314H1006V212H1116V424H692Z" />
+          </g>
+        </svg>
+
+        <h1 class="headline">Your coding agents, with a window.</h1>
+
+        <p class="lede">
+          A free, open source desktop app for Claude Code, Codex, Gemini CLI, OpenCode, Cursor,
+          Antigravity and more. Run parallel threads in separate Git worktrees, review live diffs,
+          trigger local AI pull-request reviews, and approve every change before it runs.
+        </p>
+
+        <div class="cta-row">
+          <a
+            class="btn primary"
+            id="primary-download"
+            href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" />
+            </svg>
+            <span>Download for macOS</span>
+          </a>
+          <a class="btn secondary" href="https://github.com/github-bishwajeet/rigcode">
+            <svg viewBox="0 0 16 16" aria-hidden="true" class="fill">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            </svg>
+            <span>View on GitHub</span>
+          </a>
+        </div>
+
+        <p class="platforms">
+          <span id="version">Latest release</span> ·
+          <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg">macOS (Apple Silicon)</a> ·
+          <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-windows-x64.zip">Windows preview</a> ·
+          <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk">Android</a> ·
+          <a href="https://app.rig.jeetstack.com/">Rig on the web</a>
+        </p>
+        <p class="platforms platforms-sub">
+          Found a problem?
+          <a href="https://github.com/github-bishwajeet/rigcode/issues/new/choose">Report it on GitHub</a>.
+        </p>
       </div>
-      <p class="platforms">
-        <span id="version">Latest release</span> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg">macOS (Apple Silicon)</a> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-windows-x64.zip">Windows preview</a> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk">Android</a> ·
-        <a href="https://app.rig.jeetstack.com/">Rig on the web</a>
-      </p>
-      <p class="platforms">
-        Found a problem?
-        <a href="https://github.com/github-bishwajeet/rigcode/issues/new/choose">Report it on GitHub</a>.
-      </p>
-      <figure class="shot">
-        <img
-          src="/screenshot.webp"
-          alt="Rig with Claude Code, Codex, Cursor and OpenCode threads in the sidebar, an agent reply open, and the Changes panel showing the diff with commit and pull request buttons"
-          width="2400"
-          height="1500"
-        />
-      </figure>
+
+      <!-- ====================================================================
+           PIXEL-FAITHFUL RIG APP WINDOW (MATCHING SCREENSHOT.WEBP + LIVE MOTION)
+           ==================================================================== -->
+      <div class="stage-outer">
+        <div class="stage-viewport" id="view-film">
+          <div class="rig-app" id="rig-window">
+            <!-- PANE 1: REAL RIG SIDEBAR (#151515) -->
+            <aside class="rig-sb">
+              <div class="sb-titlebar">
+                <div class="mac-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <img src="/icon.svg" alt="" width="14" height="14" class="sb-app-icon" />
+                <svg class="sb-wordmark" viewBox="0 0 1116 424" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sbwm" gradientUnits="userSpaceOnUse" x1="982" y1="-904" x2="134" y2="1328">
+                      <stop offset="0" stop-color="#0071e3" />
+                      <stop offset="0.5" stop-color="#0071e3" />
+                      <stop offset="0.5" stop-color="#f4f4f5" />
+                      <stop offset="1" stop-color="#f4f4f5" />
+                    </linearGradient>
+                  </defs>
+                  <g fill="url(#sbwm)" fill-rule="evenodd">
+                    <path d="M0 0H424V424H0Z M156 84H280V172H156Z M156 424V290L290 424Z M424 220L340 290L424 360Z" />
+                    <path d="M480 0H636V424H480Z" />
+                    <path d="M692 0H1116V110H832V314H1006V212H1116V424H692Z" />
+                  </g>
+                </svg>
+                <span class="sb-beta">BETA</span>
+              </div>
+
+              <div class="sb-search-row">
+                <span class="sb-search">⌕ Search threads</span>
+                <span class="sb-add-folder" id="target-new-wt" title="New project or worktree">+</span>
+              </div>
+
+              <div class="sb-projects">
+                <div class="sb-proj-head">⌄ billing-api</div>
+
+                <div class="sb-thread is-selected" id="th-row-claude">
+                  <img src="/providers/claude.svg" alt="" width="13" height="13" />
+                  <span class="sb-th-name">Invoice summary route</span>
+                  <span class="sb-th-meta" id="meta-claude">⑂ now</span>
+                </div>
+
+                <div class="sb-thread" id="th-row-codex">
+                  <img src="/providers/codex.svg" alt="" width="13" height="13" class="codex-sq" />
+                  <span class="sb-th-name">Webhook signatures</span>
+                  <span class="sb-th-meta" id="meta-codex">⑂ 2m</span>
+                </div>
+
+                <div class="sb-thread is-hidden-row" id="th-row-review">
+                  <div class="sb-th-inner">
+                    <img src="/providers/gemini.svg" alt="" width="13" height="13" />
+                    <span class="sb-th-name">Review #218: Replay guard</span>
+                    <span class="sb-th-meta text-emerald" id="meta-review">⑂ AI</span>
+                  </div>
+                </div>
+
+                <div class="sb-thread">
+                  <img src="/providers/cursor.svg" alt="" width="13" height="13" />
+                  <span class="sb-th-name">Bug review</span>
+                  <span class="sb-th-meta">5m</span>
+                </div>
+
+                <div class="sb-proj-head sb-mt">⌄ storefront</div>
+
+                <div class="sb-thread">
+                  <img src="/providers/agy.svg" alt="" width="13" height="13" />
+                  <span class="sb-th-name">Accessible cart drawer</span>
+                  <span class="sb-th-meta">⑂ 4m</span>
+                </div>
+
+                <div class="sb-thread">
+                  <img src="/providers/opencode.svg" alt="" width="13" height="13" />
+                  <span class="sb-th-name">Qwen local · Cart state</span>
+                  <span class="sb-th-meta">8m</span>
+                </div>
+              </div>
+
+              <div class="sb-nav-foot">
+                <div class="sb-nav-item"><span>⊞ Agents</span><em class="sb-dot-wrap"><i class="amber-dot"></i>⌘⇧A</em></div>
+                <div class="sb-nav-item" id="sb-skills-row"><span>✦ Skills</span><em>6 on</em></div>
+                <div class="sb-nav-item"><span>⇄ Sync</span><em>⌘⇧S</em></div>
+                <div class="sb-nav-item"><span>lll Usage</span><em>⌘U</em></div>
+                <div class="sb-nav-item"><span>❖ Local models</span><em></em></div>
+                <div class="sb-nav-item"><span>∿ Activity</span><em></em></div>
+                <div class="sb-nav-item"><span>⌧ Clean up</span><em></em></div>
+                <div class="sb-nav-item"><span>⚙ Settings</span><em>⌘,</em></div>
+              </div>
+            </aside>
+
+            <!-- PANE 2: REAL RIG THREAD VIEW (#1b1b1b) -->
+            <section class="rig-main" aria-label="Active thread">
+              <div class="th-topbar">
+                <div class="th-crumb">
+                  <span class="th-back">‹</span>
+                  <span class="th-proj">billing-api /</span>
+                  <strong>Invoice summary route</strong>
+                </div>
+                <div class="th-top-actions">
+                  <button type="button" class="save-tokens-btn" id="target-save-tokens">
+                    <span>🍃</span>
+                    <span>Save tokens</span>
+                  </button>
+                  <span class="panel-icon" aria-hidden="true">◫</span>
+                </div>
+              </div>
+
+              <div class="th-body">
+                <div class="turn-rail" aria-hidden="true">
+                  <span class="rail-tick active"></span>
+                  <span class="rail-tick"></span>
+                  <span class="rail-tick short"></span>
+                </div>
+
+                <div class="integrations-rail" id="target-int-rail" aria-hidden="true">
+                  <span class="int-circle" title="GitHub">
+                    <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+                  </span>
+                  <span class="int-circle" title="Slack">#</span>
+                  <span class="int-circle" id="target-linear-ico" title="Linear">◈</span>
+                </div>
+
+                <div class="th-stream">
+                  <div class="user-bubble-row">
+                    <div class="user-bubble">
+                      <span class="issue-chip">◈ PEA-412</span>
+                      Add a <code>GET /invoices/:id/summary</code> route returning subtotal,
+                      discount, tax and total in cents, with a test.
+                    </div>
+                  </div>
+
+                  <div class="cmd-summary" id="cmd-trace">Ran 4 commands · Skill: systematic-debugging ›</div>
+
+                  <div class="rig-approval-card" id="approval-card">
+                    <div class="ap-head">
+                      <span class="ap-shield">⚠</span>
+                      <span>Claude Code wants to edit <strong>src/lib/invoice.ts</strong></span>
+                    </div>
+                    <div class="ap-path">billing-api/src/lib/invoice.ts · +14 −3 lines</div>
+                    <div class="ap-actions">
+                      <button type="button" class="ap-btn-allow" id="target-allow-btn">✓ Allow</button>
+                      <button type="button" class="ap-btn-sec">Always allow</button>
+                      <button type="button" class="ap-btn-deny">✕ Deny</button>
+                    </div>
+                  </div>
+
+                  <div class="ap-receipt" id="approval-receipt">
+                    <span class="text-emerald">✓</span> Allowed edit to <code>src/lib/invoice.ts</code>
+                  </div>
+
+                  <div class="agent-prose" id="agent-reply-block">
+                    <p>
+                      I added <code>GET /invoices/:id/summary</code>. Unknown IDs return 404, and
+                      both new specs pass.
+                    </p>
+                    <ul>
+                      <li>
+                        <strong>Calculation (<code>src/lib/invoice.ts</code>):</strong>
+                        <code>summarize()</code> applies discount before tax; <code>total()</code>
+                        delegates to it so they never drift.
+                      </li>
+                      <li>
+                        <strong>Route &amp; test:</strong> wired <code>src/routes/invoices.ts</code>
+                        and verified 200 / 404 cases in <code>test/summary.test.ts</code>.
+                      </li>
+                    </ul>
+
+                    <div class="turn-footer" id="turn-footer-bar">
+                      <div class="turn-icons">
+                        <span title="Copy">⧉</span>
+                        <span title="Read aloud">🔊</span>
+                        <button type="button" class="branch-here-btn" id="target-branch-btn" title="Branch a new thread from this reply without re-sending history">
+                          ⑂ Branch from here
+                        </button>
+                      </div>
+                      <span class="turn-usage">1.4k tok · $0.01 · saved 38%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="rig-composer-wrap">
+                  <div class="rig-composer">
+                    <div class="comp-placeholder" id="comp-input-text">Ask anything. @ files, / commands</div>
+                    <div class="comp-controls">
+                      <span class="comp-clip">📎</span>
+                      <div class="comp-right">
+                        <span class="comp-picker">
+                          <img src="/providers/claude.svg" alt="" width="12" height="12" />
+                          Claude Code Opus 5.5 ⌄
+                        </span>
+                        <span class="comp-mode" id="comp-mode-label">○ Ask first ⌄</span>
+                        <span class="comp-send">↑</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="comp-footbar">
+                    <span>⑂ rig/billing-api-8a5e88a0</span>
+                    <div class="comp-foot-right">
+                      <span>▣ Terminal</span>
+                      <span class="changes-count-pill">⑂ Changes <strong id="changes-badge-num">3</strong></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pr-review-toast" id="pr-review-toast">
+                  <div class="pr-toast-top">
+                    <span class="pr-ico">⑂</span>
+                    <div class="pr-toast-copy">
+                      <span class="pr-kicker">REVIEW REQUESTED</span>
+                      <strong>Verify webhook timestamp replay window</strong>
+                      <span class="pr-sub">alex asked · acme/billing-api#218</span>
+                    </div>
+                  </div>
+                  <div class="pr-toast-btns">
+                    <span class="pr-btn-gh">↗ GitHub</span>
+                    <button type="button" class="pr-btn-ai" id="target-ai-review-btn">✦ AI review</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANE 3: REAL RIG CHANGES PANEL (#151515) -->
+            <aside class="rig-changes" aria-label="Changes panel">
+              <div class="ch-topbar">
+                <div class="ch-title-group">
+                  <strong>Changes</strong>
+                  <span class="ch-branch">⑂ rig/billing-api-8a5e88a0</span>
+                </div>
+                <div class="ch-icons" aria-hidden="true">
+                  <span>⊕</span><span>↻</span><span>✕</span>
+                </div>
+              </div>
+
+              <div class="ch-merge-box">
+                <div class="ch-merge-status" id="merge-status-lbl">1 commit ahead of main</div>
+                <div class="ch-merge-btns">
+                  <button type="button" class="ch-pill-btn" id="target-merge-btn">⑂ Merge into main</button>
+                  <span class="ch-pill-btn">⇅ Update from main</span>
+                </div>
+              </div>
+
+              <div class="ch-files-scroll">
+                <div class="ch-file-row is-open">
+                  <span class="ch-check">✓</span>
+                  <span class="ch-chevron">⌄</span>
+                  <strong>invoice.ts</strong>
+                  <span class="ch-dir">src/lib</span>
+                </div>
+
+                <div class="ch-unified-diff" id="target-diff-pane">
+                  <span class="ud-meta">--- a/src/lib/invoice.ts</span>
+                  <span class="ud-meta">+++ b/src/lib/invoice.ts</span>
+                  <span class="ud-hunk">@@ -13,8 +13,15 @@ export function subtotal(inv)</span>
+                  <span class="ud-ctx">  return inv.items.reduce((s, i) =&gt; s + i.price, 0);</span>
+                  <span class="ud-del">-export function total(inv: Invoice): Cents {</span>
+                  <span class="ud-add" id="ud-ln-1"></span>
+                  <span class="ud-add" id="ud-ln-2"></span>
+                  <span class="ud-add" id="ud-ln-3"></span>
+                  <span class="ud-add" id="ud-ln-4"></span>
+                </div>
+
+                <div class="ch-file-row">
+                  <span class="ch-check">✓</span>
+                  <span class="ch-chevron">›</span>
+                  <strong>invoices.ts</strong>
+                  <span class="ch-dir">src/routes</span>
+                </div>
+
+                <div class="ch-file-row">
+                  <span class="ch-check">✓</span>
+                  <span class="ch-chevron">›</span>
+                  <strong>summary.test.ts</strong>
+                  <span class="ch-dir">test</span>
+                </div>
+              </div>
+
+              <div class="ch-ship-footer">
+                <div class="ch-repo-line">
+                  <strong>acme/billing-api</strong>
+                  <span>rig/billing-api-8a5e88a0</span>
+                </div>
+                <div class="ch-ship-btns">
+                  <button type="button" class="ch-ship-btn" id="target-ship-pr-btn">⑂ Ship pull request</button>
+                  <span class="ch-ship-btn">↑ Publish branch</span>
+                </div>
+                <div class="ch-commit-input" id="commit-msg-box">Invoice summary route</div>
+                <button type="button" class="ch-commit-primary" id="target-commit-btn">
+                  ⊶ Commit all 3 files
+                </button>
+                <div class="ch-foot-hint" id="ch-foot-hint">
+                  Commit only here, or use Ship above to push and open a pull request.
+                </div>
+              </div>
+            </aside>
+
+            <div class="cursor-overlay" aria-hidden="true">
+              <div class="mp-cursor c-claude" id="mp-claude">
+                <span class="c-ripple"></span>
+                <div class="c-pointer">
+                  <svg viewBox="0 0 24 24"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
+                </div>
+                <div class="c-tag" id="pill-claude">
+                  <img src="/providers/claude.svg" alt="" width="12" height="12" />
+                  <span class="c-name">Claude Code</span>
+                  <span class="c-chat"></span>
+                </div>
+              </div>
+
+              <div class="mp-cursor c-codex" id="mp-codex">
+                <span class="c-ripple"></span>
+                <div class="c-pointer">
+                  <svg viewBox="0 0 24 24"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
+                </div>
+                <div class="c-tag" id="pill-codex">
+                  <img src="/providers/codex.svg" alt="" width="12" height="12" class="codex-sq" />
+                  <span class="c-name">Codex</span>
+                  <span class="c-chat"></span>
+                </div>
+              </div>
+
+              <div class="mp-cursor c-gemini" id="mp-gemini">
+                <span class="c-ripple"></span>
+                <div class="c-pointer">
+                  <svg viewBox="0 0 24 24"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
+                </div>
+                <div class="c-tag" id="pill-gemini">
+                  <img src="/providers/gemini.svg" alt="" width="12" height="12" />
+                  <span class="c-name">Gemini CLI</span>
+                  <span class="c-chat"></span>
+                </div>
+              </div>
+
+              <div class="mp-cursor c-you" id="mp-you">
+                <span class="c-ripple"></span>
+                <div class="c-pointer">
+                  <svg viewBox="0 0 24 24"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
+                </div>
+                <div class="c-tag" id="pill-you">
+                  <span class="c-name">You</span>
+                  <span class="c-chat"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <figure class="stage-real-shot is-hidden" id="view-shot">
+          <img
+            src="/screenshot.webp"
+            alt="Rig with Claude Code, Codex, Cursor and OpenCode threads in the sidebar, an agent reply open, and the Changes panel showing the diff with commit and pull request buttons"
+            width="2400"
+            height="1500"
+          />
+        </figure>
+
+        <div class="film-controls">
+          <button type="button" class="play-pause-btn" id="btn-play-toggle" aria-label="Pause or play animation">
+            <span id="play-icon">❚❚</span>
+          </button>
+
+          <div class="chapter-pills" role="tablist" aria-label="Rig workflow moments">
+            <button type="button" class="chapter-btn is-active" data-chapter="0" role="tab">
+              <span class="ch-fill" id="ch-fill-0"></span>
+              <span class="ch-label">1. Linear + Save tokens</span>
+            </button>
+            <button type="button" class="chapter-btn" data-chapter="1" role="tab">
+              <span class="ch-fill" id="ch-fill-1"></span>
+              <span class="ch-label">2. Ask-first diff gate</span>
+            </button>
+            <button type="button" class="chapter-btn" data-chapter="2" role="tab">
+              <span class="ch-fill" id="ch-fill-2"></span>
+              <span class="ch-label">3. One-click AI PR review</span>
+            </button>
+            <button type="button" class="chapter-btn" data-chapter="3" role="tab">
+              <span class="ch-fill" id="ch-fill-3"></span>
+              <span class="ch-label">4. Commit &amp; Ship PR</span>
+            </button>
+          </div>
+
+          <div class="view-switch">
+            <button type="button" class="v-btn is-active" data-view-mode="film">Live App</button>
+            <button type="button" class="v-btn" data-view-mode="shot">Static Shot</button>
+          </div>
+        </div>
+
+        <p class="film-caption" id="film-caption">
+          Pull a Linear issue into the thread, flip on Save tokens, and watch parallel agents work in isolated Git worktrees.
+        </p>
+      </div>
     </header>
 
     <main>
-      <section id="features" class="section">
-        <h2>Everything a terminal can do, easier to follow</h2>
-        <p class="sub">
-          A view built for watching the agent work, reviewing the diff, and staying in control.
-        </p>
-        <ul class="features">
-          <li>
-            <span class="num">01</span>
-            <h3>Many agents, one app</h3>
-            <p>
-              Use Claude Code, Codex, Gemini CLI, OpenCode, Cursor and six more in any project folder.
-              Pick the agent and model for each thread and watch replies stream in live.
-            </p>
-          </li>
-          <li>
-            <span class="num">02</span>
-            <h3>Review and commit</h3>
-            <p>
-              Every edit appears as a red and green diff with syntax colors. The Changes panel lists
-              changed files, so you can pick what to commit without leaving the app.
-            </p>
-          </li>
-          <li>
-            <span class="num">03</span>
-            <h3>You approve the changes</h3>
-            <p>
-              Ask first mode pauses before each edit or command, with the choices the agent offers.
-              Allow or deny with one click, or switch a thread to auto approve.
-            </p>
-          </li>
-          <li>
-            <span class="num">04</span>
-            <h3>Parallel threads, separate branches</h3>
-            <p>
-              Give a thread its own Git worktree so agents working side by side never touch each
-              other's files or yours. Merge its branch back with one click.
-            </p>
-          </li>
-          <li>
-            <span class="num">05</span>
-            <h3>History that survives restarts</h3>
-            <p>
-              Threads are saved as you go. Quit, reopen or reconnect and pick up where you left off.
-              Rename, archive and search every thread by its messages.
-            </p>
-          </li>
-          <li>
-            <span class="num">06</span>
-            <h3>Free models on your computer</h3>
-            <p>
-              Install open models from Alibaba, Meta, OpenAI and Mistral with one click. They run
-              through Ollama, sit under Local models in the agent menu, and need no account.
-              Nothing leaves your computer.
-            </p>
-          </li>
-          <li>
-            <span class="num">07</span>
-            <h3>Activity and Clean up</h3>
-            <p>
-              See live CPU, memory and disk and the apps using the most. Clean up finds old
-              worktrees, build output and developer caches you can remove to free space.
-            </p>
-          </li>
-          <li>
-            <span class="num">08</span>
-            <h3>GitHub, Slack and Linear inside</h3>
-            <p>
-              Open pull requests with their preview links and CI status, read Slack, and work from
-              Linear or Jira issues, all with your own accounts and tokens.
-            </p>
-          </li>
-          <li>
-            <span class="num">09</span>
-            <h3>Your phone as a remote</h3>
-            <p>
-              The Android app shows the same threads. Approve edits and send follow ups from
-              anywhere, at home on Wi‑Fi or away through an end to end encrypted relay.
-            </p>
-          </li>
-        </ul>
-      </section>
+      <section id="intelligence" class="section">
+        <div class="section-header centered">
+          <h2>Built with quiet intelligence where terminals fall short.</h2>
+          <p class="sub">
+            Drag the handle or click any stage to see how Rig reviews incoming pull requests, cuts
+            token spend, guards secrets, and keeps every branch isolated.
+          </p>
+        </div>
 
-      <section id="cleanup" class="section">
-        <h2>Clean up frees space without losing work</h2>
-        <p class="sub">
-          Open Clean up from the sidebar, or from Activity when the disk runs low. Rig scans, shows
-          what each item is and how big it is, and removes only what you tick and confirm.
-        </p>
-        <div class="split">
-          <div class="panel">
-            <p class="label">What it finds</p>
-            <ul class="reqs">
-              <li><strong>Finished worktrees.</strong> Folders Rig made for archived or deleted threads. Their branches stay, and an archived thread gets its folder back when you use it again.</li>
-              <li><strong>Your projects.</strong> Dependencies (<code>node_modules</code>, <code>.venv</code>, <code>Pods</code>) and build output (<code>.next</code>, <code>dist</code>, <code>target</code> and similar), but only folders Git ignores. A source folder that happens to be called <code>build</code> is never offered.</li>
-              <li><strong>Developer caches.</strong> npm, Bun, Yarn, pnpm, pip, uv, Go, Cargo, Gradle, Homebrew, CocoaPods, Xcode, Playwright and Electron.</li>
-              <li><strong>The Trash</strong>, when macOS lets Rig read it, and <strong>local models</strong>.</li>
-            </ul>
+        <div class="slider-rig" id="accordion-slider">
+          <div class="slider-rail">
+            <div class="slider-rail-fill" id="slider-fill"></div>
+            <button
+              type="button"
+              class="slider-thumb"
+              id="slider-thumb"
+              aria-label="Drag across intelligent Rig workflows"
+            ></button>
+
+            <div class="slider-cursor" id="slider-cursor" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
+              <span>Explore</span>
+            </div>
           </div>
-          <div class="panel">
-            <p class="label">How it stays safe</p>
-            <ul class="reqs">
-              <li>Only things that are rebuilt or downloaded again when needed are ticked for you.</li>
-              <li>Left unticked: worktrees with uncommitted changes, projects used in the last two weeks, the Trash, local models, Playwright browsers and the pnpm store.</li>
-              <li>A folder an agent is working in, or the folder Rig runs from, can't be removed.</li>
-              <li>Nothing goes until you confirm. Rig only removes what its own scan found, checks every path again, and never follows a link outside your home folder, Rig's data or your projects.</li>
-            </ul>
+
+          <div class="slider-labels">
+            <button type="button" class="s-label is-active" data-slide="0"><span>AI PR reviews</span></button>
+            <button type="button" class="s-label" data-slide="1"><span>Token saver &amp; forks</span></button>
+            <button type="button" class="s-label" data-slide="2"><span>Skills &amp; secret guard</span></button>
+            <button type="button" class="s-label" data-slide="3"><span>Phone &amp; local models</span></button>
           </div>
+        </div>
+
+        <div class="accordion-gallery" id="accordion-gallery">
+          <article class="acc-panel is-expanded" data-acc="0">
+            <div class="acc-collapsed-spine"><span>01 · AI PR Reviews</span></div>
+            <div class="acc-inner">
+              <div class="acc-top-row">
+                <span class="acc-num">01</span>
+                <span class="acc-corner-badge">GitHub · Slack · Linear · Jira</span>
+              </div>
+              <h3>One-click local AI review when a PR lands</h3>
+              <p>
+                When someone asks your GitHub account to review a pull request, Rig surfaces a toast
+                with <strong>AI review</strong>. An agent checks out the PR in a separate Git
+                worktree, reads surrounding code, runs tests, and ranks real bugs by file and
+                line—without posting a single comment on GitHub unless you ask.
+              </p>
+              <div class="acc-artifact">
+                <div class="mini-pr-demo">
+                  <div>
+                    <strong>acme/billing-api#218</strong> · requested by alex
+                    <div class="mini-pr-sub">Checked out in worktree · 2 edge cases found on <code>webhook.ts:42</code></div>
+                  </div>
+                  <span class="choice-primary">✦ AI review</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="acc-panel" data-acc="1">
+            <div class="acc-collapsed-spine"><span>02 · Token Saver &amp; Forks</span></div>
+            <div class="acc-inner">
+              <div class="acc-top-row">
+                <span class="acc-num">02</span>
+                <span class="acc-corner-badge is-emerald">🍃 Save tokens · Context Watch</span>
+              </div>
+              <h3>Cut context bloat and branch from any reply</h3>
+              <p>
+                Flip on <strong>Save tokens</strong> so the agent reads only what it needs and keeps
+                replies tight—using the exact same model and reasoning effort. When a thread passes
+                60% of its context window, <strong>Context Watch</strong> offers to start fresh from
+                a short summary, and <strong>Branch from here</strong> forks Claude Code or Codex
+                sessions natively without re-sending earlier messages.
+              </p>
+              <div class="acc-artifact">
+                <div class="mini-diff-prompt">
+                  <span>Conversation at <strong>124k tokens (62%)</strong> — start fresh from summary?</span>
+                  <div class="mini-choices">
+                    <span class="choice-primary">Start fresh</span>
+                    <span>⑂ Branch from reply</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="acc-panel" data-acc="2">
+            <div class="acc-collapsed-spine"><span>03 · Pinned Skills &amp; Guard</span></div>
+            <div class="acc-inner">
+              <div class="acc-top-row">
+                <span class="acc-num">03</span>
+                <span class="acc-corner-badge">SHA-256 verified</span>
+              </div>
+              <h3>Reviewed agent skills &amp; sensitive-file protection</h3>
+              <p>
+                Enable curated skills—<em>Systematic debugging</em>, <em>Frontend design</em>,
+                <em>Web app testing</em>, <em>Fix failing CI</em>, and <em>Threat modeling</em>—pinned
+                by SHA-256 per project or globally. And if an agent tries to read keys, `.env` or
+                credentials, Rig switches the prompt red and defaults the primary button to
+                <strong>Deny</strong> so prompt injections in files or web pages can't exfiltrate secrets.
+              </p>
+              <div class="acc-artifact">
+                <div class="mini-guard-row">
+                  <span class="guard-red-pill">⚠ Sensitive file: ~/.ssh/config — Primary action: Deny</span>
+                  <span class="guard-skill-pill">✓ 19 SHA-256 skills</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="acc-panel" data-acc="3">
+            <div class="acc-collapsed-spine"><span>04 · Phone &amp; Local AI</span></div>
+            <div class="acc-inner">
+              <div class="acc-top-row">
+                <span class="acc-num">04</span>
+                <span class="acc-corner-badge is-emerald">✓ E2EE Relay &amp; Ollama</span>
+              </div>
+              <h3>Offline local models &amp; your phone as a remote</h3>
+              <p>
+                Install free open weights (Qwen, Llama, Devstral, gpt-oss) in one click through
+                Ollama with upfront RAM and disk checks—zero accounts, 100% offline. Or pair the
+                Android app (or Rig on the web) to follow threads and approve edits on home Wi‑Fi
+                or away via an end-to-end encrypted relay.
+              </p>
+              <div class="acc-artifact">
+                <div class="relay-bridge">
+                  <span class="device-pill">MacBook · Ollama + 3 CLIs</span>
+                  <span class="packet-track"><span class="packet-dot"></span></span>
+                  <span class="device-pill approved">Android · E2EE paired ✓</span>
+                </div>
+              </div>
+            </div>
+          </article>
         </div>
       </section>
 
       <section id="agents" class="section">
-        <h2>Supported agents</h2>
-        <p class="sub">
-          Rig drives the agent you already use, with its own sign in. The setup guide in the app
-          shows what is installed and runs the command that fixes anything not ready.
-        </p>
+        <div class="section-header centered">
+          <h2>Eleven coding agents, one window.</h2>
+          <p class="sub">
+            Rig drives the agent you already use, with its own sign-in. On first launch, the setup
+            guide checks what is installed and runs any missing command for you.
+          </p>
+        </div>
+
+        <div class="hub-stage" aria-hidden="true">
+          <svg class="hub-wires" viewBox="0 0 920 320" preserveAspectRatio="xMidYMid meet">
+            <path class="wire" d="M460 160 C340 160, 270 64, 165 64" />
+            <path class="wire" d="M460 160 C390 120, 360 44, 320 44" />
+            <path class="wire" d="M460 160 C530 120, 560 44, 600 44" />
+            <path class="wire" d="M460 160 C580 160, 650 64, 755 64" />
+            <path class="wire" d="M460 160 L125 160" />
+            <path class="wire" d="M460 160 L795 160" />
+            <path class="wire" d="M460 160 C340 160, 270 258, 175 258" />
+            <path class="wire" d="M460 160 C390 200, 360 276, 330 276" />
+            <path class="wire" d="M460 160 C530 200, 560 276, 590 276" />
+            <path class="wire" d="M460 160 C580 160, 650 258, 745 258" />
+          </svg>
+
+          <div class="hub-core">
+            <img src="/icon.svg" alt="" width="54" height="54" />
+          </div>
+
+          <div class="hub-tile t1" data-hub-tile="0"><img src="/providers/claude.svg" alt="" width="20" height="20" /><span>Claude Code</span></div>
+          <div class="hub-tile t2" data-hub-tile="1"><img src="/providers/codex.svg" alt="" width="20" height="20" class="codex-sq" /><span>Codex</span></div>
+          <div class="hub-tile t3" data-hub-tile="2"><img src="/providers/gemini.svg" alt="" width="20" height="20" /><span>Gemini CLI</span></div>
+          <div class="hub-tile t4" data-hub-tile="3"><img src="/providers/agy.svg" alt="" width="20" height="20" /><span>Antigravity</span></div>
+          <div class="hub-tile t5" data-hub-tile="4"><img src="/providers/cursor.svg" alt="" width="20" height="20" class="inv-light" /><span>Cursor</span></div>
+          <div class="hub-tile t6" data-hub-tile="5"><img src="/providers/opencode.svg" alt="" width="20" height="20" class="inv-light" /><span>OpenCode</span></div>
+          <div class="hub-tile t7" data-hub-tile="6"><img src="/providers/grok.svg" alt="" width="18" height="18" class="inv-dark" /><span>Grok</span></div>
+          <div class="hub-tile t8" data-hub-tile="7"><img src="/providers/kiro.svg" alt="" width="18" height="18" class="inv-dark" /><span>Kiro</span></div>
+          <div class="hub-tile t9" data-hub-tile="8"><img src="/providers/pi.svg" alt="" width="18" height="18" /><span>Pi</span></div>
+          <div class="hub-tile t10" data-hub-tile="9"><img src="/providers/muse.svg" alt="" width="18" height="18" /><span>fx &amp; Muse</span></div>
+        </div>
+
+        <div class="table-controls">
+          <input
+            type="search"
+            id="agent-search"
+            class="search-input"
+            placeholder="Filter supported agents..."
+            aria-label="Filter supported agents"
+          />
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
               <tr><th>Agent</th><th>Install</th><th>Sign in</th></tr>
             </thead>
             <tbody>
-              <tr><td>Claude Code</td><td>Included with Rig</td><td><code>claude auth login</code>, an API key, Bedrock or Vertex</td></tr>
-              <tr><td>Codex</td><td><code>npm install -g @openai/codex</code></td><td><code>codex login</code></td></tr>
-              <tr><td>Gemini CLI</td><td><code>npm install -g @google/gemini-cli</code></td><td>Run <code>gemini</code> once, or set <code>GEMINI_API_KEY</code></td></tr>
-              <tr><td>OpenCode</td><td><code>npm install -g opencode-ai</code></td><td>Not needed for its free and local models</td></tr>
-              <tr><td>Cursor</td><td><code>curl https://cursor.com/install -fsS | bash</code></td><td><code>cursor-agent login</code></td></tr>
-              <tr><td>Pi</td><td><code>npm install -g @earendil-works/pi-coding-agent pi-acp</code></td><td>Run <code>pi</code> once</td></tr>
-              <tr><td>Kiro</td><td><code>curl -fsSL https://cli.kiro.dev/install | bash</code></td><td><code>kiro-cli login</code></td></tr>
-              <tr><td>fx</td><td><code>curl -fsSL https://fx.sh/setup.sh | bash</code></td><td><code>fx login</code></td></tr>
-              <tr><td>Grok</td><td><code>curl -fsSL https://x.ai/cli/install.sh | bash</code></td><td><code>grok login</code></td></tr>
-              <tr><td>Muse</td><td><code>curl -fsSL https://dev.meta.ai/install.sh | sh</code> and <code>npm install -g @brokkai/muse-acp</code></td><td>Run <code>muse</code> once</td></tr>
-              <tr><td>Antigravity</td><td><code>curl -fsSL https://antigravity.google/cli/install.sh | bash</code></td><td>Run <code>agy</code> once</td></tr>
+              <tr data-agent="claude code anthropic">
+                <td><span class="ag-cell"><img src="/providers/claude.svg" alt="" width="17" height="17" />Claude Code</span></td>
+                <td><span class="bundled-badge">Included with Rig</span></td>
+                <td><code>claude auth login</code>, an API key, Bedrock or Vertex</td>
+              </tr>
+              <tr data-agent="codex openai">
+                <td><span class="ag-cell"><img src="/providers/codex.svg" alt="" width="17" height="17" class="codex-sq" />Codex</span></td>
+                <td><span class="copy-inline"><code>npm install -g @openai/codex</code><button type="button" data-copy="npm install -g @openai/codex">Copy</button></span></td>
+                <td><code>codex login</code></td>
+              </tr>
+              <tr data-agent="gemini cli google">
+                <td><span class="ag-cell"><img src="/providers/gemini.svg" alt="" width="17" height="17" />Gemini CLI</span></td>
+                <td><span class="copy-inline"><code>npm install -g @google/gemini-cli</code><button type="button" data-copy="npm install -g @google/gemini-cli">Copy</button></span></td>
+                <td>Run <code>gemini</code> once, or set <code>GEMINI_API_KEY</code></td>
+              </tr>
+              <tr data-agent="opencode ollama free local">
+                <td><span class="ag-cell"><img src="/providers/opencode.svg" alt="" width="17" height="17" class="inv-light" />OpenCode</span></td>
+                <td><span class="copy-inline"><code>npm install -g opencode-ai</code><button type="button" data-copy="npm install -g opencode-ai">Copy</button></span></td>
+                <td>Not needed for its free and local models</td>
+              </tr>
+              <tr data-agent="cursor">
+                <td><span class="ag-cell"><img src="/providers/cursor.svg" alt="" width="17" height="17" class="inv-light" />Cursor</span></td>
+                <td><span class="copy-inline"><code>curl https://cursor.com/install -fsS | bash</code><button type="button" data-copy="curl https://cursor.com/install -fsS | bash">Copy</button></span></td>
+                <td><code>cursor-agent login</code></td>
+              </tr>
+              <tr data-agent="antigravity agy google">
+                <td><span class="ag-cell"><img src="/providers/agy.svg" alt="" width="17" height="17" />Antigravity</span></td>
+                <td><span class="copy-inline"><code>curl -fsSL https://antigravity.google/cli/install.sh | bash</code><button type="button" data-copy="curl -fsSL https://antigravity.google/cli/install.sh | bash">Copy</button></span></td>
+                <td>Run <code>agy</code> once</td>
+              </tr>
+              <tr data-agent="pi coding agent">
+                <td><span class="ag-cell"><img src="/providers/pi.svg" alt="" width="17" height="17" />Pi</span></td>
+                <td><span class="copy-inline"><code>npm install -g @earendil-works/pi-coding-agent pi-acp</code><button type="button" data-copy="npm install -g @earendil-works/pi-coding-agent pi-acp">Copy</button></span></td>
+                <td>Run <code>pi</code> once</td>
+              </tr>
+              <tr data-agent="kiro aws">
+                <td><span class="ag-cell"><img src="/providers/kiro.svg" alt="" width="17" height="17" class="inv-dark" />Kiro</span></td>
+                <td><span class="copy-inline"><code>curl -fsSL https://cli.kiro.dev/install | bash</code><button type="button" data-copy="curl -fsSL https://cli.kiro.dev/install | bash">Copy</button></span></td>
+                <td><code>kiro-cli login</code></td>
+              </tr>
+              <tr data-agent="fx">
+                <td><span class="ag-cell"><img src="/providers/fx.svg" alt="" width="17" height="17" class="inv-dark" />fx</span></td>
+                <td><span class="copy-inline"><code>curl -fsSL https://fx.sh/setup.sh | bash</code><button type="button" data-copy="curl -fsSL https://fx.sh/setup.sh | bash">Copy</button></span></td>
+                <td><code>fx login</code></td>
+              </tr>
+              <tr data-agent="grok xai">
+                <td><span class="ag-cell"><img src="/providers/grok.svg" alt="" width="17" height="17" class="inv-dark" />Grok</span></td>
+                <td><span class="copy-inline"><code>curl -fsSL https://x.ai/cli/install.sh | bash</code><button type="button" data-copy="curl -fsSL https://x.ai/cli/install.sh | bash">Copy</button></span></td>
+                <td><code>grok login</code></td>
+              </tr>
+              <tr data-agent="muse meta">
+                <td><span class="ag-cell"><img src="/providers/muse.svg" alt="" width="17" height="17" />Muse</span></td>
+                <td><span class="copy-inline"><code>curl -fsSL https://dev.meta.ai/install.sh | sh &amp;&amp; npm install -g @brokkai/muse-acp</code><button type="button" data-copy="curl -fsSL https://dev.meta.ai/install.sh | sh && npm install -g @brokkai/muse-acp">Copy</button></span></td>
+                <td>Run <code>muse</code> once</td>
+              </tr>
             </tbody>
           </table>
         </div>
         <p class="note">
-          Cursor can't ask before each action in headless mode, so Rig runs it read only unless you
-          switch the thread to auto approve.
+          Cursor can't ask before each action in headless mode, so Rig runs it read-only unless you
+          switch the thread to auto-approve.
         </p>
+      </section>
+
+      <section id="cleanup" class="section">
+        <div class="section-header">
+          <h2>Activity &amp; Clean up keep your Mac fast and spacious.</h2>
+          <p class="sub">
+            Activity tracks live CPU, memory and disk—and offers a guarded Quit button on runaway
+            apps (never touching system processes or Rig itself). Clean up scans safely and removes
+            only what you tick and confirm.
+          </p>
+        </div>
+
+        <div class="cleanup-grid">
+          <div class="cleanup-left-stack">
+            <div class="scan-card">
+              <div class="scan-top">
+                <div>
+                  <strong>Clean up scan</strong>
+                  <span>Tick or untick items to preview reclaimable space</span>
+                </div>
+                <em class="scan-readout" id="cleanup-total">32.1 GB</em>
+              </div>
+
+              <div class="scan-bar-track" aria-hidden="true">
+                <div class="scan-bar-fill" id="cleanup-bar"></div>
+              </div>
+
+              <div class="scan-rows">
+                <label class="scan-item">
+                  <input type="checkbox" checked data-gb="4.6" />
+                  <span><strong>Finished worktrees</strong> · branches stay intact</span>
+                  <em>4.6 GB</em>
+                </label>
+                <label class="scan-item">
+                  <input type="checkbox" checked data-gb="18.4" />
+                  <span><strong>Git-ignored builds &amp; deps</strong> · <code>node_modules</code>, <code>dist</code>, <code>target</code></span>
+                  <em>18.4 GB</em>
+                </label>
+                <label class="scan-item">
+                  <input type="checkbox" checked data-gb="9.1" />
+                  <span><strong>Developer caches</strong> · npm, Bun, Cargo, Gradle, Xcode, Docker</span>
+                  <em>9.1 GB</em>
+                </label>
+                <label class="scan-item">
+                  <input type="checkbox" data-gb="14.2" />
+                  <span><strong>Local models, Largest files &amp; Trash</strong> · unticked by default</span>
+                  <em>14.2 GB</em>
+                </label>
+              </div>
+
+              <div class="safety-check-card">
+                <div class="safety-head">
+                  <strong>Built-in safety checks</strong>
+                  <span>Re-verified before delete</span>
+                </div>
+                <div class="safety-row"><span>Dirty worktrees &amp; recent repos (&lt;14d)</span><em>Unticked ✓</em></div>
+                <div class="safety-row"><span>Folders an agent is actively working in</span><em>Locked ✓</em></div>
+                <div class="safety-row"><span>Git-tracked <code>build/</code> source dirs</span><em>Never offered ✓</em></div>
+                <div class="safety-row"><span>Symlinks outside home or projects</span><em>Blocked ✓</em></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cleanup-right-stack">
+            <div class="panel">
+              <p class="label">What it finds</p>
+              <ul class="reqs">
+                <li><strong>Finished worktrees.</strong> Folders Rig made for archived or deleted threads. Their branches stay, and an archived thread gets its folder back when you use it again.</li>
+                <li><strong>Your projects.</strong> Dependencies (<code>node_modules</code>, <code>.venv</code>, <code>Pods</code>) and build output (<code>.next</code>, <code>dist</code>, <code>target</code> and similar), but only folders Git ignores. A source folder that happens to be called <code>build</code> is never offered.</li>
+                <li><strong>Developer caches &amp; installers.</strong> npm, Bun, Yarn, pnpm, pip, uv, Go, Cargo, Gradle, Homebrew, CocoaPods, Xcode, Playwright, Electron, Docker prunables, and a <strong>Largest files</strong> tab for big videos and archives.</li>
+                <li><strong>The Trash</strong>, when macOS lets Rig read it, and <strong>local models</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <p class="label">How it stays safe</p>
+              <ul class="reqs">
+                <li>Only things that are rebuilt or downloaded again when needed are ticked for you.</li>
+                <li>Left unticked: worktrees with uncommitted changes, projects used in the last two weeks, the Trash, local models, Playwright browsers and the pnpm store.</li>
+                <li>A folder an agent is working in, or the folder Rig runs from, can't be removed.</li>
+                <li>Nothing goes until you confirm. Rig only removes what its own scan found, checks every path again, and never follows a link outside your home folder, Rig's data or your projects.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section id="download" class="section">
@@ -265,9 +889,9 @@
             <div>
               <h2>Download and install</h2>
               <ol class="steps">
-                <li>Download Rig for Mac (Apple Silicon) or the Windows preview. To follow along from elsewhere, add the Android app or open Rig on the web at app.rig.jeetstack.com in any browser.</li>
+                <li>Download Rig for Mac (Apple Silicon) or the Windows preview. To follow along from elsewhere, add the Android app or open Rig on the web at <a href="https://app.rig.jeetstack.com/">app.rig.jeetstack.com</a> in any browser.</li>
                 <li>On Mac, run one of the install commands, or open the DMG and drag Rig into Applications. If macOS can't verify the DMG, use Privacy and Security, then Open Anyway.</li>
-                <li>Follow the setup guide. It checks Git and each agent and runs install and sign in commands for you.</li>
+                <li>Follow the setup guide. It checks Git and each agent and runs install and sign-in commands for you.</li>
                 <li>Choose a project folder, pick an agent, and send your first request.</li>
               </ol>
               <p class="links">
@@ -278,11 +902,18 @@
                 <a href="https://github.com/github-bishwajeet/rigcode/releases">All releases</a>
               </p>
             </div>
+
             <div>
               <p class="label">Quickest install on Mac</p>
               <p class="hint">Either puts the latest Rig in Applications with no security prompt.</p>
-              <div class="cmd"><code><span>$</span> brew install --cask github-bishwajeet/rig/rig</code><button type="button" data-copy="brew install --cask github-bishwajeet/rig/rig" aria-label="Copy command">Copy</button></div>
-              <div class="cmd"><code><span>$</span> curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh</code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh" aria-label="Copy command">Copy</button></div>
+              <div class="cmd">
+                <code><span>$</span> brew install --cask github-bishwajeet/rig/rig</code>
+                <button type="button" data-copy="brew install --cask github-bishwajeet/rig/rig" aria-label="Copy command">Copy</button>
+              </div>
+              <div class="cmd">
+                <code><span>$</span> curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh</code>
+                <button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh" aria-label="Copy command">Copy</button>
+              </div>
               <p class="label">Requirements</p>
               <ul class="reqs">
                 <li>macOS 13 (Ventura) or later on Apple Silicon, or Windows 10 or later on x64 (preview)</li>
@@ -294,7 +925,7 @@
         </div>
       </section>
 
-      <section class="section prose">
+      <section id="faq" class="section prose">
         <h2>How Rig works</h2>
         <p>
           Rig starts a small local server inside the app and talks to each agent through its own
@@ -302,6 +933,7 @@
           Gemini CLI, OpenCode and others, and the Cursor command line. Every message, tool call and
           approval is saved in order, so the window can reconnect or restart without losing anything.
         </p>
+
         <h2>Free, local and open source</h2>
         <p>
           Rig is MIT licensed and free for everyone. Each agent uses your own account, so its normal
@@ -343,9 +975,9 @@
 
       <section class="section">
         <div class="final">
-          <p class="final-title">Your agents deserve a better window</p>
+          <p class="final-title">Your agents deserve a better window.</p>
           <p class="final-sub">Free, open source and local. Install Rig, pick an agent, and approve the first change.</p>
-          <div class="cta">
+          <div class="cta-row">
             <a class="btn primary" href="https://github.com/github-bishwajeet/rigcode/releases/latest">Get Rig</a>
             <a class="btn ghost" href="https://github.com/github-bishwajeet/rigcode">Star on GitHub</a>
           </div>

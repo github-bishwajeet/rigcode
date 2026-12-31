@@ -226,7 +226,9 @@ function searchMediaBySuffix(input: string): { path: string; contentType: string
   const home = homedir();
   const roots: [string, number][] = [
     [join(home, "Documents"), 5],
-    [join(home, "Documents", "Personal-Github"), 4],
+    [join(home, "Documents", "GitHub"), 4],
+    [join(home, "Developer"), 4],
+    [join(home, "Projects"), 4],
     [join(home, ".cursor", "projects"), 4],
     [join(home, ".t3", "projects"), 3],
     [join(home, "Desktop"), 3],
