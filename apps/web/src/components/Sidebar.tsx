@@ -80,7 +80,6 @@ import {
 } from "../lib/sidebar-layout";
 import { selectThread, set, showToast, useRig } from "../store";
 import { AddProject } from "./AddProject";
-import { BetaBadge } from "./BetaBadge";
 import { confirmAction } from "./confirm";
 import { IconButton } from "./IconButton";
 import { PullIndicator, refreshApp, usePullToRefresh } from "./mobile/PullToRefresh";
@@ -386,10 +385,7 @@ export function Sidebar() {
             className="-ml-1 flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-5 shrink-0" />
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <Wordmark className="h-2.5 min-w-0" />
-              <BetaBadge />
-            </span>
+            <Wordmark className="h-2.5 min-w-0" />
           </button>
         </div>
       </div>

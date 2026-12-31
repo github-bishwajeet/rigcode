@@ -525,14 +525,14 @@ export function SettingsPanel() {
                 label={
                   mobile
                     ? `Rig for ${nativeVersion ? "Android" : "phones"}${nativeVersion ? ` ${nativeVersion}` : ""}`
-                    : `Rig Beta${server?.version ? ` ${server.version}` : ""}`
+                    : `Rig${server?.version ? ` ${server.version}` : ""}`
                 }
                 hint={
                   mobile
                     ? server
                       ? `Your computer runs Rig ${server.version}.`
                       : "Connect to your computer to see its version."
-                    : "Beta build — updates download on their own."
+                    : "Updates download on their own."
                 }
               >
                 {desktop?.updates ? <UpdateCheckButton /> : null}

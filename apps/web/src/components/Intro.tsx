@@ -4,7 +4,6 @@ import { Progress } from "@/components/ui/progress";
 import { request } from "../lib/connection";
 import { desktop, type RuntimeState } from "../lib/desktop";
 import { showToast } from "../store";
-import { BetaBadge } from "./BetaBadge";
 import { Wordmark } from "./Wordmark";
 
 const SEEN = "rig.introSeen";
@@ -113,10 +112,7 @@ export function Intro() {
             alt=""
             className="size-20 drop-shadow-[0_8px_30px_rgba(34,211,238,0.25)]"
           />
-          <span className="flex items-baseline gap-2">
-            <Wordmark className="h-7 text-foreground" />
-            <BetaBadge />
-          </span>
+          <Wordmark className="h-7 text-foreground" />
           {mode !== "intro" && runtime && (
             <InstallStatus
               state={runtime}

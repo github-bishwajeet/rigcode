@@ -134,9 +134,10 @@ Conventions:
   commit, then push `main` and the tag.
 - Pick the version by what changed since the last tag (check the newest tag first; others may
   have released since): any new feature or change in behaviour bumps the minor version and resets
-  the patch (0.7.3 → 0.8.0); a release with only fixes bumps the patch (0.7.0 → 0.7.1). The
-  owner decides when to go to 1.0.0. Never number past the series (no 0.6.100). The Android
-  `versionCode` is a plain counter: add 1 every release.
+  the patch (1.2.3 → 1.3.0); a release with only fixes bumps the patch (1.3.0 → 1.3.1). A major
+  version (2.0.0) only when a release breaks existing setups or saved data, and only with the
+  owner's say. Never number past the series by hand (no 1.2.100). The Android `versionCode` is a
+  plain counter: add 1 every release.
 - The Skills page lists only reviewed skills (`apps/server/src/skills/sources.json`). To add one or
   move one to a newer upstream commit, read every file at that commit first, then run
   `node scripts/skills-pin.mjs` to record its file fingerprints in `catalog.ts`. Never edit

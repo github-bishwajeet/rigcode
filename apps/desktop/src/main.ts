@@ -152,7 +152,7 @@ function recordCrash(error: unknown) {
 process.on("uncaughtException", (error) => {
   recordCrash(error);
   log(`uncaught: ${error.stack ?? error.message}`);
-  if (app.isReady()) dialog.showErrorBox("Rig Beta", String(error.message ?? error));
+  if (app.isReady()) dialog.showErrorBox("Rig", String(error.message ?? error));
 });
 
 /** ~/.rigcode, moved over from ~/.loomcode (the app's old name) on first start. Mirrors
@@ -281,7 +281,7 @@ function createWindow() {
     height: 820,
     minWidth: 820,
     minHeight: 520,
-    title: "Rig Beta",
+    title: "Rig",
     backgroundColor: "#0a0a0a",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     trafficLightPosition: TRAFFIC_LIGHTS,
@@ -465,7 +465,7 @@ async function onServerCrash(env: NodeJS.ProcessEnv) {
   try {
     const opts: Electron.MessageBoxOptions = {
       type: "error",
-      title: "Rig Beta",
+      title: "Rig",
       message: "Rig's background server stopped unexpectedly.",
       detail: shortCrashDetail(recentLogs),
       buttons: ["Restart", "Quit"],
