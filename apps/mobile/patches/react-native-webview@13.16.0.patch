@@ -1,0 +1,47 @@
+diff --git a/node_modules/react-native-webview/.bun-tag-a149fe017fde1c71 b/.bun-tag-a149fe017fde1c71
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+index 07f73fd00a083ebf5a03bffaa7bbadbd1f648505..7cf8f9afd05e36f22aab7cfaf5c0e8f25fba0327 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+@@ -196,7 +196,7 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+     @Override
+     public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+ 
+-        if (ContextCompat.checkSelfPermission(this.mWebView.getThemedReactContext(), Manifest.permission.ACCESS_FINE_LOCATION)
++        if (ContextCompat.checkSelfPermission(this.mWebView.getThemedReactContext(), Manifest.permission.ACCESS_COARSE_LOCATION)
+                 != PackageManager.PERMISSION_GRANTED) {
+ 
+             /*
+@@ -205,7 +205,7 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+             geolocationPermissionCallback = callback;
+             geolocationPermissionOrigin = origin;
+ 
+-            requestPermissions(Collections.singletonList(Manifest.permission.ACCESS_FINE_LOCATION));
++            requestPermissions(Collections.singletonList(Manifest.permission.ACCESS_COARSE_LOCATION));
+ 
+         } else {
+             callback.invoke(origin, true, false);
+@@ -264,7 +264,7 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+             String permission = permissions[i];
+             boolean granted = grantResults[i] == PackageManager.PERMISSION_GRANTED;
+ 
+-            if (permission.equals(Manifest.permission.ACCESS_FINE_LOCATION)
++            if (permission.equals(Manifest.permission.ACCESS_COARSE_LOCATION)
+                     && geolocationPermissionCallback != null
+                     && geolocationPermissionOrigin != null) {
+ 
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+index 80c68034b193a47bedb56ca527352de9548e8ac6..2bfd2bd73192fc9895c8708434f703168fbd54c4 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+@@ -253,6 +253,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+             this.bridgeListener = new WebViewCompat.WebMessageListener() {
+               @Override
+               public void onPostMessage(@NonNull WebView view, @NonNull WebMessageCompat message, @NonNull Uri sourceOrigin, boolean isMainFrame, @NonNull JavaScriptReplyProxy replyProxy) {
++                // Rig: only the app's own page may use the bridge, never an iframe inside it.
++                if (!isMainFrame) return;
+                 RNCWebView.this.onMessage(message.getData(), sourceOrigin.toString());
+               }
+             };

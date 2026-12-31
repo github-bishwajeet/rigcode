@@ -84,6 +84,8 @@ type Calls = {
   account: [Record<string, never>, NativeAccount];
   signIn: [{ provider: "google" | "github" }, NativeAccount];
   signOut: [Record<string, never>, NativeAccount];
+  /** Deletes the signed-in Rig account (the Clerk user) and signs out. */
+  deleteAccount: [Record<string, never>, NativeAccount];
   /** A fresh Clerk JWT for the Mac (it accepts the linked account instead of a pairing code). */
   token: [Record<string, never>, string | null];
   /** Finds a Mac signed into the same account on this Wi‑Fi. */

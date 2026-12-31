@@ -1218,7 +1218,7 @@ function EventsTab() {
             "Use internet address instead"
           ) : (
             <>
-              <LocateFixed className="size-3.5" /> Use my precise location
+              <LocateFixed className="size-3.5" /> Use my location
             </>
           )}
         </button>

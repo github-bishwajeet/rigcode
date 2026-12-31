@@ -22,7 +22,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { findDesktopForAccount } from "./src/discover";
 import { ScanScreen } from "./src/screens/ScanScreen";
 import { tokenCache } from "./src/tokenCache";
-import { checkMobileUpdate, openMobileUpdate } from "./src/updates";
+import { checkMobileUpdate, distribution, openMobileUpdate } from "./src/updates";
 
 /**
  * Rig on the phone is the desktop UI itself: apps/web, built into the app (copied to
@@ -39,6 +39,9 @@ const OAUTH_REDIRECT = "ai.rigcode.mobile://callback";
 const VERSION = Constants.expoConfig?.version ?? "0.0.0";
 const WEB_UI =
   Platform.OS === "android" ? "file:///android_asset/web/index.html" : "web/index.html";
+/** The bundled UI's own files (on iOS, the app bundle's file:// folder). */
+const isOwnPage = (url: string) =>
+  url.startsWith(Platform.OS === "android" ? "file:///android_asset/web/" : "file://");
 
 type Account = { signedIn: boolean; userId: string | null; email: string | null };
 
@@ -48,11 +51,15 @@ type ClerkApi = {
   email?: string | null;
   getToken: (opts?: { skipCache?: boolean }) => Promise<string | null>;
   signOut: () => Promise<void>;
+  /** Deletes the Clerk user itself (Clerk's "users can delete their accounts" setting). */
+  deleteUser: () => Promise<void>;
   start: (which: "google" | "github") => Promise<void>;
 };
 
 export default function App() {
   useEffect(() => {
+    // The Play build never looks for updates itself (checkMobileUpdate is a no-op there too).
+    if (distribution === "play") return;
     void (async () => {
       const u = await checkMobileUpdate();
       if (u.available && u.url && u.version) {
@@ -89,6 +96,13 @@ function ShellWithClerk() {
     signOut: async () => {
       await signOut();
     },
+    deleteUser: async () => {
+      if (!user) throw new Error("Sign in again, then retry.");
+      if (!user.deleteSelfEnabled)
+        throw new Error("Account deletion is turned off. Delete it from rig.jeetstack.com.");
+      await user.delete();
+      await signOut().catch(() => {});
+    },
     start: async (which) => {
       await WebBrowser.warmUpAsync().catch(() => {});
       const made = Linking.createURL("callback", { scheme: "ai.rigcode.mobile" });
@@ -108,6 +122,22 @@ function ShellWithClerk() {
 type Call = { id: string; method: string; args: Record<string, unknown> };
 
 const isPairLink = (url: string) => /^(rigcode|ai\.rigcode\.mobile):\/\/pair/.test(url);
+
+/**
+ * Links that may leave the app: web pages and email. Anything else (intent:, content:, other
+ * apps' schemes, javascript:) is dropped, so a link in a thread can't start another app's screen.
+ */
+const isOpenableLink = (url: string) => /^(https?:\/\/|mailto:)/i.test(url);
+
+/**
+ * The bridge answers only Rig's own page, the bundled UI. On Android the event's url is the origin
+ * of the frame that posted: "null" for the file:// page (file pages get an opaque origin once
+ * allowFileAccessFromFileURLs is off), or a site's origin. Messages from iframes never get here
+ * (patches/react-native-webview drops them natively), and the main frame can only ever show the
+ * bundled UI (onShouldStartLoadWithRequest), so a web origin here means something is wrong.
+ */
+const fromOwnPage = (url: string | undefined) =>
+  url === "null" || (!!url && url.startsWith("file://"));
 
 function Shell({ clerk }: { clerk: ClerkApi | null }) {
   const web = useRef<WebView>(null);
@@ -193,8 +223,16 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
             }
           : null;
       },
+      deleteAccount: async () => {
+        const c = clerkRef.current;
+        if (!c?.isSignedIn) throw new Error("Sign in first.");
+        await c.deleteUser();
+        return settle(false);
+      },
       openUrl: async (args) => {
-        await Linking.openURL(String(args.url));
+        const url = String(args.url ?? "");
+        if (!isOpenableLink(url)) throw new Error("Rig only opens web and email links.");
+        await Linking.openURL(url);
         return true;
       },
       setStatusBar: async (args) => {
@@ -266,13 +304,18 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
     };
 
   const onMessage = (e: WebViewMessageEvent) => {
+    if (!fromOwnPage(e.nativeEvent.url)) {
+      console.warn(`Ignored a bridge call from ${e.nativeEvent.url}`);
+      return;
+    }
     let call: Call;
     try {
       call = JSON.parse(e.nativeEvent.data) as Call;
     } catch {
       return;
     }
-    const fn = handlers[call.method];
+    if (!call || typeof call.id !== "string" || typeof call.method !== "string") return;
+    const fn = Object.hasOwn(handlers, call.method) ? handlers[call.method] : undefined;
     if (!fn) return reply(call.id, false, `Unknown call ${call.method}`);
     fn(call.args ?? {}, call.id).then(
       (value) => {
@@ -357,11 +400,20 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         ref={web}
         source={{ uri: WEB_UI }}
         style={{ flex: 1, backgroundColor: bg }}
+        // Every navigation reaches onShouldStartLoadWithRequest below, which is the real allow-list.
+        // A narrower list here wouldn't be stricter: react-native-webview hands URLs that miss it
+        // straight to Linking.openURL, whatever their scheme.
         originWhitelist={["*"]}
+        // The UI is the bundled file:///android_asset/web/; nothing else is read from files. The
+        // page's own scripts, styles and fonts are classic same-folder loads (see
+        // scripts/build-android.mjs), so pages don't need to read other files or other sites.
         allowFileAccess
-        allowFileAccessFromFileURLs
-        allowUniversalAccessFromFileURLs
-        mixedContentMode="always"
+        allowFileAccessFromFileURLs={false}
+        allowUniversalAccessFromFileURLs={false}
+        // The page talks to the Mac over ws:// and loads its images over http://. A file:// page
+        // isn't "secure", so this blocks nothing Rig uses; it keeps https pages from pulling in
+        // http content if one ever loads.
+        mixedContentMode="never"
         domStorageEnabled
         javaScriptEnabled
         // The News page's Events tab asks where the phone is; Android asks the user first.
@@ -379,18 +431,22 @@ function Shell({ clerk }: { clerk: ClerkApi | null }) {
         onMessage={onMessage}
         onLoadEnd={() => {
           void SplashScreen.hideAsync().catch(() => {});
-          // Used once: a reloaded page mustn't pair again.
-          if (boot.pairLink) setBoot({ ...boot, pairLink: null });
+          // The page moves the old screens' pairing into its own storage as it starts, so the
+          // old copy can go (it was a plain AsyncStorage entry).
+          if (boot.legacyPair) void AsyncStorage.removeItem("rig.pair").catch(() => {});
+          // Both are used once: a reloaded page mustn't pair again.
+          if (boot.legacyPair || boot.pairLink) setBoot({ legacyPair: null, pairLink: null });
         }}
         onRenderProcessGone={restartWeb}
         onContentProcessDidTerminate={restartWeb}
         onShouldStartLoadWithRequest={(req) => {
           // The UI is the local file; links out (GitHub, docs) open in the browser.
-          if (req.url.startsWith("file://") || req.url.startsWith("about:")) return true;
-          void Linking.openURL(req.url);
+          if (isOwnPage(req.url) || req.url === "about:blank") return true;
+          if (isOpenableLink(req.url)) void Linking.openURL(req.url).catch(() => {});
           return false;
         }}
-        webviewDebuggingEnabled={__DEV__ || process.env.EXPO_PUBLIC_WEBVIEW_DEBUG === "1"}
+        // Only in development builds: a release build's page holds pairing secrets.
+        webviewDebuggingEnabled={__DEV__}
       />
       {scan ? (
         <View style={{ position: "absolute", inset: 0 }}>

@@ -1,0 +1,78 @@
+<!doctype html>
+<!--
+  Source of feature-graphic.png (1024x500, Google Play's feature graphic). Render it with:
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+    --user-data-dir="$(mktemp -d)" --window-size=1024,500 \
+    --screenshot=feature-graphic.png feature-graphic.html
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1024px;
+        height: 500px;
+        overflow: hidden;
+        background: #0a0a0a;
+        color: #fff;
+        font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      }
+      .wrap {
+        display: flex;
+        align-items: center;
+        gap: 56px;
+        height: 100%;
+        padding: 0 96px;
+        box-sizing: border-box;
+        background: radial-gradient(circle at 18% 50%, rgba(0, 113, 227, 0.28), transparent 46%);
+      }
+      svg {
+        width: 232px;
+        height: 232px;
+        flex: none;
+        border-radius: 52px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      h1 {
+        margin: 0;
+        font-size: 112px;
+        font-weight: 700;
+        letter-spacing: -3px;
+        line-height: 1;
+      }
+      p {
+        margin: 22px 0 0;
+        font-size: 36px;
+        line-height: 1.25;
+        color: #a1a1a6;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs>
+          <linearGradient id="mk" gradientUnits="userSpaceOnUse" x1="724" y1="300" x2="300" y2="724">
+            <stop offset="0" stop-color="#0071e3" />
+            <stop offset="0.5" stop-color="#0071e3" />
+            <stop offset="0.5" stop-color="#ffffff" />
+            <stop offset="1" stop-color="#ffffff" />
+          </linearGradient>
+        </defs>
+        <rect width="1024" height="1024" fill="#000000" />
+        <path
+          fill="url(#mk)"
+          fill-rule="evenodd"
+          d="M300 300H724V724H300Z M456 384H580V472H456Z M456 724V590L590 724Z M724 520L640 590L724 660Z"
+        />
+      </svg>
+      <div>
+        <h1>Rig</h1>
+        <p>Your coding agents, on your phone.</p>
+      </div>
+    </div>
+  </body>
+</html>
