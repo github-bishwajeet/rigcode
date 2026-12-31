@@ -24,6 +24,7 @@
     "doctor": "node scripts/check-node.mjs && bun run --cwd apps/server doctor",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "check": "bun run lint && bun run typecheck && bun run test",
     "lint": "biome check .",
     "format": "biome check --write .",
     "site:deploy": "node scripts/deploy-site.mjs"

@@ -1,6 +1,8 @@
 # Builds and publishes a Rig release when a version tag is pushed:
 #
-#   git tag v0.6.84 && git push origin v0.6.84
+#   (after the release pull request is merged) git pull && git tag v1.6.1 && git push origin v1.6.1
+#
+# The gate job refuses a tag that isn't on main or whose commit didn't pass CI.
 #
 # Release notes come from docs/releases/<version>.md, or the tagged commit's message if there's
 # no file. Run it by hand (Actions → Release → Run workflow) to build everything without
@@ -28,8 +30,35 @@ env:
   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
 
 jobs:
+  # A release is only built from a commit that's on main and passed CI there: every change
+  # reaches main through a pull request whose checks passed, and the tag goes on that commit.
+  gate:
+    name: Tagged commit is on main and passed CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "push" ]; then echo "Manual run: no publish, no gate."; exit 0; fi
+          status=$(gh api "repos/$REPO/compare/main...$SHA" -q .status)
+          case "$status" in identical|behind) ;; *) echo "::error::$SHA isn't on main ($status). Merge the pull request first, then tag the merge commit."; exit 1;; esac
+          for i in $(seq 1 60); do
+            c=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=Lint,%20typecheck,%20test" -q '[.check_runs[] | .conclusion // "pending"] | first // "missing"')
+            case "$c" in success) echo "CI passed on $SHA"; exit 0;; pending|missing) sleep 20;; *) echo "::error::CI on $SHA is $c"; exit 1;; esac
+          done
+          echo "::error::CI on $SHA didn't finish in 20 minutes"; exit 1
+
   android:
     name: Android
+    needs: gate
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 45
@@ -84,6 +113,7 @@ jobs:
 
   desktop:
     name: Mac and Windows, then publish
+    needs: gate
     # Not "needs: android": the Mac machine is often the slow part to get, so this starts at the
     # same time and only waits for the APK right before publishing.
     runs-on: macos-latest

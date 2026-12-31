@@ -510,17 +510,20 @@ function startServer(env: NodeJS.ProcessEnv): Promise<number> {
     };
     child.stdout?.on("data", onOutput);
     child.stderr?.on("data", onOutput);
-    child.on("message", (msg: { type: string; port?: number; message?: string; localKey?: string }) => {
-      writer.onServerMessage(msg);
-      if (msg.type === "ready" && msg.port && !settled) {
-        settled = true;
-        localKey = msg.localKey ?? null;
-        resolve(msg.port);
-      } else if (msg.type === "fatal" && !settled) {
-        settled = true;
-        reject(new Error(msg.message ?? "Rig server failed to start"));
-      }
-    });
+    child.on(
+      "message",
+      (msg: { type: string; port?: number; message?: string; localKey?: string }) => {
+        writer.onServerMessage(msg);
+        if (msg.type === "ready" && msg.port && !settled) {
+          settled = true;
+          localKey = msg.localKey ?? null;
+          resolve(msg.port);
+        } else if (msg.type === "fatal" && !settled) {
+          settled = true;
+          reject(new Error(msg.message ?? "Rig server failed to start"));
+        }
+      },
+    );
     child.on("error", (type, location) => log(`server error: ${type} at ${location}`));
     child.on("exit", (code) => {
       if (server === child) server = null;

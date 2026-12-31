@@ -109,19 +109,19 @@ release list and offers the new APK.
 On first launch a setup guide checks each agent, runs the install and sign-in commands for you,
 and turns each one green as soon as it works.
 
-| Agent           | Install                                                                                     | Sign in                                         | Before each action        |
-| --------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------- |
-| **Claude Code** | downloaded by Rig                                                                           | `claude auth login`, API key, Bedrock or Vertex | Ask first or Auto-approve |
-| **Codex**       | `npm install -g @openai/codex`                                                              | `codex login`                                   | Ask first or Auto-approve |
-| **Gemini CLI**  | `npm install -g @google/gemini-cli`                                                         | run `gemini` once, or `GEMINI_API_KEY`          | Ask first or Auto-approve |
-| **OpenCode**    | `npm install -g opencode-ai`                                                                | none needed for free and local models           | Ask first or Auto-approve |
-| **Cursor**      | `curl https://cursor.com/install -fsS \| bash`                                              | `cursor-agent login`                            | Read-only or Auto-approve |
-| **Pi**          | `npm install -g @earendil-works/pi-coding-agent pi-acp`                                     | run `pi` and use `/login`, or an API key        | Ask first or Auto-approve |
-| **Kiro**        | `curl -fsSL https://cli.kiro.dev/install \| bash`                                           | `kiro-cli login`                                | Ask first or Auto-approve |
-| **fx**          | `curl -fsSL https://fx.sh/setup.sh \| bash`                                                 | `fx login`                                      | Ask first or Auto-approve |
-| **Grok**        | `curl -fsSL https://x.ai/cli/install.sh \| bash`                                            | `grok login`                                    | Ask first or Auto-approve |
+| Agent           | Install                                                                                    | Sign in                                         | Before each action        |
+| --------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------- |
+| **Claude Code** | downloaded by Rig                                                                          | `claude auth login`, API key, Bedrock or Vertex | Ask first or Auto-approve |
+| **Codex**       | `npm install -g @openai/codex`                                                             | `codex login`                                   | Ask first or Auto-approve |
+| **Gemini CLI**  | `npm install -g @google/gemini-cli`                                                        | run `gemini` once, or `GEMINI_API_KEY`          | Ask first or Auto-approve |
+| **OpenCode**    | `npm install -g opencode-ai`                                                               | none needed for free and local models           | Ask first or Auto-approve |
+| **Cursor**      | `curl https://cursor.com/install -fsS \| bash`                                             | `cursor-agent login`                            | Read-only or Auto-approve |
+| **Pi**          | `npm install -g @earendil-works/pi-coding-agent pi-acp`                                    | run `pi` and use `/login`, or an API key        | Ask first or Auto-approve |
+| **Kiro**        | `curl -fsSL https://cli.kiro.dev/install \| bash`                                          | `kiro-cli login`                                | Ask first or Auto-approve |
+| **fx**          | `curl -fsSL https://fx.sh/setup.sh \| bash`                                                | `fx login`                                      | Ask first or Auto-approve |
+| **Grok**        | `curl -fsSL https://x.ai/cli/install.sh \| bash`                                           | `grok login`                                    | Ask first or Auto-approve |
 | **Muse**        | `curl -fsSL https://dev.meta.ai/install.sh \| sh`, then `npm install -g @brokkai/muse-acp` | run `muse` once                                 | Ask first or Auto-approve |
-| **Antigravity** | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`                              | run `agy` once                                  | Ask first or Auto-approve |
+| **Antigravity** | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`                             | run `agy` once                                  | Ask first or Auto-approve |
 
 New threads start in **Ask first**. Cursor's headless mode can't ask before each action, so in
 Ask first Rig runs it read-only unless you switch the thread to Auto-approve. Change the default
