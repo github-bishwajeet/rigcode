@@ -2,7 +2,22 @@ import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 
-const LATEST = "https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json";
+/**
+ * Which build this is: "play" for the Google Play build (`scripts/build-android.mjs --play`),
+ * "github" for the APK on GitHub releases. Babel inlines the variable at build time.
+ */
+export const distribution: "play" | "github" =
+  process.env.EXPO_PUBLIC_RIG_DISTRIBUTION === "play" ? "play" : "github";
+
+/**
+ * The APK from GitHub checks the release feed and offers the next APK. The Play build never does:
+ * Play updates it, and Play doesn't allow apps that download their own updates. The feed address
+ * is left out of that build entirely (the build script checks the bundle for it).
+ */
+const LATEST =
+  process.env.EXPO_PUBLIC_RIG_DISTRIBUTION === "play"
+    ? null
+    : "https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json";
 
 type MobileAsset = {
   version: string;
@@ -44,6 +59,7 @@ export async function checkMobileUpdate(): Promise<{
   version?: string;
   url?: string;
 }> {
+  if (!LATEST) return { available: false };
   try {
     const res = await fetch(LATEST, { headers: { Accept: "application/json" } });
     if (!res.ok) return { available: false };
