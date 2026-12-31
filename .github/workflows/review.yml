@@ -3,6 +3,10 @@
 #
 # Secrets (Actions and Dependabot): RIG_APP_PRIVATE_KEY, the rig-code app's key, and
 # AWS_BEARER_TOKEN_BEDROCK for Claude. PRs from forks don't get secrets, so they aren't reviewed here.
+#
+# Claude reviews with only a read-only token in the step (and review-pr.mjs keeps even that out
+# of Claude's environment). The app token that can approve is made after the review, for the
+# posting step alone, and can only write pull request reviews and read checks.
 name: Review
 
 on:
@@ -20,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   review:
@@ -31,33 +36,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/create-github-app-token@v3
-        id: app
-        with:
-          app-id: 6329474
-          private-key: ${{ secrets.RIG_APP_PRIVATE_KEY }}
-
       # The base branch, never the PR's files: nothing from the PR runs in this job.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref || 'main' }}
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
 
       - name: Review
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          # Read-only (the job's permissions), to read the PR. Claude itself doesn't get it.
+          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
           CLAUDE_CODE_USE_BEDROCK: "1"
           AWS_REGION: us-east-1
           AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
           ANTHROPIC_MODEL: us.anthropic.claude-opus-5-5
-        run: node scripts/review-pr.mjs
+        run: node scripts/review-pr.mjs --review "$RUNNER_TEMP/review.json"
+
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          app-id: 6329474
+          private-key: ${{ secrets.RIG_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-checks: read
+
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: node scripts/review-pr.mjs --post "$RUNNER_TEMP/review.json"

@@ -3,6 +3,7 @@ import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 
 const LATEST = "https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json";
+const RELEASE_DOWNLOADS = "https://github.com/github-bishwajeet/rigcode/releases/download/";
 
 type MobileAsset = {
   version: string;
@@ -50,6 +51,9 @@ export async function checkMobileUpdate(): Promise<{
     const manifest = (await res.json()) as Manifest;
     const asset = Platform.OS === "ios" ? manifest.mobile?.ios : manifest.mobile?.android;
     if (!asset?.url || !asset.version) return { available: false };
+    // Only Rig's own release downloads. (Android itself refuses an update that isn't signed
+    // with the installed app's key, so a feed can't swap the app; it can only point elsewhere.)
+    if (!asset.url.startsWith(RELEASE_DOWNLOADS)) return { available: false };
     if (cmp(asset.version, currentVersion()) <= 0) return { available: false };
     return { available: true, version: asset.version, url: asset.url };
   } catch {

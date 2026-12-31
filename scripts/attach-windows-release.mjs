@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releaseKey, signFeed } from "./update-sign.mjs";
 
 const REPO = "github-bishwajeet/rigcode";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,6 +46,7 @@ if (!existsSync(manifestPath)) {
   process.exit(1);
 }
 
+const signingKey = releaseKey();
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const version = manifest.version;
 const tag = tagFlag ?? `v${version}`;
@@ -63,9 +65,17 @@ manifest.windows = {
   arch,
 };
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+// The desktop app only trusts a signed feed (scripts/update-sign.mjs).
+const signature = signFeed(manifestPath, signingKey);
 
 console.log(`  windows  ${(size / 1e6).toFixed(1)} MB  sha256 ${sha256.slice(0, 12)}…`);
-execFileSync("gh", ["release", "upload", tag, dest, manifestPath, "--repo", REPO, "--clobber"], {
+// The zip first, then the feed and its signature, so the feed never points at a missing file.
+execFileSync("gh", ["release", "upload", tag, dest, "--repo", REPO, "--clobber"], {
   stdio: "inherit",
 });
+execFileSync(
+  "gh",
+  ["release", "upload", tag, manifestPath, signature, "--repo", REPO, "--clobber"],
+  { stdio: "inherit" },
+);
 console.log(`✔ Uploaded ${assetName} to ${tag} and refreshed latest.json`);

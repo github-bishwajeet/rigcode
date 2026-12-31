@@ -33,6 +33,7 @@ import {
 import { LOCAL_KEY, removeLocalKeyFile, writeLocalKeyFile } from "./local-key.js";
 import { Orchestrator } from "./orchestrator.js";
 import { ensurePairingFile, listenHost } from "./pairing.js";
+import { hasParent, onParentMessage, sendToParent } from "./parent.js";
 import {
   agyProvider,
   fxProvider,
@@ -78,7 +79,7 @@ function lockDown(dir: string) {
 type ParentMessage =
   | { type: "ready"; port: number; localKey: string }
   | { type: "fatal"; message: string };
-const tellParent = (msg: ParentMessage) => process.send?.(msg);
+const tellParent = (msg: ParentMessage) => sendToParent(msg);
 
 // 0. Rig used to be called Loom: move ~/.loomcode over before anything writes the data folder.
 if (migrateDefaultDataDir()) log("Moved your data from ~/.loomcode to ~/.rigcode");
@@ -204,20 +205,21 @@ if (cloudConfig) {
   cloud.start();
   orchestrator.cloud = cloud;
   // The desktop app says when the computer is about to sleep or quit: snapshot right away.
-  process.on("message", (msg: { type?: string }) => {
+  onParentMessage((raw) => {
+    const msg = raw as { type?: string } | null;
     if (msg?.type === "sleep") void cloud.syncAll("sleep").catch(() => {});
   });
 }
 // Writing help: the desktop app asks for the text to put in a field in another app.
 {
   const writer = new Writer(providers);
-  process.on("message", (raw: unknown) => {
+  onParentMessage((raw) => {
     const msg = raw as WriterIpc;
     if (msg?.type === "writer.cancel") writer.cancel(msg.id);
     if (msg?.type !== "writer.write") return;
     const parsed = WriterRequest.safeParse(msg.request);
     const reply = (r: Omit<Extract<WriterIpc, { type: "writer.result" }>, "type" | "id">) =>
-      process.send?.({ type: "writer.result", id: msg.id, ...r } satisfies WriterIpc);
+      sendToParent({ type: "writer.result", id: msg.id, ...r } satisfies WriterIpc);
     if (!parsed.success) return reply({ error: "Bad request" });
     writer.write(msg.id, parsed.data).then(
       (r) => reply(r),
@@ -271,14 +273,14 @@ try {
 writeServerFile(port);
 // The window's key (local-key.ts): the desktop app gets it here; anything else on this computer
 // (`bun dev`'s Vite, `bun start` in a browser) from a file only this user can read.
-if (!process.send) writeLocalKeyFile();
+if (!hasParent()) writeLocalKeyFile();
 tellParent({ type: "ready", port, localKey: LOCAL_KEY });
 log(
   `Server ready on http://127.0.0.1:${port} (bind ${host}${pairing.enabled ? ", mobile pairing on" : ""}${fake ? ", simulated providers" : ""}, data: ${dir})`,
 );
 // Not the desktop app: the browser gets the window's key from the link (it moves it out of the
 // address bar). The desktop app opens its own window with the key.
-if (serveWeb && !process.send) log(`Open Rig: http://127.0.0.1:${port}/#key=${LOCAL_KEY}`);
+if (serveWeb && !hasParent()) log(`Open Rig: http://127.0.0.1:${port}/#key=${LOCAL_KEY}`);
 if (pairing.enabled)
   log("Mobile clients: scan the pairing code in Settings → Mobile (end-to-end encrypted on Wi‑Fi)");
 

@@ -18,6 +18,16 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { app } from "electron";
+import {
+  isHttps,
+  isSafeBundlePath,
+  isSafeFileName,
+  isSafeLinkTarget,
+  isVersion,
+  signatureUrl,
+  UPDATE_PUBLIC_KEY,
+  verifyFeed,
+} from "./feed";
 
 const run = promisify(execFile);
 
@@ -100,9 +110,67 @@ export type UpdateState =
   | { status: "unsupported"; version: string; reason: string; url: string }
   | { status: "error"; message: string };
 
+/** A test feed, for development only: a packaged Rig never takes its updates from elsewhere. */
+const TEST_FEED = app.isPackaged ? undefined : process.env.RIG_UPDATE_FEED;
 const FEED =
-  process.env.RIG_UPDATE_FEED ??
-  "https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json";
+  TEST_FEED ?? "https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json";
+/** In development, a test feed may be signed with a test key. */
+const PUBLIC_KEY = (!app.isPackaged && process.env.RIG_UPDATE_PUBLIC_KEY) || UPDATE_PUBLIC_KEY;
+
+/**
+ * Downloads the feed and its signature and returns the feed only if Rig's release key signed it.
+ * Exported for tests.
+ */
+export async function fetchSignedFeed(
+  feed: string,
+  publicKey: string,
+  get: typeof fetch = fetch,
+): Promise<Manifest> {
+  const headers = { "cache-control": "no-cache" };
+  const [res, sig] = await Promise.all([
+    get(feed, { headers }),
+    get(signatureUrl(feed), { headers }),
+  ]);
+  if (!res.ok) throw new Error(`Update check failed (${res.status})`);
+  const body = new Uint8Array(await res.arrayBuffer());
+  // A release without a signature, or a signature that doesn't match, is never installed.
+  if (!sig.ok || !verifyFeed(body, await sig.text(), publicKey))
+    throw new Error("The update information isn't signed by Rig. Try again later.");
+  return checkManifest(JSON.parse(Buffer.from(body).toString("utf8")) as Manifest);
+}
+
+/**
+ * Rejects a feed whose paths or links could reach outside the app bundle or the download folder,
+ * or whose downloads aren't https. Run before anything is joined, deleted or fetched.
+ */
+export function checkManifest(
+  m: Manifest,
+  platform: NodeJS.Platform = process.platform,
+  // Development test feeds may serve from this computer over plain http.
+  allowLoopbackHttp = !!TEST_FEED,
+): Manifest {
+  const bad = (what: string) => new Error(`The update information is invalid (${what})`);
+  const secure = (url: unknown) =>
+    isHttps(url) ||
+    (allowLoopbackHttp && typeof url === "string" && /^http:\/\/127\.0\.0\.1[:/]/.test(url));
+  if (!m || typeof m !== "object") throw bad("not an object");
+  if (platform === "win32") {
+    if (m.windows && (!isVersion(m.windows.version) || !secure(m.windows.url)))
+      throw bad("windows");
+    return m;
+  }
+  if (!isVersion(m.version)) throw bad("version");
+  if (!secure(m.url)) throw bad("url");
+  if (m.packs !== undefined && !Array.isArray(m.packs)) throw bad("packs");
+  if (m.files !== undefined && !Array.isArray(m.files)) throw bad("files");
+  for (const p of m.packs ?? [])
+    if (!isSafeFileName(p.file) || !secure(p.url) || !/^[0-9a-f]{64}$/.test(p.sha256))
+      throw bad(`pack ${String(p.name)}`);
+  for (const f of m.files ?? [])
+    if (!isSafeBundlePath(f.p) || (f.k === "l" && !isSafeLinkTarget(f.p, f.t)))
+      throw bad(`file ${String(f.p).slice(0, 80)}`);
+  return m;
+}
 const RELEASES = "https://github.com/github-bishwajeet/rigcode/releases/latest";
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 
@@ -144,7 +212,7 @@ export class Updater {
   ) {}
 
   get enabled() {
-    return currentBundle() !== null || isPackagedWindows() || !!process.env.RIG_UPDATE_FEED;
+    return currentBundle() !== null || isPackagedWindows() || !!TEST_FEED;
   }
 
   start() {
@@ -169,9 +237,7 @@ export class Updater {
     const quiet = this.state.status === "idle" || this.state.status === "current";
     if (!quiet) this.set({ status: "checking" });
     try {
-      const res = await fetch(FEED, { headers: { "cache-control": "no-cache" } });
-      if (!res.ok) throw new Error(`Update check failed (${res.status})`);
-      const m = (await res.json()) as Manifest;
+      const m = await fetchSignedFeed(FEED, PUBLIC_KEY);
       if (isPackagedWindows()) return this.offerWindowsDownload(m);
       if (!m.version || !m.url || !/^[0-9a-f]{64}$/.test(m.sha256))
         throw new Error("The update information is incomplete");
@@ -221,8 +287,7 @@ export class Updater {
   /** Reasons Rig can't replace itself, so the UI can offer the download page instead. */
   private async cannotInstall(): Promise<string | null> {
     const bundle = currentBundle();
-    if (!bundle)
-      return process.env.RIG_UPDATE_FEED ? null : "Updates work in the packaged app only";
+    if (!bundle) return TEST_FEED ? null : "Updates work in the packaged app only";
     if (bundle.includes("/AppTranslocation/"))
       return "Move Rig to your Applications folder to get updates automatically";
     if (bundle.startsWith("/Volumes/"))
@@ -278,6 +343,8 @@ export class Updater {
     sha: string,
     progress: (bytes: number) => void,
   ): Promise<void> {
+    // The feed was checked already (checkManifest); this keeps every download path honest.
+    if (app.isPackaged && !isHttps(url)) throw new Error("Updates download over https only");
     const res = await fetch(url);
     if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
     const hash = createHash("sha256");
@@ -324,6 +391,8 @@ export class Updater {
    */
   private async applyPacks(m: Manifest, bundle: string, work: string, staged: string) {
     const files = m.files as ManifestFile[];
+    // checkManifest already refused these; never delete or write outside the copy regardless.
+    for (const f of files) if (!isSafeBundlePath(f.p)) throw new Error(`Unsafe path ${f.p}`);
     const needed: Pack[] = [];
     for (const p of m.packs as Pack[])
       if (
@@ -382,7 +451,7 @@ if mv "$APP" "$OLD" && mv "$NEW" "$APP"; then
 else
   [ -d "$APP" ] || mv "$OLD" "$APP"
 fi
-${relaunch && !process.env.RIG_UPDATE_FEED ? 'open "$APP"' : ""}
+${relaunch && !TEST_FEED ? 'open "$APP"' : ""}
 rm -rf ${q(dirname(this.staged.app))}
 `,
       { mode: 0o755 },

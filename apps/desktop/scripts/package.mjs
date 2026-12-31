@@ -25,6 +25,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
 import { packager } from "@electron/packager";
 import { build } from "esbuild";
 import { buildPacks } from "./packs.mjs";
@@ -182,17 +183,19 @@ const runtimeSpec = {
     version: claudeVersion,
     sha256: claudeSha,
     size: readFileSync(claudeBin).length,
+    // Either way the binary must match the sha256 above, so a source can only fail, never swap it.
     sources: [
       {
-        // Published once per Claude version by scripts/release.mjs, in its own release.
+        // Anthropic's own npm package: the binary straight from its publisher.
+        url: `https://registry.npmjs.org/${sdkName}/-/${sdkName.split("/")[1]}-${claudeVersion}.tgz`,
+        path: `package/${claudeBinName}`,
+      },
+      {
+        // Fallback for networks that block the npm registry: the same binary, published once
+        // per Claude version by scripts/release.mjs in its own release.
         url: `https://github.com/github-bishwajeet/rigcode/releases/download/claude-${claudeVersion}/${claudeArchiveName}`,
         path: claudeBinName,
         size: readFileSync(cachedArchive).length,
-      },
-      {
-        // Fallback: the same binary from Anthropic's npm package.
-        url: `https://registry.npmjs.org/${sdkName}/-/${sdkName.split("/")[1]}-${claudeVersion}.tgz`,
-        path: `package/${claudeBinName}`,
       },
     ],
   },
@@ -250,6 +253,30 @@ const [outDir] = await packager({
     NSLocationUsageDescription: "Rig shows upcoming events near you on the News page.",
     NSLocationWhenInUseUsageDescription: "Rig shows upcoming events near you on the News page.",
   },
+});
+
+// Electron's fuses, flipped in the binary before it's signed (macOS) or zipped (Windows).
+// Asar stays off (so EmbeddedAsarIntegrityValidation and OnlyLoadAppFromAsar do too): the server,
+// node-pty's spawn-helper and the native helpers run straight from disk, the self-updater swaps
+// individual files (src/updater.ts), and with only an ad-hoc signature the asar hash in Info.plist
+// can be recomputed by anyone who can write to the app anyway. Revisit with a Developer ID.
+step("Setting Electron fuses");
+await flipFuses(platform === "darwin" ? join(outDir, "Rig.app") : join(outDir, "Rig.exe"), {
+  version: FuseVersion.V1,
+  // Nothing may run scripts as Rig (and borrow its macOS permissions): the server runs in a
+  // utility process instead of `ELECTRON_RUN_AS_NODE=1 Rig server.mjs`.
+  [FuseV1Options.RunAsNode]: false,
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false,
+  // Windows encrypts cookies with DPAPI, silently. On macOS the key lives in the Keychain, and
+  // with only an ad-hoc signature every update looks like a new app, so macOS would ask for the
+  // password after each one. Turn it on for macOS together with Developer ID signing; it can't
+  // be turned off again afterwards without losing the saved sign-in.
+  [FuseV1Options.EnableCookieEncryption]: platform !== "darwin",
+  // Rig never loads file:// pages.
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
+  // macOS is signed again below; the Windows build isn't signed.
+  resetAdHocDarwinSignature: false,
 });
 
 const base = `https://github.com/github-bishwajeet/rigcode/releases/download/v${pkg.version}`;

@@ -77,6 +77,10 @@ export class Terminals {
       cols,
       rows,
       cwd,
+      // node-pty's own conpty.dll (shipped in its prebuilds). Without it, closing a terminal
+      // forks a helper script with Rig's executable, which needs the RunAsNode fuse the desktop
+      // app turns off (apps/desktop/scripts/package.mjs).
+      ...(win ? { useConptyDll: true } : {}),
       env: {
         ...shellEnv(),
         TERM: "xterm-256color",

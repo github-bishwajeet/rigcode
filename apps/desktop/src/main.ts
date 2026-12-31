@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, fork } from "node:child_process";
+import { execFile } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
@@ -25,7 +25,10 @@ import {
   Menu,
   nativeTheme,
   powerMonitor,
+  session,
   shell,
+  type UtilityProcess,
+  utilityProcess,
 } from "electron";
 import { locate } from "./location";
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
@@ -34,6 +37,14 @@ import { Updater, type UpdateState } from "./updater";
 import { WritingHelp } from "./writer";
 
 const isDev = !app.isPackaged;
+// A packaged Rig never opens a debugging port (its fuses already ignore --inspect and
+// NODE_OPTIONS), so nothing can drive its pages from outside.
+if (
+  !isDev &&
+  (app.commandLine.hasSwitch("remote-debugging-port") ||
+    app.commandLine.hasSwitch("remote-debugging-pipe"))
+)
+  app.exit(1);
 /**
  * The macOS window buttons, centred on the UI's 52px title bar (web: .titlebar, h-[52px]). Their
  * right end stays left of the 84px the title bars leave free (web: .titlebar-mac-inset).
@@ -82,6 +93,48 @@ function attachOauthGuards(contents: Electron.WebContents) {
   contents.on("will-navigate", guard);
   // A Rig page that redirects elsewhere mustn't take the bridge with it either.
   contents.on("will-redirect", guard);
+}
+
+/**
+ * The IPC bridge answers Rig's own pages only. The windows can't leave Rig's origin
+ * (attachOauthGuards), but a frame from anywhere else must not reach the bridge either way.
+ */
+function handleFromRig(
+  channel: string,
+  listener: (e: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+) {
+  ipcMain.handle(channel, (e, ...args: unknown[]) => {
+    const url = e.senderFrame?.url;
+    if (!url || !isRigOrigin(url)) {
+      log(`refused ${channel} from ${url ? new URL(url).origin : "a closed frame"}`);
+      return null;
+    }
+    return listener(e, ...args);
+  });
+}
+
+/**
+ * What Rig's pages may use: notifications, copying, a video's full screen button, and the
+ * microphone (audio only) for voice input. Everything else (camera, location, USB, MIDI…) and
+ * every other origin is refused without asking.
+ */
+const RIG_PERMISSIONS = new Set([
+  "notifications",
+  "clipboard-sanitized-write",
+  "fullscreen",
+  "media",
+]);
+
+function guardPermissions(s: Electron.Session) {
+  s.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const audioOnly =
+      permission !== "media" ||
+      ("mediaTypes" in details && (details.mediaTypes ?? []).every((t) => t === "audio"));
+    callback(RIG_PERMISSIONS.has(permission) && audioOnly && isRigOrigin(details.requestingUrl));
+  });
+  s.setPermissionCheckHandler(
+    (_wc, permission, origin) => RIG_PERMISSIONS.has(permission) && isRigOrigin(origin),
+  );
 }
 
 function registerRigProtocol() {
@@ -211,13 +264,15 @@ const updater = new Updater(
     });
   },
 );
-let server: ChildProcess | null = null;
+let server: UtilityProcess | null = null;
 /** Writing help in other apps' text fields (src/writer.ts). */
 const writer = new WritingHelp(
   dataDir,
   (msg) => {
     try {
-      return server?.send?.(msg) ?? false;
+      if (!server) return false;
+      server.postMessage(msg);
+      return true;
     } catch {
       return false;
     }
@@ -427,21 +482,26 @@ async function loadWhenReady(url: string, attempts = 60) {
   dialog.showErrorBox("Rig", `Could not load ${url}. Is \`bun dev\` running?`);
 }
 
-/** Starts the bundled Rig server using Electron's own Node runtime. */
+/**
+ * Starts the bundled Rig server in an Electron utility process: Electron's own Node, without the
+ * ELECTRON_RUN_AS_NODE switch (that fuse is off in packaged builds, so nothing else can run
+ * arbitrary scripts as Rig and borrow its macOS permissions). The server talks back over
+ * `process.parentPort` (apps/server/src/parent.ts).
+ */
 function startServer(env: NodeJS.ProcessEnv): Promise<number> {
   const appDir = app.getAppPath();
   return new Promise((resolve, reject) => {
-    const child = fork(join(appDir, "server", "index.mjs"), [], {
+    const child = utilityProcess.fork(join(appDir, "server", "index.mjs"), [], {
       cwd: appDir,
+      serviceName: "Rig Server",
       env: {
         ...env,
-        ELECTRON_RUN_AS_NODE: "1",
         RIG_SERVE_WEB: "1",
         RIG_WEB_DIR: join(appDir, "web"),
         RIG_DATA_DIR: dataDir,
         ...(runtime ? { RIG_CLAUDE_BIN: runtime.claudePath } : {}),
       },
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      stdio: "pipe",
     });
     server = child;
     let settled = false;
@@ -450,25 +510,25 @@ function startServer(env: NodeJS.ProcessEnv): Promise<number> {
     };
     child.stdout?.on("data", onOutput);
     child.stderr?.on("data", onOutput);
-    child.on(
-      "message",
-      (msg: { type: string; port?: number; message?: string; localKey?: string }) => {
-        writer.onServerMessage(msg);
-        if (msg.type === "ready" && msg.port && !settled) {
-          settled = true;
-          localKey = msg.localKey ?? null;
-          resolve(msg.port);
-        } else if (msg.type === "fatal" && !settled) {
-          settled = true;
-          reject(new Error(msg.message ?? "Rig server failed to start"));
-        }
-      },
-    );
-    child.on("exit", (code, signal) => {
-      server = null;
-      log(`server exited (code ${code}, signal ${signal})`);
-      // Exit 1 is an error the server caught and reported itself; a signal is a hard crash.
-      if (signal && !quitting && settled) recordCrash(`Server killed by ${signal}`);
+    child.on("message", (msg: { type: string; port?: number; message?: string; localKey?: string }) => {
+      writer.onServerMessage(msg);
+      if (msg.type === "ready" && msg.port && !settled) {
+        settled = true;
+        localKey = msg.localKey ?? null;
+        resolve(msg.port);
+      } else if (msg.type === "fatal" && !settled) {
+        settled = true;
+        reject(new Error(msg.message ?? "Rig server failed to start"));
+      }
+    });
+    child.on("error", (type, location) => log(`server error: ${type} at ${location}`));
+    child.on("exit", (code) => {
+      if (server === child) server = null;
+      log(`server exited (code ${code})`);
+      // Exit 1 is an error the server caught and reported itself; anything else unexpected
+      // (a native crash, being killed) is worth a report.
+      if (code !== 0 && code !== 1 && !quitting && settled)
+        recordCrash(`Server exited with ${code}`);
       if (!settled) {
         settled = true;
         reject(new Error(recentLogs.slice(-15).join("\n") || `Server exited with code ${code}`));
@@ -548,8 +608,6 @@ const SETUP_COMMANDS = [
   /^xcode-select --install$/,
   /^claude auth login$/,
   /^claude auth logout$/,
-  /^'\/[^']*\/claude' auth login$/,
-  /^'\/[^']*\/claude' auth logout$/,
   /^codex login$/,
   /^codex logout$/,
   /^gemini$/,
@@ -575,7 +633,23 @@ const SETUP_COMMANDS = [
   /^curl -fsSL https:\/\/antigravity\.google\/cli\/install\.sh \| bash$/,
 ];
 
-const isSetupCommand = (command: string) => SETUP_COMMANDS.some((re) => re.test(command));
+/**
+ * The Claude binaries a sign-in command may name by path (the server suggests
+ * `'<path>' auth login` when `claude` isn't on PATH): Rig's own download, or a `claude` on PATH.
+ * Not just any path ending in /claude, which could be anything.
+ */
+function knownClaudePaths(): string[] {
+  const paths = runtime ? [runtime.claudePath] : [];
+  for (const dir of (process.env.PATH ?? "").split(":"))
+    if (dir.startsWith("/") && existsSync(join(dir, "claude"))) paths.push(join(dir, "claude"));
+  return paths;
+}
+
+const isSetupCommand = (command: string) =>
+  SETUP_COMMANDS.some((re) => re.test(command)) ||
+  knownClaudePaths().some(
+    (p) => command === `'${p}' auth login` || command === `'${p}' auth logout`,
+  );
 
 /** Opens Terminal running `command` in the user's login shell, via a .command file. */
 async function runInTerminal(command: string): Promise<boolean> {
@@ -656,10 +730,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   // The key Rig's own pages show the server (apps/server/src/local-key.ts); never to other pages.
-  ipcMain.handle("rig:local-key", (e) =>
-    e.senderFrame && isRigOrigin(e.senderFrame.url) ? localKey : null,
-  );
-  ipcMain.handle("rig:pick-folder", async () => {
+  handleFromRig("rig:local-key", () => localKey);
+  handleFromRig("rig:pick-folder", async () => {
     const opts = {
       title: "Choose a project folder",
       properties: ["openDirectory", "createDirectory"] as const,
@@ -670,25 +742,25 @@ if (!app.requestSingleInstanceLock()) {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 
-  ipcMain.handle("rig:open-settings", async (_e, pane: unknown) => {
+  handleFromRig("rig:open-settings", async (_e, pane: unknown) => {
     const url = typeof pane === "string" ? SETTINGS_PANES[pane] : undefined;
     if (!url || process.platform !== "darwin") return false;
     await shell.openExternal(url);
     return true;
   });
 
-  ipcMain.handle("rig:run-in-terminal", async (_e, command: unknown) => {
+  handleFromRig("rig:run-in-terminal", async (_e, command: unknown) => {
     if (typeof command !== "string" || !isSetupCommand(command)) return false;
     return runInTerminal(command);
   });
 
   // Only Rig's own data folder, never a path the page picks.
-  ipcMain.handle("rig:reveal-data", () => shell.openPath(dataDir).then((err) => !err));
+  handleFromRig("rig:reveal-data", () => shell.openPath(dataDir).then((err) => !err));
   // Voice input in the composer uses the system's own, free dictation: it types into the text
   // field the page just focused. Nothing is recorded or sent by Rig itself.
-  ipcMain.handle("rig:dictate", () => startSystemDictation());
-  ipcMain.handle("rig:location", () => locate());
-  ipcMain.handle("rig:glass", (e, on: unknown, scheme: unknown) => {
+  handleFromRig("rig:dictate", () => startSystemDictation());
+  handleFromRig("rig:location", () => locate());
+  handleFromRig("rig:glass", (e, on: unknown, scheme: unknown) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w || writer.owns(w)) return false;
     // The system glass is drawn light or dark by macOS / Windows, so it must match Rig's theme,
@@ -698,13 +770,13 @@ if (!app.requestSingleInstanceLock()) {
     return setGlass(w, on === true);
   });
 
-  ipcMain.handle("rig:open-external", (_e, url: unknown) => {
+  handleFromRig("rig:open-external", (_e, url: unknown) => {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return false;
     void shell.openExternal(url);
     return true;
   });
 
-  ipcMain.handle("rig:pop-out", (_e, raw: unknown) => {
+  handleFromRig("rig:pop-out", (_e, raw: unknown) => {
     const opts =
       raw && typeof raw === "object" ? (raw as { threadId?: unknown; groupId?: unknown }) : {};
     const threadId = typeof opts.threadId === "string" ? opts.threadId : undefined;
@@ -712,12 +784,12 @@ if (!app.requestSingleInstanceLock()) {
     return openPopOutWindow({ threadId, groupId });
   });
 
-  ipcMain.handle("rig:runtime-state", () => runtime?.state ?? { status: "ready" });
-  ipcMain.handle("rig:runtime-retry", () => runtime?.ensure());
+  handleFromRig("rig:runtime-state", () => runtime?.state ?? { status: "ready" });
+  handleFromRig("rig:runtime-retry", () => runtime?.ensure());
 
-  ipcMain.handle("rig:update-state", () => ({ enabled: updater.enabled, state: updater.state }));
-  ipcMain.handle("rig:update-check", () => updater.check());
-  ipcMain.handle("rig:update-install", () => {
+  handleFromRig("rig:update-state", () => ({ enabled: updater.enabled, state: updater.state }));
+  handleFromRig("rig:update-check", () => updater.check());
+  handleFromRig("rig:update-install", () => {
     // Mark quitting first so killing the server in before-quit doesn't open the crash dialog
     // (which can cover Restart/Quit if log detail is huge).
     if (!updater.installOnExit(true)) return false;
@@ -726,8 +798,8 @@ if (!app.requestSingleInstanceLock()) {
     return true;
   });
 
-  ipcMain.handle("rig:writer-status", () => writer.status());
-  ipcMain.handle("rig:writer-update", (_e, raw: unknown) => {
+  handleFromRig("rig:writer-status", () => writer.status());
+  handleFromRig("rig:writer-update", (_e, raw: unknown) => {
     const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     const next: Parameters<typeof writer.update>[0] = {};
     if (typeof r.enabled === "boolean") next.enabled = r.enabled;
@@ -737,7 +809,7 @@ if (!app.requestSingleInstanceLock()) {
     writer.update(next);
     return writer.status();
   });
-  ipcMain.handle("rig:writer-permission", () => writer.askPermission());
+  handleFromRig("rig:writer-permission", () => writer.askPermission());
   writer.watch(() => {
     for (const w of BrowserWindow.getAllWindows())
       if (!w.isDestroyed() && w.webContents.getURL().startsWith("http"))
@@ -752,17 +824,21 @@ if (!app.requestSingleInstanceLock()) {
     mkdirSync(join(dataDir, "logs"), { recursive: true });
     log(`Rig desktop ${app.getVersion()} starting (${isDev ? "dev" : "packaged"})`);
     if (await offerMoveToApplications()) return;
+    guardPermissions(session.fromPartition("persist:rig"));
+    guardPermissions(session.defaultSession);
     updater.cleanup();
     createWindow();
     void runtime?.ensure();
     const env = isDev ? process.env : await loadShellEnv();
+    // The server is told where the Claude binary is; check its hash before anything can run it.
+    await runtime?.checked;
     await boot(env);
     updater.start();
     writer.start();
     // Cloud computer: leave a fresh snapshot behind before the computer sleeps or shuts down.
     const goingAway = () => {
       try {
-        server?.send?.({ type: "sleep" });
+        server?.postMessage({ type: "sleep" });
       } catch {}
     };
     powerMonitor.on("suspend", goingAway);
@@ -788,7 +864,7 @@ if (!app.requestSingleInstanceLock()) {
     // A downloaded update goes in now, so the next launch is the new version.
     updater.installOnExit(false);
     writer.stop();
-    server?.kill("SIGTERM");
+    server?.kill();
   });
 }
 

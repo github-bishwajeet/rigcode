@@ -784,6 +784,28 @@ function slackBlob(url: string): Promise<Blobbed> {
   return p;
 }
 
+/**
+ * A PDF in the browser's PDF viewer. The blob is always made as application/pdf, and only from
+ * bytes that start like a PDF: Slack's own content type (and the file's name) are the sender's to
+ * choose, and an HTML file shown in this frame would run on Rig's origin. (Not a sandboxed frame:
+ * Chromium's PDF viewer refuses to open in one.)
+ */
+function PdfFrame({ bytes, title }: { bytes: Uint8Array; title: string }) {
+  const url = useMemo(() => {
+    const magic = String.fromCharCode(...bytes.subarray(0, 1024));
+    if (!magic.includes("%PDF-")) return null;
+    return URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+  }, [bytes]);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  if (!url)
+    return (
+      <p className="max-w-md px-6 text-center text-sm text-muted-foreground">
+        This file says it's a PDF but isn't one. Download it, or open it in Slack.
+      </p>
+    );
+  return <iframe src={url} title={title} className="size-full bg-white" />;
+}
+
 function useSlackBlob(url: string | null, enabled = true) {
   const [state, setState] = useState<{ blob?: Blobbed; error?: string }>({});
   useEffect(() => {
@@ -1071,7 +1093,7 @@ function FileViewer({ f, onClose }: { f: SlackFileInfo; onClose: () => void }) {
               className="max-h-full max-w-full object-contain"
             />
           ) : f.mimetype === "application/pdf" ? (
-            <iframe src={blob.url} title={f.name} className="size-full bg-white" />
+            <PdfFrame bytes={blob.bytes} title={f.name} />
           ) : f.mimetype.startsWith("video/") ? (
             // biome-ignore lint/a11y/useMediaCaption: Slack files come without captions
             <video src={blob.url} controls className="max-h-full max-w-full" />

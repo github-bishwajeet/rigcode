@@ -73,6 +73,17 @@ let n=0;document.getElementById("b").addEventListener("mousedown",e=>{e.preventD
 window.setState=(s,msg)=>{document.body.className=s;const m=document.getElementById("m");m.textContent=msg||"";m.title=msg||"";document.getElementById("b").title=s==="busy"?"Writing… click to stop":"Write it with Rig (⌃⌥Space)"};
 </script></body></html>`;
 
+/**
+ * A JS string literal that's safe inside an inline <script>: `</script>` or `<!--` in the text
+ * can't end the script early, and U+2028/U+2029 can't break the line.
+ */
+export function inlineScriptString(text: string) {
+  return JSON.stringify(text)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 /** More than a few lines of notes: a document or a reply with quoted text, kept as it is. */
 export function isDocument(value: string) {
   return value.length > 400 || value.split("\n").filter((l) => l.trim()).length > 4;
@@ -462,7 +473,7 @@ button{font:inherit;border-radius:6px;border:1px solid #3f3f46;background:#27272
 #c{background:#fff;color:#18181b;border-color:#fff}
 </style></head><body><div id="t"></div><div id="a"><button id="x">Close</button><button id="c">Copy</button></div>
 <script>
-let n=0;document.getElementById("t").textContent=${JSON.stringify(text)};
+let n=0;document.getElementById("t").textContent=${inlineScriptString(text)};
 document.getElementById("c").onclick=()=>{document.getElementById("c").textContent="Copied";document.title="copy"+(++n)};
 document.getElementById("x").onclick=()=>{document.title="close"+(++n)};
 addEventListener("keydown",e=>{if(e.key==="Escape")document.title="close"+(++n)});

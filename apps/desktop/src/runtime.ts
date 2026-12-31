@@ -46,6 +46,20 @@ export type RuntimeState =
 
 const MARKER = ".verified";
 
+/** What the binary looked like when its hash last matched (the .verified file). */
+type Marker = { sha256: string; size: number; mtimeMs: number; ino: number };
+
+function writeMarker(dir: string, bin: string, spec: RuntimeSpec) {
+  const st = statSync(bin);
+  const marker: Marker = {
+    sha256: spec.claude.sha256,
+    size: st.size,
+    mtimeMs: st.mtimeMs,
+    ino: st.ino,
+  };
+  writeFileSync(join(dir, MARKER), `${JSON.stringify(marker)}\n`);
+}
+
 /** On-disk binary name — `claude.exe` on Windows, `claude` elsewhere. */
 export function claudeBinaryName(spec?: RuntimeSpec | null): string {
   const fromSpec = spec?.claude.sources[0]?.path?.split(/[/\\]/).pop();
@@ -71,13 +85,20 @@ export class Runtime {
   state: RuntimeState = { status: "ready" };
   private running: Promise<void> | null = null;
 
+  /** Settles once this launch has checked the installed binary (not the download, if one runs). */
+  checked: Promise<void>;
+  private markChecked!: () => void;
+
   constructor(
     private root: string,
     private spec: RuntimeSpec,
     private emit: (state: RuntimeState) => void,
     private log: (line: string) => void,
   ) {
-    if (!Runtime.installed(root, spec))
+    this.checked = new Promise((resolve) => {
+      this.markChecked = resolve;
+    });
+    if (!Runtime.recorded(root, spec))
       this.state = { status: "downloading", received: 0, total: 0 };
   }
 
@@ -90,18 +111,49 @@ export class Runtime {
     return join(Runtime.dir(this.root, this.spec), claudeBinaryName(this.spec));
   }
 
-  /** Whether this spec's binary is in place and was verified when it was installed. */
-  static installed(root: string, spec: RuntimeSpec) {
+  /**
+   * Whether the binary is the file this launch (or an earlier one) hashed: same size, mtime and
+   * inode as when its SHA-256 last matched. Cheap; anything else means hashing it again.
+   */
+  static recorded(root: string, spec: RuntimeSpec): boolean {
     const dir = Runtime.dir(root, spec);
-    const bin = claudeBinaryName(spec);
     try {
+      const st = statSync(join(dir, claudeBinaryName(spec)));
+      const m = JSON.parse(readFileSync(join(dir, MARKER), "utf8")) as Partial<Marker>;
       return (
-        readFileSync(join(dir, MARKER), "utf8").trim() === spec.claude.sha256 &&
-        statSync(join(dir, bin)).size === spec.claude.size
+        m.sha256 === spec.claude.sha256 &&
+        st.size === spec.claude.size &&
+        m.size === st.size &&
+        m.mtimeMs === st.mtimeMs &&
+        m.ino === st.ino
       );
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Whether this spec's binary is in place and its SHA-256 matches. Hashes the file only when it
+   * changed since it was last checked (see {@link recorded}); a binary that doesn't match is
+   * deleted, so nothing runs it and it's downloaded again.
+   */
+  static async installed(root: string, spec: RuntimeSpec): Promise<boolean> {
+    if (Runtime.recorded(root, spec)) return true;
+    const dir = Runtime.dir(root, spec);
+    const bin = join(dir, claudeBinaryName(spec));
+    try {
+      if (
+        statSync(bin).size === spec.claude.size &&
+        (await sha256File(bin)) === spec.claude.sha256
+      ) {
+        writeMarker(dir, bin, spec);
+        return true;
+      }
+    } catch {
+      return false; // not there
+    }
+    rmSync(dir, { recursive: true, force: true });
+    return false;
   }
 
   private set(state: RuntimeState) {
@@ -110,11 +162,13 @@ export class Runtime {
   }
 
   /** Downloads the binary if it isn't installed. Safe to call again, e.g. to retry. */
-  ensure(): Promise<void> {
-    if (Runtime.installed(this.root, this.spec)) {
+  async ensure(): Promise<void> {
+    const ok = await Runtime.installed(this.root, this.spec).catch(() => false);
+    this.markChecked();
+    if (ok) {
       this.set({ status: "ready" });
       this.removeOthers();
-      return Promise.resolve();
+      return;
     }
     this.running ??= install(this.root, this.spec, this.log, (s) => this.set(s))
       .then(() => {
@@ -152,7 +206,7 @@ export async function install(
   log: (line: string) => void,
   onState: (state: RuntimeState) => void,
 ): Promise<void> {
-  if (Runtime.installed(root, spec)) return;
+  if (await Runtime.installed(root, spec)) return;
   const { claude } = spec;
   const work = join(root, `.download-${claude.version}`);
   const errors: string[] = [];
@@ -199,7 +253,7 @@ export async function install(
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
       renameSync(bin, join(dir, destName));
-      writeFileSync(join(dir, MARKER), `${claude.sha256}\n`);
+      writeMarker(dir, join(dir, destName), spec);
       rmSync(work, { recursive: true, force: true });
       log(`Claude ${claude.version} installed`);
       return;
