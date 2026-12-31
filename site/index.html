@@ -6,7 +6,7 @@
     <title>Rig: a free, open source desktop app for coding agents</title>
     <meta
       name="description"
-      content="Rig is a free, open source Mac and Windows app for coding agents. Use Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Antigravity and more in any project, watch edits stream live, and approve changes before they run."
+      content="Rig is a free, open source Mac and Windows app for coding agents. Run Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Antigravity and more in parallel Git worktrees, connect Slack, Linear and GitHub, and keep working in a free GitHub Codespace."
     />
     <link rel="canonical" href="https://rig.jeetstack.com/" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -17,7 +17,7 @@
     <meta property="og:title" content="Rig: your coding agents, with a window" />
     <meta
       property="og:description"
-      content="Free, open source and local. Run Claude Code, Codex, Gemini CLI, OpenCode, Cursor and more in parallel threads, review the diff, and approve every change."
+      content="Free, open source and local. Run Claude Code, Codex, Gemini CLI, OpenCode, Cursor and more in parallel threads, pull work from Slack and Linear, review the diff, and keep agents running in a free GitHub Codespace."
     />
     <meta property="og:image" content="https://rig.jeetstack.com/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -52,7 +52,8 @@
         </a>
 
         <div class="nav-links">
-          <a href="#intelligence">Features</a>
+          <a href="#features">Features</a>
+          <a href="#cloud">Cloud</a>
           <a href="#agents">Agents</a>
           <a href="#cleanup">Clean up</a>
           <a href="#download">Download</a>
@@ -86,9 +87,6 @@
       </div>
     </nav>
 
-    <!-- ======================================================================
-         HERO & PIXEL-AUTHENTIC RIG DESKTOP APP LIVE MULTI-AGENT CHOREOGRAPHY
-         ====================================================================== -->
     <header class="hero">
       <div class="horizon-glow" aria-hidden="true"></div>
 
@@ -109,12 +107,12 @@
           </g>
         </svg>
 
-        <h1 class="headline">Your coding agents, with a window.</h1>
+        <h1 class="headline">Your coding agents, with a window</h1>
 
         <p class="lede">
-          A free, open source desktop app for Claude Code, Codex, Gemini CLI, OpenCode, Cursor,
-          Antigravity and more. Run parallel threads in separate Git worktrees, review live diffs,
-          trigger local AI pull-request reviews, and approve every change before it runs.
+          Run Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Antigravity and more side by side.
+          Pull tasks from Slack, Linear and GitHub, isolate every thread in a Git worktree, approve
+          each diff, and keep working on a free GitHub Codespace when your Mac is asleep.
         </p>
 
         <div class="cta-row">
@@ -149,350 +147,541 @@
         </p>
       </div>
 
+      <svg class="ra-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+        <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+        <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+        <symbol id="i-git-branch" viewBox="0 0 24 24"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+        <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+        <symbol id="i-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+        <symbol id="i-folder-sync" viewBox="0 0 24 24"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5"/><path d="M12 10v4h4"/><path d="m12 14 1.535-1.605a5 5 0 0 1 8 1.5"/><path d="M22 22v-4h-4"/><path d="m22 18-1.535 1.605a5 5 0 0 1-8-1.5"/></symbol>
+        <symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+        <symbol id="i-boxes" viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+        <symbol id="i-brush-cleaning" viewBox="0 0 24 24"><path d="m16 22-1-4"/><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1"/><path d="M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z"/><path d="m8 22 1-4"/></symbol>
+        <symbol id="i-newspaper" viewBox="0 0 24 24"><path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/></symbol>
+        <symbol id="i-shield-alert" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+        <symbol id="i-volume-2" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></symbol>
+        <symbol id="i-git-branch-plus" viewBox="0 0 24 24"><path d="M6 3v12"/><path d="M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6"/><path d="M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6"/><path d="M15 6a9 9 0 0 0-9 9"/><path d="M18 15v6"/><path d="M21 18h-6"/></symbol>
+        <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+        <symbol id="i-square-terminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+        <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+        <symbol id="i-git-merge" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+        <symbol id="i-git-pull-request-arrow" viewBox="0 0 24 24"><circle cx="5" cy="6" r="3"/><path d="M5 9v12"/><circle cx="19" cy="18" r="3"/><path d="m15 9-3-3 3-3"/><path d="M12 6h5a2 2 0 0 1 2 2v7"/></symbol>
+        <symbol id="i-git-commit-horizontal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
+        <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/></symbol>
+        <symbol id="i-arrow-up-from-line" viewBox="0 0 24 24"><path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/></symbol>
+        <symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/></symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"/></symbol>
+        <symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+        <symbol id="i-ellipsis-vertical" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+        <symbol id="i-panel-top-open" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="m15 14-3 3-3-3"/></symbol>
+        <symbol id="i-hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+        <symbol id="i-git-pull-request" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></symbol>
+        <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+        <symbol id="i-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+        <symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+        <symbol id="i-at-sign" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+        <symbol id="i-settings-2" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+      </svg>
       <!-- ====================================================================
-           PIXEL-FAITHFUL RIG APP WINDOW (MATCHING SCREENSHOT.WEBP + LIVE MOTION)
+           THE RIG WINDOW: drawn from Rig's own components (apps/web), with its
+           Lucide icons, provider logos and theme colours, at desktop size and
+           scaled to fit. Follows the site's light/dark switch.
            ==================================================================== -->
       <div class="stage-outer">
         <div class="stage-viewport" id="view-film">
-          <div class="rig-app" id="rig-window">
-            <!-- PANE 1: REAL RIG SIDEBAR (#151515) -->
-            <aside class="rig-sb">
-              <div class="sb-titlebar">
-                <div class="mac-lights" aria-hidden="true"><span></span><span></span><span></span></div>
-                <img src="/icon.svg" alt="" width="14" height="14" class="sb-app-icon" />
-                <svg class="sb-wordmark" viewBox="0 0 1116 424" aria-hidden="true">
+          <div class="ra-scaler" id="ra-scaler">
+          <div class="rig-app" id="rig-window" aria-label="Rig, playing a short demo" role="img">
+            <!-- SIDEBAR (Sidebar.tsx) -->
+            <aside class="ra-sb">
+              <div class="ra-sb-title">
+                <div class="ra-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <img src="/icon.svg" alt="" width="20" height="20" />
+                <svg class="ra-wordmark" viewBox="0 0 1116 424" aria-hidden="true">
                   <defs>
-                    <linearGradient id="sbwm" gradientUnits="userSpaceOnUse" x1="982" y1="-904" x2="134" y2="1328">
+                    <linearGradient id="ra-wm" gradientUnits="userSpaceOnUse" x1="982" y1="-904" x2="134" y2="1328">
                       <stop offset="0" stop-color="#0071e3" />
                       <stop offset="0.5" stop-color="#0071e3" />
-                      <stop offset="0.5" stop-color="#f4f4f5" />
-                      <stop offset="1" stop-color="#f4f4f5" />
+                      <stop offset="0.5" stop-color="currentColor" />
+                      <stop offset="1" stop-color="currentColor" />
                     </linearGradient>
                   </defs>
-                  <g fill="url(#sbwm)" fill-rule="evenodd">
+                  <g fill="url(#ra-wm)" fill-rule="evenodd">
                     <path d="M0 0H424V424H0Z M156 84H280V172H156Z M156 424V290L290 424Z M424 220L340 290L424 360Z" />
                     <path d="M480 0H636V424H480Z" />
                     <path d="M692 0H1116V110H832V314H1006V212H1116V424H692Z" />
                   </g>
                 </svg>
-                <span class="sb-beta">BETA</span>
               </div>
 
-              <div class="sb-search-row">
-                <span class="sb-search">⌕ Search threads</span>
-                <span class="sb-add-folder" id="target-new-wt" title="New project or worktree">+</span>
+              <div class="ra-sb-search">
+                <div class="ra-input">
+                  <svg class="i" aria-hidden="true"><use href="#i-search" /></svg>
+                  <span>Search threads</span>
+                </div>
+                <span class="ra-icon-btn"><svg class="i i18" aria-hidden="true"><use href="#i-folder-plus" /></svg></span>
               </div>
 
-              <div class="sb-projects">
-                <div class="sb-proj-head">⌄ billing-api</div>
-
-                <div class="sb-thread is-selected" id="th-row-claude">
-                  <img src="/providers/claude.svg" alt="" width="13" height="13" />
-                  <span class="sb-th-name">Invoice summary route</span>
-                  <span class="sb-th-meta" id="meta-claude">⑂ now</span>
+              <nav class="ra-sb-list">
+                <div class="ra-proj"><svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg>payments-core</div>
+                <div class="ra-th is-selected" id="th-row-claude">
+                  <span class="ra-th-ico"><img src="/providers/claude.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">Stripe webhook idempotency</span>
+                  <svg class="i i12 ra-wt" aria-hidden="true"><use href="#i-git-branch" /></svg>
+                  <span class="ra-th-time" id="meta-claude">now</span>
+                </div>
+                <div class="ra-th" id="th-row-codex">
+                  <span class="ra-th-ico"><img src="/providers/codex.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">Postgres index without downtime</span>
+                  <svg class="i i12 ra-wt" aria-hidden="true"><use href="#i-git-branch" /></svg>
+                  <span class="ra-th-time" id="meta-codex">2m</span>
                 </div>
 
-                <div class="sb-thread" id="th-row-codex">
-                  <img src="/providers/codex.svg" alt="" width="13" height="13" class="codex-sq" />
-                  <span class="sb-th-name">Webhook signatures</span>
-                  <span class="sb-th-meta" id="meta-codex">⑂ 2m</span>
+                <div class="ra-proj"><svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg>auth-gateway</div>
+                <div class="ra-th" id="th-row-gemini">
+                  <span class="ra-th-ico"><img src="/providers/gemini.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">Review #418: OAuth PKCE</span>
+                  <svg class="i i12 ra-wt" aria-hidden="true"><use href="#i-git-branch" /></svg>
+                  <span class="ra-th-time" id="meta-gemini">4m</span>
+                </div>
+                <div class="ra-th" id="th-row-cursor">
+                  <span class="ra-th-ico"><img src="/providers/cursor.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">SAML token rotation</span>
+                  <span class="ra-th-time">9m</span>
                 </div>
 
-                <div class="sb-thread is-hidden-row" id="th-row-review">
-                  <div class="sb-th-inner">
-                    <img src="/providers/gemini.svg" alt="" width="13" height="13" />
-                    <span class="sb-th-name">Review #218: Replay guard</span>
-                    <span class="sb-th-meta text-emerald" id="meta-review">⑂ AI</span>
-                  </div>
+                <div class="ra-proj"><svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg>cloud-infra</div>
+                <div class="ra-th" id="th-row-agy">
+                  <span class="ra-th-ico"><img src="/providers/agy.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">Redis failover CI flake</span>
+                  <svg class="i i12 ra-wt" aria-hidden="true"><use href="#i-git-branch" /></svg>
+                  <span class="ra-th-time" id="meta-agy">6m</span>
                 </div>
-
-                <div class="sb-thread">
-                  <img src="/providers/cursor.svg" alt="" width="13" height="13" />
-                  <span class="sb-th-name">Bug review</span>
-                  <span class="sb-th-meta">5m</span>
+                <div class="ra-th" id="th-row-local">
+                  <span class="ra-th-ico"><img src="/providers/opencode.svg" alt="" width="16" height="16" /><i class="ra-run"></i></span>
+                  <span class="ra-th-name">OpenAPI spec with Qwen</span>
+                  <span class="ra-th-time">1h</span>
                 </div>
+              </nav>
 
-                <div class="sb-proj-head sb-mt">⌄ storefront</div>
-
-                <div class="sb-thread">
-                  <img src="/providers/agy.svg" alt="" width="13" height="13" />
-                  <span class="sb-th-name">Accessible cart drawer</span>
-                  <span class="sb-th-meta">⑂ 4m</span>
-                </div>
-
-                <div class="sb-thread">
-                  <img src="/providers/opencode.svg" alt="" width="13" height="13" />
-                  <span class="sb-th-name">Qwen local · Cart state</span>
-                  <span class="sb-th-meta">8m</span>
-                </div>
-              </div>
-
-              <div class="sb-nav-foot">
-                <div class="sb-nav-item"><span>⊞ Agents</span><em class="sb-dot-wrap"><i class="amber-dot"></i>⌘⇧A</em></div>
-                <div class="sb-nav-item" id="sb-skills-row"><span>✦ Skills</span><em>6 on</em></div>
-                <div class="sb-nav-item"><span>⇄ Sync</span><em>⌘⇧S</em></div>
-                <div class="sb-nav-item"><span>lll Usage</span><em>⌘U</em></div>
-                <div class="sb-nav-item"><span>❖ Local models</span><em></em></div>
-                <div class="sb-nav-item"><span>∿ Activity</span><em></em></div>
-                <div class="sb-nav-item"><span>⌧ Clean up</span><em></em></div>
-                <div class="sb-nav-item"><span>⚙ Settings</span><em>⌘,</em></div>
+              <div class="ra-sb-nav">
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-bot" /></svg>Agents<kbd>⌘⇧A</kbd></div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-graduation-cap" /></svg>Skills</div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-folder-sync" /></svg>Sync<kbd>⌘⇧S</kbd></div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-chart-column" /></svg>Usage<kbd>⌘U</kbd></div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-boxes" /></svg>Local models</div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-activity" /></svg>Activity</div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-brush-cleaning" /></svg>Clean up</div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-newspaper" /></svg>News</div>
+                <div class="ra-nav"><svg class="i" aria-hidden="true"><use href="#i-settings" /></svg>Settings<kbd>⌘,</kbd></div>
               </div>
             </aside>
 
-            <!-- PANE 2: REAL RIG THREAD VIEW (#1b1b1b) -->
-            <section class="rig-main" aria-label="Active thread">
-              <div class="th-topbar">
-                <div class="th-crumb">
-                  <span class="th-back">‹</span>
-                  <span class="th-proj">billing-api /</span>
-                  <strong>Invoice summary route</strong>
+            <!-- THREAD (ThreadView.tsx) -->
+            <section class="ra-main" aria-label="Active thread">
+              <header class="ra-head">
+                <span class="ra-collapse"><svg class="i i14" aria-hidden="true"><use href="#i-chevron-left" /></svg></span>
+                <div class="ra-crumb">
+                  <span class="ra-crumb-proj">payments-core</span><span class="ra-crumb-sep">/</span><strong>Stripe webhook idempotency</strong>
                 </div>
-                <div class="th-top-actions">
-                  <button type="button" class="save-tokens-btn" id="target-save-tokens">
-                    <span>🍃</span>
-                    <span>Save tokens</span>
-                  </button>
-                  <span class="panel-icon" aria-hidden="true">◫</span>
+                <button type="button" class="ra-env" id="target-cloud-btn" tabindex="-1">
+                  <span class="ra-env-ico">
+                    <svg class="i" aria-hidden="true" id="env-ico-laptop"><use href="#i-laptop" /></svg>
+                    <svg class="i" aria-hidden="true" id="env-ico-cloud"><use href="#i-cloud" /></svg>
+                    <i></i>
+                  </span>
+                  <span id="env-label">MacBook Pro</span>
+                  <svg class="i i12 ra-dim" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                </button>
+                <button type="button" class="ra-save is-on" id="target-save-tokens" tabindex="-1">
+                  <svg class="i" aria-hidden="true"><use href="#i-leaf" /></svg>Save tokens
+                </button>
+                <span class="ra-icon-btn sm"><svg class="i" aria-hidden="true"><use href="#i-panel-top-open" /></svg></span>
+              </header>
+
+              <!-- Left turn minimap (ThreadRail.tsx) -->
+              <div class="ra-rail" aria-hidden="true">
+                <span class="t3"></span>
+                <span class="t2"></span>
+                <span class="t1" id="rail-active"></span>
+              </div>
+
+              <!-- Right integrations rail (ThreadIntegrations.tsx) -->
+              <aside class="ra-int">
+                <ul>
+                  <li>
+                    <button type="button" class="ra-chip is-connected" id="target-gh-ico" tabindex="-1" aria-label="GitHub">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.477 2 2 6.586 2 12.253c0 4.527 2.865 8.367 6.839 9.72.5.094.682-.222.682-.482 0-.237-.009-.866-.014-1.7-2.782.618-3.369-1.37-3.369-1.37-.455-1.18-1.11-1.494-1.11-1.494-.908-.636.069-.623.069-.623 1.004.072 1.532 1.055 1.532 1.055.892 1.566 2.341 1.114 2.91.852.091-.662.35-1.114.636-1.37-2.22-.259-4.555-1.14-4.555-5.077 0-1.122.39-2.04 1.03-2.759-.103-.26-.447-1.302.098-2.714 0 0 .84-.275 2.75 1.053A9.35 9.35 0 0 1 12 6.844c.85.004 1.705.117 2.504.344 1.909-1.328 2.747-1.053 2.747-1.053.546 1.412.202 2.454.1 2.714.64.72 1.028 1.637 1.028 2.759 0 3.948-2.34 4.815-4.566 5.068.359.317.679.943.679 1.901 0 1.372-.012 2.477-.012 2.814 0 .263.18.58.688.481A10.01 10.01 0 0 0 22 12.253C22 6.586 17.523 2 12 2z" /></svg>
+                      <i></i>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" class="ra-chip is-connected" id="target-slack-ico" tabindex="-1" aria-label="Slack">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 15.2a2 2 0 1 1-2-2h2v2Zm1 0a2 2 0 1 1 4 0v5a2 2 0 1 1-4 0v-5Zm2-8.2a2 2 0 1 1 2-2v2h-2Zm0 1a2 2 0 1 1 0 4h-5a2 2 0 1 1 0-4h5Zm8.2 2a2 2 0 1 1 2 2h-2v-2Zm-1 0a2 2 0 1 1-4 0v-5a2 2 0 1 1 4 0v5Zm-2 8.2a2 2 0 1 1-2 2v-2h2Zm0-1a2 2 0 1 1 0-4h5a2 2 0 1 1 0 4h-5Z" /></svg>
+                      <i></i>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" class="ra-chip is-connected" id="target-linear-ico" tabindex="-1" aria-label="Linear">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 12a9.75 9.75 0 0 0 9.75 9.75A9.75 9.75 0 0 0 21.75 12 9.75 9.75 0 0 0 12 2.25 9.75 9.75 0 0 0 2.25 12Zm3.86 4.64A7.24 7.24 0 0 1 12 4.76v7.24L6.11 16.64Z" /></svg>
+                      <i></i>
+                    </button>
+                  </li>
+                  <li>
+                    <span class="ra-chip">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.53 2H3.47a.47.47 0 0 0-.33.8l8.06 8.06c.18.18.47.05.47-.2V2.47A.47.47 0 0 0 11.53 2Zm9.33 9.13-8.06-8.06a.47.47 0 0 0-.8.33v8.06c0 .26.13.39.2.47l8.06 8.06c.27.27.73.08.73-.33v-8.06a.47.47 0 0 0-.13-.47ZM12.47 22h8.06a.47.47 0 0 0 .33-.8l-8.06-8.06a.47.47 0 0 0-.47.2v8.19c0 .26.21.47.47.47Z" /></svg>
+                    </span>
+                  </li>
+                </ul>
+              </aside>
+
+              <div class="ra-stream">
+                <div class="ra-col">
+                  <!-- Earlier turn -->
+                  <div class="ra-user" id="user-0">
+                    <div class="ra-bubble">Read the webhook handler and tell me why retries can charge twice.</div>
+                  </div>
+                  <div class="ra-tools">Ran 3 commands, read 4 files<svg class="i i14" aria-hidden="true"><use href="#i-chevron-right" /></svg></div>
+                  <div class="ra-prose ra-prose-short" id="reply-0">
+                    <p>
+                      <code>onWebhook()</code> charges before it records the event, so two deliveries of the same
+                      <code>invoice.paid</code> that overlap both get through. Claiming <code>event_id</code> first, in the same
+                      transaction, fixes it.
+                    </p>
+                  </div>
+
+                  <!-- This turn: sent from the composer -->
+                  <div class="ra-user ra-reveal is-folded" id="user-1">
+                    <div class="ra-chips">
+                      <span class="ra-filechip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 15.2a2 2 0 1 1-2-2h2v2Zm1 0a2 2 0 1 1 4 0v5a2 2 0 1 1-4 0v-5Zm2-8.2a2 2 0 1 1 2-2v2h-2Zm0 1a2 2 0 1 1 0 4h-5a2 2 0 1 1 0-4h5Zm8.2 2a2 2 0 1 1 2 2h-2v-2Zm-1 0a2 2 0 1 1-4 0v-5a2 2 0 1 1 4 0v5Zm-2 8.2a2 2 0 1 1-2 2v-2h2Zm0-1a2 2 0 1 1 0-4h5a2 2 0 1 1 0 4h-5Z" /></svg>#incidents · maya</span>
+                    </div>
+                    <div class="ra-bubble">Work on PAY-842: Duplicate Stripe charges when webhook retries overlap. Add a replay test.</div>
+                  </div>
+                  <div class="ra-tools ra-reveal is-folded" id="tools-1">
+                    <span id="tools-1-label">Working</span><svg class="i i14" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+                  </div>
+
+                  <!-- Ask first (ThreadView.tsx ApprovalCard) -->
+                  <div class="ra-approval is-folded" id="approval-card">
+                    <div class="ra-ap-title">
+                      <svg class="i i16" aria-hidden="true"><use href="#i-shield-alert" /></svg>
+                      <span>Claude Code wants to: <b>Edit src/webhooks/stripe.ts</b></span>
+                    </div>
+                    <div class="ra-ap-body">
+                      <div class="ra-ap-path">src/webhooks/stripe.ts</div>
+                      <div class="ra-ap-diff">
+                        <span class="del">-  await chargeInvoice(db, evt.data.object);</span>
+                        <span class="add">+  const claimed = await claimEvent(tx, evt.id);</span>
+                        <span class="add">+  if (!claimed) return { status: 200, deduped: true };</span>
+                      </div>
+                    </div>
+                    <div class="ra-ap-foot">
+                      <button type="button" class="ra-btn primary sm" id="target-allow-btn" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Allow</button>
+                      <button type="button" class="ra-btn outline sm" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg>Deny</button>
+                    </div>
+                  </div>
+                  <div class="ra-receipt is-folded" id="approval-receipt">
+                    <svg class="i i12 ok" aria-hidden="true"><use href="#i-check" /></svg>Allowed: Edit src/webhooks/stripe.ts
+                  </div>
+
+                  <div class="ra-prose is-folded" id="agent-reply-block">
+                    <p data-stream class="is-pending">
+                      Retries now claim the event before they charge. <code>claimEvent()</code> inserts
+                      <code>event_id</code> with <code>ON CONFLICT DO NOTHING</code> inside the ledger transaction, so a
+                      second delivery returns 200 without charging.
+                    </p>
+                    <ul>
+                      <li data-stream class="is-pending"><b>Lock (<code>src/webhooks/stripe.ts</code>):</b> claim and charge share one transaction.</li>
+                      <li data-stream class="is-pending"><b>Test (<code>test/webhook-race.test.ts</code>):</b> 20 parallel deliveries, exactly 1 charge. Passes.</li>
+                    </ul>
+                    <div class="ra-turn-foot is-pending" data-stream>
+                      <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-copy" /></svg></span>
+                      <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-volume-2" /></svg></span>
+                      <span class="ra-icon-btn xs" id="target-branch-btn"><svg class="i" aria-hidden="true"><use href="#i-git-branch-plus" /></svg></span>
+                      <span class="ra-done">Completed in 1m 12s · 10:42 · 18.4k tokens · $0.21</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="th-body">
-                <div class="turn-rail" aria-hidden="true">
-                  <span class="rail-tick active"></span>
-                  <span class="rail-tick"></span>
-                  <span class="rail-tick short"></span>
+              <!-- COMPOSER (Composer.tsx) -->
+              <div class="ra-composer-wrap">
+                <div class="ra-composer" id="ra-composer">
+                  <div class="ra-quote is-off" id="comp-quote">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 15.2a2 2 0 1 1-2-2h2v2Zm1 0a2 2 0 1 1 4 0v5a2 2 0 1 1-4 0v-5Zm2-8.2a2 2 0 1 1 2-2v2h-2Zm0 1a2 2 0 1 1 0 4h-5a2 2 0 1 1 0-4h5Zm8.2 2a2 2 0 1 1 2 2h-2v-2Zm-1 0a2 2 0 1 1-4 0v-5a2 2 0 1 1 4 0v5Zm-2 8.2a2 2 0 1 1-2 2v-2h2Zm0-1a2 2 0 1 1 0-4h5a2 2 0 1 1 0 4h-5Z" /></svg>
+                    #incidents · maya
+                    <svg class="i i12 ra-dim" aria-hidden="true"><use href="#i-x" /></svg>
+                  </div>
+                  <div class="ra-textarea">
+                    <span class="ra-ph" id="comp-ph">Ask anything. @ files, $ skills, / commands</span>
+                    <span class="ra-typed" id="comp-typed"></span>
+                  </div>
+                  <div class="ra-comp-bar">
+                    <span class="ra-icon-btn sm"><svg class="i" aria-hidden="true"><use href="#i-paperclip" /></svg></span>
+                    <span class="ra-comp-right">
+                      <span class="ra-ctl"><img src="/providers/claude.svg" alt="" width="14" height="14" />Claude Code <span class="ra-dim">Opus 5.5</span><svg class="i" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                      <span class="ra-ctl"><svg class="i" aria-hidden="true"><use href="#i-shield-check" /></svg>Ask first<svg class="i" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                      <span class="ra-round mic"><svg class="i" aria-hidden="true"><use href="#i-mic" /></svg></span>
+                      <span class="ra-round send" id="comp-send"><svg class="i" aria-hidden="true"><use href="#i-arrow-up" /></svg></span>
+                    </span>
+                  </div>
                 </div>
-
-                <div class="integrations-rail" id="target-int-rail" aria-hidden="true">
-                  <span class="int-circle" title="GitHub">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+                <div class="ra-comp-foot">
+                  <span class="ra-ctl ra-branch" id="foot-branch-lbl"><svg class="i" aria-hidden="true"><use href="#i-git-branch" /></svg>rig/stripe-idempotency</span>
+                  <span class="ra-pr-badge is-off" id="foot-pr"><svg class="i" aria-hidden="true"><use href="#i-git-pull-request" /></svg>#419<svg class="i i12 ok" aria-hidden="true"><use href="#i-circle-check" /></svg></span>
+                  <span class="ra-comp-foot-right">
+                    <span class="ra-ghost"><svg class="i" aria-hidden="true"><use href="#i-square-terminal" /></svg>Terminal</span>
+                    <span class="ra-ghost is-pressed-on"><svg class="i" aria-hidden="true"><use href="#i-git-branch" /></svg>Changes<em class="ra-badge" id="changes-badge-num">2</em></span>
                   </span>
-                  <span class="int-circle" title="Slack">#</span>
-                  <span class="int-circle" id="target-linear-ico" title="Linear">◈</span>
                 </div>
+              </div>
 
-                <div class="th-stream">
-                  <div class="user-bubble-row">
-                    <div class="user-bubble">
-                      <span class="issue-chip">◈ PEA-412</span>
-                      Add a <code>GET /invoices/:id/summary</code> route returning subtotal,
-                      discount, tax and total in cents, with a test.
-                    </div>
-                  </div>
-
-                  <div class="cmd-summary" id="cmd-trace">Ran 4 commands · Skill: systematic-debugging ›</div>
-
-                  <div class="rig-approval-card" id="approval-card">
-                    <div class="ap-head">
-                      <span class="ap-shield">⚠</span>
-                      <span>Claude Code wants to edit <strong>src/lib/invoice.ts</strong></span>
-                    </div>
-                    <div class="ap-path">billing-api/src/lib/invoice.ts · +14 −3 lines</div>
-                    <div class="ap-actions">
-                      <button type="button" class="ap-btn-allow" id="target-allow-btn">✓ Allow</button>
-                      <button type="button" class="ap-btn-sec">Always allow</button>
-                      <button type="button" class="ap-btn-deny">✕ Deny</button>
-                    </div>
-                  </div>
-
-                  <div class="ap-receipt" id="approval-receipt">
-                    <span class="text-emerald">✓</span> Allowed edit to <code>src/lib/invoice.ts</code>
-                  </div>
-
-                  <div class="agent-prose" id="agent-reply-block">
-                    <p>
-                      I added <code>GET /invoices/:id/summary</code>. Unknown IDs return 404, and
-                      both new specs pass.
-                    </p>
-                    <ul>
-                      <li>
-                        <strong>Calculation (<code>src/lib/invoice.ts</code>):</strong>
-                        <code>summarize()</code> applies discount before tax; <code>total()</code>
-                        delegates to it so they never drift.
-                      </li>
-                      <li>
-                        <strong>Route &amp; test:</strong> wired <code>src/routes/invoices.ts</code>
-                        and verified 200 / 404 cases in <code>test/summary.test.ts</code>.
-                      </li>
-                    </ul>
-
-                    <div class="turn-footer" id="turn-footer-bar">
-                      <div class="turn-icons">
-                        <span title="Copy">⧉</span>
-                        <span title="Read aloud">🔊</span>
-                        <button type="button" class="branch-here-btn" id="target-branch-btn" title="Branch a new thread from this reply without re-sending history">
-                          ⑂ Branch from here
-                        </button>
-                      </div>
-                      <span class="turn-usage">1.4k tok · $0.01 · saved 38%</span>
-                    </div>
-                  </div>
+              <!-- ENVIRONMENT MENU (EnvironmentButton) -->
+              <div class="ra-menu" id="modal-cloud">
+                <div class="ra-menu-label">Environment</div>
+                <div class="ra-menu-item" id="env-mac">
+                  <svg class="i i16 ra-dim" aria-hidden="true"><use href="#i-laptop" /></svg>
+                  <span><b>MacBook Pro</b><small id="mac-env-state">In use</small></span>
+                  <svg class="i ra-check" aria-hidden="true" id="env-mac-check"><use href="#i-check" /></svg>
                 </div>
-
-                <div class="rig-composer-wrap">
-                  <div class="rig-composer">
-                    <div class="comp-placeholder" id="comp-input-text">Ask anything. @ files, / commands</div>
-                    <div class="comp-controls">
-                      <span class="comp-clip">📎</span>
-                      <div class="comp-right">
-                        <span class="comp-picker">
-                          <img src="/providers/claude.svg" alt="" width="12" height="12" />
-                          Claude Code Opus 5.5 ⌄
-                        </span>
-                        <span class="comp-mode" id="comp-mode-label">○ Ask first ⌄</span>
-                        <span class="comp-send">↑</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="comp-footbar">
-                    <span>⑂ rig/billing-api-8a5e88a0</span>
-                    <div class="comp-foot-right">
-                      <span>▣ Terminal</span>
-                      <span class="changes-count-pill">⑂ Changes <strong id="changes-badge-num">3</strong></span>
-                    </div>
-                  </div>
+                <div class="ra-menu-item" id="target-cloud-switch">
+                  <svg class="i i16 ra-dim" aria-hidden="true"><use href="#i-cloud" /></svg>
+                  <span><b>rig-cloud</b><small id="cloud-env-state">Cloud computer · wakes when you use it</small></span>
+                  <svg class="i ra-check" aria-hidden="true" id="env-cloud-check"><use href="#i-check" /></svg>
                 </div>
-
-                <div class="pr-review-toast" id="pr-review-toast">
-                  <div class="pr-toast-top">
-                    <span class="pr-ico">⑂</span>
-                    <div class="pr-toast-copy">
-                      <span class="pr-kicker">REVIEW REQUESTED</span>
-                      <strong>Verify webhook timestamp replay window</strong>
-                      <span class="pr-sub">alex asked · acme/billing-api#218</span>
-                    </div>
-                  </div>
-                  <div class="pr-toast-btns">
-                    <span class="pr-btn-gh">↗ GitHub</span>
-                    <button type="button" class="pr-btn-ai" id="target-ai-review-btn">✦ AI review</button>
-                  </div>
-                </div>
+                <div class="ra-menu-sep"></div>
+                <div class="ra-menu-item sm"><svg class="i ra-dim" aria-hidden="true"><use href="#i-settings-2" /></svg>Manage computers</div>
               </div>
             </section>
 
-            <!-- PANE 3: REAL RIG CHANGES PANEL (#151515) -->
-            <aside class="rig-changes" aria-label="Changes panel">
-              <div class="ch-topbar">
-                <div class="ch-title-group">
-                  <strong>Changes</strong>
-                  <span class="ch-branch">⑂ rig/billing-api-8a5e88a0</span>
-                </div>
-                <div class="ch-icons" aria-hidden="true">
-                  <span>⊕</span><span>↻</span><span>✕</span>
+            <!-- CHANGES (ChangesPanel.tsx) -->
+            <aside class="ra-ch" aria-label="Changes panel">
+              <div class="ra-ch-head">
+                <span class="ra-ch-title">Changes</span>
+                <span class="ra-ch-branch"><svg class="i i12" aria-hidden="true"><use href="#i-git-branch" /></svg><span class="ra-trunc">rig/stripe-idempotency</span><span class="ra-ahead is-off" id="ch-ahead"><svg class="i i11" aria-hidden="true"><use href="#i-arrow-up" /></svg>1</span></span>
+                <span class="ra-ch-icons">
+                  <span class="ra-icon-btn sm"><svg class="i" aria-hidden="true"><use href="#i-globe" /></svg></span>
+                  <span class="ra-icon-btn sm"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw" /></svg></span>
+                  <span class="ra-icon-btn sm"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg></span>
+                </span>
+              </div>
+
+              <div class="ra-ch-merge">
+                <p id="merge-status-lbl">Nothing to merge into <b>main</b></p>
+                <div class="ra-ch-row">
+                  <span class="ra-btn outline xs" id="target-merge-btn"><svg class="i i13" aria-hidden="true"><use href="#i-git-merge" /></svg>Merge into main</span>
+                  <span class="ra-btn outline xs"><svg class="i i13" aria-hidden="true"><use href="#i-git-pull-request-arrow" /></svg>Update from main</span>
                 </div>
               </div>
 
-              <div class="ch-merge-box">
-                <div class="ch-merge-status" id="merge-status-lbl">1 commit ahead of main</div>
-                <div class="ch-merge-btns">
-                  <button type="button" class="ch-pill-btn" id="target-merge-btn">⑂ Merge into main</button>
-                  <span class="ch-pill-btn">⇅ Update from main</span>
+              <div class="ra-ch-files" id="ch-files">
+                <div class="ra-file is-open" id="file-stripe">
+                  <span class="ra-cb"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <svg class="i i14 ra-chev" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                  <span class="ra-fname">stripe.ts</span><span class="ra-fdir">src/webhooks</span>
+                </div>
+                <div class="ra-diff" id="target-diff-pane">
+                  <span class="m">--- a/src/webhooks/stripe.ts</span>
+                  <span class="m">+++ b/src/webhooks/stripe.ts</span>
+                  <span class="h">@@ -41,6 +41,9 @@ export async function onWebhook(evt: Stripe.Event) {</span>
+                  <span>   const tx = await db.begin();</span>
+                  <span class="del">-  await chargeInvoice(db, evt.data.object);</span>
+                  <span class="add is-blank" id="ud-ln-1"></span>
+                  <span class="add is-blank" id="ud-ln-2"></span>
+                  <span class="add is-blank" id="ud-ln-3"></span>
+                  <span class="add is-blank" id="ud-ln-4"></span>
+                  <span>   await tx.commit();</span>
+                  <span> }</span>
+                </div>
+                <div class="ra-file" id="file-claim">
+                  <span class="ra-cb"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <svg class="i i14 ra-chev" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+                  <span class="ra-fname">claim-event.ts</span><span class="ra-fdir">src/webhooks</span>
+                </div>
+                <div class="ra-file is-gone" id="file-test">
+                  <span class="ra-cb"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <svg class="i i14 ra-chev" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+                  <span class="ra-fname">webhook-race.test.ts</span><span class="ra-fdir">test</span>
+                </div>
+                <div class="ra-file is-gone" id="file-sql">
+                  <span class="ra-cb"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  <svg class="i i14 ra-chev" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+                  <span class="ra-fname">0042_processed_events.sql</span><span class="ra-fdir">migrations</span>
+                </div>
+                <p class="ra-ch-empty" id="ch-empty">No changes. Everything is committed.</p>
+              </div>
+
+              <div class="ra-ch-gh">
+                <div class="ra-ch-repo"><b>acme/payments-core</b><span>rig/stripe-idempotency</span></div>
+                <div class="ra-ch-row" id="ship-row">
+                  <span class="ra-btn outline xs" id="target-ship-pr-btn"><svg class="i i13" aria-hidden="true"><use href="#i-rocket" /></svg>Ship pull request</span>
+                  <span class="ra-btn outline xs"><svg class="i i13" aria-hidden="true"><use href="#i-arrow-up-from-line" /></svg>Publish branch</span>
+                </div>
+                <div class="ra-pr is-off" id="pr-row">
+                  <svg class="i i16 ok" aria-hidden="true"><use href="#i-git-pull-request" /></svg>
+                  <span class="ra-pr-title"><b>#419</b> Fix duplicate Stripe charges on webhook retries</span>
+                  <span class="ra-pr-checks"><svg class="i i12 ok" aria-hidden="true"><use href="#i-circle-check" /></svg><span id="pr-checks">3 passed</span></span>
                 </div>
               </div>
 
-              <div class="ch-files-scroll">
-                <div class="ch-file-row is-open">
-                  <span class="ch-check">✓</span>
-                  <span class="ch-chevron">⌄</span>
-                  <strong>invoice.ts</strong>
-                  <span class="ch-dir">src/lib</span>
-                </div>
-
-                <div class="ch-unified-diff" id="target-diff-pane">
-                  <span class="ud-meta">--- a/src/lib/invoice.ts</span>
-                  <span class="ud-meta">+++ b/src/lib/invoice.ts</span>
-                  <span class="ud-hunk">@@ -13,8 +13,15 @@ export function subtotal(inv)</span>
-                  <span class="ud-ctx">  return inv.items.reduce((s, i) =&gt; s + i.price, 0);</span>
-                  <span class="ud-del">-export function total(inv: Invoice): Cents {</span>
-                  <span class="ud-add" id="ud-ln-1"></span>
-                  <span class="ud-add" id="ud-ln-2"></span>
-                  <span class="ud-add" id="ud-ln-3"></span>
-                  <span class="ud-add" id="ud-ln-4"></span>
-                </div>
-
-                <div class="ch-file-row">
-                  <span class="ch-check">✓</span>
-                  <span class="ch-chevron">›</span>
-                  <strong>invoices.ts</strong>
-                  <span class="ch-dir">src/routes</span>
-                </div>
-
-                <div class="ch-file-row">
-                  <span class="ch-check">✓</span>
-                  <span class="ch-chevron">›</span>
-                  <strong>summary.test.ts</strong>
-                  <span class="ch-dir">test</span>
-                </div>
-              </div>
-
-              <div class="ch-ship-footer">
-                <div class="ch-repo-line">
-                  <strong>acme/billing-api</strong>
-                  <span>rig/billing-api-8a5e88a0</span>
-                </div>
-                <div class="ch-ship-btns">
-                  <button type="button" class="ch-ship-btn" id="target-ship-pr-btn">⑂ Ship pull request</button>
-                  <span class="ch-ship-btn">↑ Publish branch</span>
-                </div>
-                <div class="ch-commit-input" id="commit-msg-box">Invoice summary route</div>
-                <button type="button" class="ch-commit-primary" id="target-commit-btn">
-                  ⊶ Commit all 3 files
-                </button>
-                <div class="ch-foot-hint" id="ch-foot-hint">
-                  Commit only here, or use Ship above to push and open a pull request.
-                </div>
+              <div class="ra-ch-commit">
+                <div class="ra-textbox">Fix duplicate Stripe charges on webhook retries (PAY-842)</div>
+                <span class="ra-btn primary block" id="target-commit-btn"><svg class="i" aria-hidden="true"><use href="#i-git-commit-horizontal" /></svg><span id="commit-lbl">Commit all 4 files</span></span>
+                <p class="ra-ch-hint">Commit only here, or use Ship below to push and open a pull request.</p>
               </div>
             </aside>
 
+            <!-- SLACK (SlackDialog.tsx) -->
+            <div class="ra-overlay" id="ov-slack"></div>
+            <div class="ra-dialog ra-slack" id="modal-slack">
+              <aside class="ra-sl-side">
+                <div class="ra-sl-team"><b>Acme</b><span><i></i>Connected</span></div>
+                <div class="ra-sl-search"><svg class="i" aria-hidden="true"><use href="#i-search" /></svg>Find a conversation</div>
+                <div class="ra-sl-nav">
+                  <div class="ra-sl-item"><svg class="i i16" aria-hidden="true"><use href="#i-at-sign" /></svg>Mentions to answer<em>2</em></div>
+                  <div class="ra-sl-sec"><svg class="i" aria-hidden="true"><use href="#i-chevron-down" /></svg>Channels</div>
+                  <div class="ra-sl-item"><svg class="i" aria-hidden="true"><use href="#i-hash" /></svg>eng-payments</div>
+                  <div class="ra-sl-item is-active"><svg class="i" aria-hidden="true"><use href="#i-hash" /></svg><b>incidents</b></div>
+                  <div class="ra-sl-item"><svg class="i" aria-hidden="true"><use href="#i-hash" /></svg>releases</div>
+                </div>
+              </aside>
+              <div class="ra-sl-pane">
+                <div class="ra-sl-head">
+                  <b><svg class="i i14" aria-hidden="true"><use href="#i-hash" /></svg>incidents</b>
+                  <span class="ra-sl-actions">
+                    <span class="ra-sl-hbtn"><svg class="i" aria-hidden="true"><use href="#i-sparkles" /></svg>Ask the agent</span>
+                    <span class="ra-sl-hbtn"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw" /></svg></span>
+                    <span class="ra-sl-hbtn"><svg class="i i16" aria-hidden="true"><use href="#i-x" /></svg></span>
+                  </span>
+                </div>
+                <div class="ra-sl-msgs">
+                  <div class="ra-sl-day"><span>Today</span></div>
+                  <div class="ra-sl-msg">
+                    <span class="ra-av av-blue">D</span>
+                    <div><div class="ra-sl-meta"><b>dev</b><span>10:21</span></div><p>Stripe dashboard shows retries on <code>invoice.paid</code> again.</p></div>
+                  </div>
+                  <div class="ra-sl-msg is-hover" id="slack-msg">
+                    <span class="ra-av av-amber">M</span>
+                    <div>
+                      <div class="ra-sl-meta"><b>maya</b><span>10:24</span></div>
+                      <p>EU retries are double charging when <code>invoice.paid</code> times out after 10s. 14 duplicate rows in <code>ledger_entries</code>. Tracked in PAY-842.</p>
+                      <div class="ra-sl-react"><span>👀 3</span></div>
+                    </div>
+                    <div class="ra-sl-tools">
+                      <span><svg class="i i16" aria-hidden="true"><use href="#i-message-square" /></svg></span>
+                      <span><svg class="i i16 violet" aria-hidden="true"><use href="#i-sparkles" /></svg></span>
+                      <span id="target-slack-send"><svg class="i i16" aria-hidden="true"><use href="#i-plus" /></svg></span>
+                      <span><svg class="i i16" aria-hidden="true"><use href="#i-external-link" /></svg></span>
+                    </div>
+                  </div>
+                  <div class="ra-sl-tip" id="slack-tip">Add to my message</div>
+                </div>
+                <div class="ra-sl-input">Message #incidents</div>
+              </div>
+            </div>
+
+            <!-- LINEAR (TrackerDialog.tsx) -->
+            <div class="ra-overlay" id="ov-linear"></div>
+            <div class="ra-dialog ra-tracker" id="modal-linear">
+              <div class="ra-tr-head">
+                <div class="ra-tr-title">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 12a9.75 9.75 0 0 0 9.75 9.75A9.75 9.75 0 0 0 21.75 12 9.75 9.75 0 0 0 12 2.25 9.75 9.75 0 0 0 2.25 12Zm3.86 4.64A7.24 7.24 0 0 1 12 4.76v7.24L6.11 16.64Z" /></svg>
+                  Linear issues
+                  <span class="ra-x"><svg class="i i16" aria-hidden="true"><use href="#i-x" /></svg></span>
+                </div>
+                <div class="ra-tr-sub">
+                  <span class="ra-btn ghost xs">Assigned to you<svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                  <span class="ra-tr-filter"><svg class="i i12" aria-hidden="true"><use href="#i-search" /></svg>Filter</span>
+                  <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw" /></svg></span>
+                </div>
+              </div>
+              <div class="ra-tr-tabs">
+                <div class="ra-tabs">
+                  <span class="ra-tab is-active c-todo"><i></i>To do<em id="tab-todo-n">3</em></span>
+                  <span class="ra-tab c-prog"><i></i>In progress<em id="tab-prog-n">1</em></span>
+                  <span class="ra-tab c-back"><i></i>Backlog<em>12</em></span>
+                  <span class="ra-tab c-done"><i></i>Done<em>48</em></span>
+                </div>
+              </div>
+              <ul class="ra-tr-list">
+                <li id="lin-issue">
+                  <div>
+                    <b>Duplicate Stripe charges when webhook retries overlap</b>
+                    <span class="ra-tr-meta"><code>PAY-842</code>Payments<span>Urgent</span><span>updated 3m ago</span></span>
+                  </div>
+                  <span class="ra-status c-todo" id="lin-status-pill"><i></i><span id="lin-status-txt">Todo</span><svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                  <span class="ra-btn ghost xs" id="target-linear-work">Work on it</span>
+                  <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-external-link" /></svg></span>
+                </li>
+                <li>
+                  <div>
+                    <b>Refund webhooks ignore partial captures</b>
+                    <span class="ra-tr-meta"><code>PAY-839</code>Payments<span>High</span><span>updated 1h ago</span></span>
+                  </div>
+                  <span class="ra-status c-todo"><i></i>Todo<svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                  <span class="ra-btn ghost xs">Work on it</span>
+                  <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-external-link" /></svg></span>
+                </li>
+                <li>
+                  <div>
+                    <b>Show invoice currency in the receipt email</b>
+                    <span class="ra-tr-meta"><code>PAY-831</code>Payments<span>Low</span><span>updated 2d ago</span></span>
+                  </div>
+                  <span class="ra-status c-todo"><i></i>Todo<svg class="i i12" aria-hidden="true"><use href="#i-chevron-down" /></svg></span>
+                  <span class="ra-btn ghost xs">Work on it</span>
+                  <span class="ra-icon-btn xs"><svg class="i" aria-hidden="true"><use href="#i-external-link" /></svg></span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Toast (sonner) -->
+            <div class="ra-toast" id="ra-toast"><svg class="i i16 ok" aria-hidden="true"><use href="#i-circle-check" /></svg><span id="ra-toast-txt"></span></div>
+
+            <!-- MULTIPLAYER CURSORS: 4 AGENTS + YOU -->
             <div class="cursor-overlay" aria-hidden="true">
               <div class="mp-cursor c-claude" id="mp-claude">
                 <span class="c-ripple"></span>
-                <div class="c-pointer">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
-                </div>
-                <div class="c-tag" id="pill-claude">
-                  <img src="/providers/claude.svg" alt="" width="12" height="12" />
-                  <span class="c-name">Claude Code</span>
-                  <span class="c-chat"></span>
-                </div>
+                <div class="c-pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg></div>
+                <div class="c-tag" id="pill-claude"><img src="/providers/claude.svg" alt="" width="14" height="14" /><span class="c-name">Claude Code</span><span class="c-chat"></span></div>
               </div>
-
               <div class="mp-cursor c-codex" id="mp-codex">
                 <span class="c-ripple"></span>
-                <div class="c-pointer">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
-                </div>
-                <div class="c-tag" id="pill-codex">
-                  <img src="/providers/codex.svg" alt="" width="12" height="12" class="codex-sq" />
-                  <span class="c-name">Codex</span>
-                  <span class="c-chat"></span>
-                </div>
+                <div class="c-pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg></div>
+                <div class="c-tag" id="pill-codex"><img src="/providers/codex.svg" alt="" width="14" height="14" /><span class="c-name">Codex</span><span class="c-chat"></span></div>
               </div>
-
               <div class="mp-cursor c-gemini" id="mp-gemini">
                 <span class="c-ripple"></span>
-                <div class="c-pointer">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
-                </div>
-                <div class="c-tag" id="pill-gemini">
-                  <img src="/providers/gemini.svg" alt="" width="12" height="12" />
-                  <span class="c-name">Gemini CLI</span>
-                  <span class="c-chat"></span>
-                </div>
+                <div class="c-pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg></div>
+                <div class="c-tag" id="pill-gemini"><img src="/providers/gemini.svg" alt="" width="14" height="14" /><span class="c-name">Gemini CLI</span><span class="c-chat"></span></div>
               </div>
-
+              <div class="mp-cursor c-agy" id="mp-agy">
+                <span class="c-ripple"></span>
+                <div class="c-pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg></div>
+                <div class="c-tag" id="pill-agy"><img src="/providers/agy.svg" alt="" width="14" height="14" /><span class="c-name">Antigravity</span><span class="c-chat"></span></div>
+              </div>
               <div class="mp-cursor c-you" id="mp-you">
                 <span class="c-ripple"></span>
-                <div class="c-pointer">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
-                </div>
-                <div class="c-tag" id="pill-you">
-                  <span class="c-name">You</span>
-                  <span class="c-chat"></span>
-                </div>
+                <div class="c-pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg></div>
+                <div class="c-tag" id="pill-you"><span class="c-name">You</span><span class="c-chat"></span></div>
               </div>
             </div>
+          </div>
           </div>
         </div>
 
@@ -505,49 +694,53 @@
           />
         </figure>
 
+        <!-- 5-Chapter Interactive Scrubber -->
         <div class="film-controls">
-          <button type="button" class="play-pause-btn" id="btn-play-toggle" aria-label="Pause or play animation">
-            <span id="play-icon">❚❚</span>
+          <button type="button" class="play-pause-btn" id="btn-play-toggle" aria-label="Pause or play">
+            <svg class="pp-icon" id="play-icon" aria-hidden="true"><use href="#i-pause" /></svg>
           </button>
 
-          <div class="chapter-pills" role="tablist" aria-label="Rig workflow moments">
+          <div class="chapter-pills" role="tablist" aria-label="Workflow steps">
             <button type="button" class="chapter-btn is-active" data-chapter="0" role="tab">
               <span class="ch-fill" id="ch-fill-0"></span>
-              <span class="ch-label">1. Linear + Save tokens</span>
+              <span class="ch-label">1. Slack &amp; Linear</span>
             </button>
             <button type="button" class="chapter-btn" data-chapter="1" role="tab">
               <span class="ch-fill" id="ch-fill-1"></span>
-              <span class="ch-label">2. Ask-first diff gate</span>
+              <span class="ch-label">2. Ask first, agents in parallel</span>
             </button>
             <button type="button" class="chapter-btn" data-chapter="2" role="tab">
               <span class="ch-fill" id="ch-fill-2"></span>
-              <span class="ch-label">3. One-click AI PR review</span>
+              <span class="ch-label">3. Cloud computer</span>
             </button>
             <button type="button" class="chapter-btn" data-chapter="3" role="tab">
               <span class="ch-fill" id="ch-fill-3"></span>
-              <span class="ch-label">4. Commit &amp; Ship PR</span>
+              <span class="ch-label">4. Commit &amp; ship</span>
             </button>
           </div>
 
           <div class="view-switch">
             <button type="button" class="v-btn is-active" data-view-mode="film">Live App</button>
-            <button type="button" class="v-btn" data-view-mode="shot">Static Shot</button>
+            <button type="button" class="v-btn" data-view-mode="shot">Screenshot</button>
           </div>
         </div>
 
         <p class="film-caption" id="film-caption">
-          Pull a Linear issue into the thread, flip on Save tokens, and watch parallel agents work in isolated Git worktrees.
+          Pick up a Slack thread and a Linear issue from the rail beside the chat, and send them to the agent in one message.
         </p>
       </div>
     </header>
 
     <main>
-      <section id="intelligence" class="section">
+      <!-- ====================================================================
+           SECTION 1: SLACK, LINEAR, GIT & PRODUCTIVITY (DRAGGABLE ACCORDION)
+           ==================================================================== -->
+      <section id="features" class="section">
         <div class="section-header centered">
-          <h2>Built with quiet intelligence where terminals fall short.</h2>
+          <h2>Everything around the code, in the same window</h2>
           <p class="sub">
-            Drag the handle or click any stage to see how Rig reviews incoming pull requests, cuts
-            token spend, guards secrets, and keeps every branch isolated.
+            Your Slack channels, Linear and Jira boards, Git worktrees, pull requests and usage
+            numbers sit right next to your threads. Drag the bar or click any card to inspect.
           </p>
         </div>
 
@@ -558,43 +751,67 @@
               type="button"
               class="slider-thumb"
               id="slider-thumb"
-              aria-label="Drag across intelligent Rig workflows"
+              aria-label="Drag across features"
             ></button>
 
             <div class="slider-cursor" id="slider-cursor" aria-hidden="true">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 2.2l15.6 9.2-7.1 2.1-3.3 7.3L4.2 2.2z" /></svg>
-              <span>Explore</span>
+              <span>Drag</span>
             </div>
           </div>
 
           <div class="slider-labels">
-            <button type="button" class="s-label is-active" data-slide="0"><span>AI PR reviews</span></button>
-            <button type="button" class="s-label" data-slide="1"><span>Token saver &amp; forks</span></button>
-            <button type="button" class="s-label" data-slide="2"><span>Skills &amp; secret guard</span></button>
-            <button type="button" class="s-label" data-slide="3"><span>Phone &amp; local models</span></button>
+            <button type="button" class="s-label is-active" data-slide="0"><span>Slack, Linear &amp; Jira</span></button>
+            <button type="button" class="s-label" data-slide="1"><span>Git &amp; AI PR reviews</span></button>
+            <button type="button" class="s-label" data-slide="2"><span>Sync, Usage &amp; Token saver</span></button>
+            <button type="button" class="s-label" data-slide="3"><span>Skills &amp; secret guard</span></button>
           </div>
         </div>
 
         <div class="accordion-gallery" id="accordion-gallery">
           <article class="acc-panel is-expanded" data-acc="0">
-            <div class="acc-collapsed-spine"><span>01 · AI PR Reviews</span></div>
+            <div class="acc-collapsed-spine"><span>01 · Slack, Linear &amp; Jira</span></div>
             <div class="acc-inner">
               <div class="acc-top-row">
                 <span class="acc-num">01</span>
-                <span class="acc-corner-badge">GitHub · Slack · Linear · Jira</span>
+                <span class="acc-corner-badge">Your own tokens</span>
               </div>
-              <h3>One-click local AI review when a PR lands</h3>
+              <h3>Read Slack and work from Linear or Jira without switching apps</h3>
               <p>
-                When someone asks your GitHub account to review a pull request, Rig surfaces a toast
-                with <strong>AI review</strong>. An agent checks out the PR in a separate Git
-                worktree, reads surrounding code, runs tests, and ranks real bugs by file and
-                line—without posting a single comment on GitHub unless you ask.
+                Open Slack from the right edge of any thread to read channels, DMs and mentions,
+                reply in place, or send a bug report straight into the message box. Open Linear or
+                Jira to see assigned issues, move a ticket to In progress, and click Work on it.
               </p>
               <div class="acc-artifact">
                 <div class="mini-pr-demo">
                   <div>
-                    <strong>acme/billing-api#218</strong> · requested by alex
-                    <div class="mini-pr-sub">Checked out in worktree · 2 edge cases found on <code>webhook.ts:42</code></div>
+                    <strong>#incidents</strong> + <strong>PAY-842</strong> (In progress)
+                    <div class="mini-pr-sub">Sent straight to Composer with issue link and context</div>
+                  </div>
+                  <span class="choice-primary">Work on it</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="acc-panel" data-acc="1">
+            <div class="acc-collapsed-spine"><span>02 · Git &amp; PR Reviews</span></div>
+            <div class="acc-inner">
+              <div class="acc-top-row">
+                <span class="acc-num">02</span>
+                <span class="acc-corner-badge">GitHub · GitLab · Bitbucket</span>
+              </div>
+              <h3>Separate Git worktrees, live diffs and local AI reviews</h3>
+              <p>
+                Give each thread its own Git worktree so parallel agents never touch each other's
+                files. Stage files, commit, merge, clean up stale branches, check CI and preview
+                links, or click AI review when someone requests your review on a pull request.
+              </p>
+              <div class="acc-artifact">
+                <div class="mini-pr-demo">
+                  <div>
+                    <strong>auth-gateway#418</strong> · Preview deployment ready · CI passing
+                    <div class="mini-pr-sub">Checked out in a separate worktree, nothing posted until you ask</div>
                   </div>
                   <span class="choice-primary">✦ AI review</span>
                 </div>
@@ -602,76 +819,50 @@
             </div>
           </article>
 
-          <article class="acc-panel" data-acc="1">
-            <div class="acc-collapsed-spine"><span>02 · Token Saver &amp; Forks</span></div>
+          <article class="acc-panel" data-acc="2">
+            <div class="acc-collapsed-spine"><span>03 · Sync &amp; Productivity</span></div>
             <div class="acc-inner">
               <div class="acc-top-row">
-                <span class="acc-num">02</span>
-                <span class="acc-corner-badge is-emerald">🍃 Save tokens · Context Watch</span>
+                <span class="acc-num">03</span>
+                <span class="acc-corner-badge is-emerald">🍃 Save tokens · Sync · Usage</span>
               </div>
-              <h3>Cut context bloat and branch from any reply</h3>
+              <h3>Import past chats, cut token costs and pop out windows</h3>
               <p>
-                Flip on <strong>Save tokens</strong> so the agent reads only what it needs and keeps
-                replies tight—using the exact same model and reasoning effort. When a thread passes
-                60% of its context window, <strong>Context Watch</strong> offers to start fresh from
-                a short summary, and <strong>Branch from here</strong> forks Claude Code or Codex
-                sessions natively without re-sending earlier messages.
+                Sync imports your existing sessions from Claude Code, Codex, Cursor, T3 Code and
+                Gemini in one click. Usage breaks down cost and tokens over 24h to 90d. Save tokens
+                keeps replies short on the same model, Context Watch warns at 60% window, and
+                Branch from here forks a thread without resending history.
               </p>
               <div class="acc-artifact">
                 <div class="mini-diff-prompt">
-                  <span>Conversation at <strong>124k tokens (62%)</strong> — start fresh from summary?</span>
+                  <span>Imported <strong>38 threads</strong> via Sync · 30d spend: <strong>$14.80</strong></span>
                   <div class="mini-choices">
-                    <span class="choice-primary">Start fresh</span>
-                    <span>⑂ Branch from reply</span>
+                    <span class="choice-primary">Save tokens ON</span>
+                    <span>⑂ Branch reply</span>
                   </div>
                 </div>
               </div>
             </div>
           </article>
 
-          <article class="acc-panel" data-acc="2">
-            <div class="acc-collapsed-spine"><span>03 · Pinned Skills &amp; Guard</span></div>
-            <div class="acc-inner">
-              <div class="acc-top-row">
-                <span class="acc-num">03</span>
-                <span class="acc-corner-badge">SHA-256 verified</span>
-              </div>
-              <h3>Reviewed agent skills &amp; sensitive-file protection</h3>
-              <p>
-                Enable curated skills—<em>Systematic debugging</em>, <em>Frontend design</em>,
-                <em>Web app testing</em>, <em>Fix failing CI</em>, and <em>Threat modeling</em>—pinned
-                by SHA-256 per project or globally. And if an agent tries to read keys, `.env` or
-                credentials, Rig switches the prompt red and defaults the primary button to
-                <strong>Deny</strong> so prompt injections in files or web pages can't exfiltrate secrets.
-              </p>
-              <div class="acc-artifact">
-                <div class="mini-guard-row">
-                  <span class="guard-red-pill">⚠ Sensitive file: ~/.ssh/config — Primary action: Deny</span>
-                  <span class="guard-skill-pill">✓ 19 SHA-256 skills</span>
-                </div>
-              </div>
-            </div>
-          </article>
-
           <article class="acc-panel" data-acc="3">
-            <div class="acc-collapsed-spine"><span>04 · Phone &amp; Local AI</span></div>
+            <div class="acc-collapsed-spine"><span>04 · Skills &amp; Guard</span></div>
             <div class="acc-inner">
               <div class="acc-top-row">
                 <span class="acc-num">04</span>
-                <span class="acc-corner-badge is-emerald">✓ E2EE Relay &amp; Ollama</span>
+                <span class="acc-corner-badge">SHA-256 verified</span>
               </div>
-              <h3>Offline local models &amp; your phone as a remote</h3>
+              <h3>Reviewed skills and protection for private files</h3>
               <p>
-                Install free open weights (Qwen, Llama, Devstral, gpt-oss) in one click through
-                Ollama with upfront RAM and disk checks—zero accounts, 100% offline. Or pair the
-                Android app (or Rig on the web) to follow threads and approve edits on home Wi‑Fi
-                or away via an end-to-end encrypted relay.
+                Turn on reviewed skills (debugging, web testing, CI fixes, security reviews) for
+                one project or all of them, verified by SHA-256. Ask first mode pauses before edits
+                and commands, and switches the primary button to Deny in red if an agent asks to
+                read keys, tokens or <code>.env</code> files.
               </p>
               <div class="acc-artifact">
-                <div class="relay-bridge">
-                  <span class="device-pill">MacBook · Ollama + 3 CLIs</span>
-                  <span class="packet-track"><span class="packet-dot"></span></span>
-                  <span class="device-pill approved">Android · E2EE paired ✓</span>
+                <div class="mini-guard-row">
+                  <span class="guard-red-pill">⚠ ~/.ssh/id_ed25519 · Default action: Deny</span>
+                  <span class="guard-skill-pill">✓ 19 pinned skills</span>
                 </div>
               </div>
             </div>
@@ -679,12 +870,60 @@
         </div>
       </section>
 
+      <!-- ====================================================================
+           SECTION 2: FREE CLOUD COMPUTER (GITHUB CODESPACES) + PHONE & OLLAMA
+           ==================================================================== -->
+      <section id="cloud" class="section">
+        <div class="cloud-grid">
+          <div class="cloud-card">
+            <div class="cloud-badge-row">
+              <span class="bundled-badge">60 free hours / month on GitHub</span>
+              <span class="cloud-state-pill"><i class="green-dot"></i> rig-cloud · Auto-sleep</span>
+            </div>
+            <h2>Keep working when your Mac is off, using a free GitHub Codespace</h2>
+            <p>
+              Rig can set up a cloud computer on your own GitHub account. It carries your projects
+              and your agent sign-ins, so when you shut your laptop lid your phone or browser
+              switches over to the Codespace and continues the exact same threads.
+            </p>
+            <ul class="reqs">
+              <li><strong>Free with personal GitHub accounts.</strong> GitHub includes 120 core hours every month (60 hours on a 2-core machine), and Rig puts the Codespace to sleep automatically when idle.</li>
+              <li><strong>Same threads, back on your Mac.</strong> Commits and thread history sync back to your computer when you open it again.</li>
+              <li><strong>Phone and web remote.</strong> Reach your Mac or your cloud computer from the Android app or <a href="https://app.rig.jeetstack.com/">app.rig.jeetstack.com</a> over Wi‑Fi or an end-to-end encrypted relay.</li>
+            </ul>
+          </div>
+
+          <div class="cloud-side-stack">
+            <div class="panel">
+              <p class="label">Free local models on your Mac</p>
+              <p class="panel-p">
+                Install open models from Alibaba, Meta, OpenAI and Mistral (Qwen, Llama, gpt-oss,
+                Devstral) with one click through Ollama. Rig shows download size and RAM needed up
+                front. No account needed, and nothing leaves your machine.
+              </p>
+            </div>
+
+            <div class="panel">
+              <p class="label">Built for daily speed</p>
+              <ul class="reqs">
+                <li><strong>Detached windows &amp; Focus mode</strong> to put busy threads on a second display.</li>
+                <li><strong>Voice input</strong> in the message box and read-aloud on agent replies.</li>
+                <li><strong>rig-code GitHub App</strong> so PRs and reviews post cleanly as <code>rig-code[bot]</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SECTION 3: 11 SUPPORTED AGENTS
+           ==================================================================== -->
       <section id="agents" class="section">
         <div class="section-header centered">
-          <h2>Eleven coding agents, one window.</h2>
+          <h2>Eleven coding agents, one window</h2>
           <p class="sub">
-            Rig drives the agent you already use, with its own sign-in. On first launch, the setup
-            guide checks what is installed and runs any missing command for you.
+            Rig drives the CLIs you already use, with their own sign-in, usage limits and API keys.
+            On first launch, the setup guide checks each agent and runs any missing install command.
           </p>
         </div>
 
@@ -798,13 +1037,16 @@
         </p>
       </section>
 
+      <!-- ====================================================================
+           SECTION 4: ACTIVITY & CLEAN UP
+           ==================================================================== -->
       <section id="cleanup" class="section">
         <div class="section-header">
-          <h2>Activity &amp; Clean up keep your Mac fast and spacious.</h2>
+          <h2>Clean up frees space without losing work</h2>
           <p class="sub">
-            Activity tracks live CPU, memory and disk—and offers a guarded Quit button on runaway
-            apps (never touching system processes or Rig itself). Clean up scans safely and removes
-            only what you tick and confirm.
+            Activity shows live CPU, memory and disk, and lets you quit heavy user apps safely.
+            Clean up scans your disk, shows what each item is and how big it is, and removes only
+            what you tick and confirm.
           </p>
         </div>
 
@@ -848,13 +1090,13 @@
 
               <div class="safety-check-card">
                 <div class="safety-head">
-                  <strong>Built-in safety checks</strong>
-                  <span>Re-verified before delete</span>
+                  <strong>Safety rules</strong>
+                  <span>Checked again before delete</span>
                 </div>
-                <div class="safety-row"><span>Dirty worktrees &amp; recent repos (&lt;14d)</span><em>Unticked ✓</em></div>
-                <div class="safety-row"><span>Folders an agent is actively working in</span><em>Locked ✓</em></div>
-                <div class="safety-row"><span>Git-tracked <code>build/</code> source dirs</span><em>Never offered ✓</em></div>
-                <div class="safety-row"><span>Symlinks outside home or projects</span><em>Blocked ✓</em></div>
+                <div class="safety-row"><span>Worktrees with uncommitted changes</span><em>Unticked ✓</em></div>
+                <div class="safety-row"><span>Folders an agent is working in</span><em>Locked ✓</em></div>
+                <div class="safety-row"><span>Git-tracked <code>build/</code> source folders</span><em>Never offered ✓</em></div>
+                <div class="safety-row"><span>Links outside home or projects</span><em>Blocked ✓</em></div>
               </div>
             </div>
           </div>
@@ -865,7 +1107,7 @@
               <ul class="reqs">
                 <li><strong>Finished worktrees.</strong> Folders Rig made for archived or deleted threads. Their branches stay, and an archived thread gets its folder back when you use it again.</li>
                 <li><strong>Your projects.</strong> Dependencies (<code>node_modules</code>, <code>.venv</code>, <code>Pods</code>) and build output (<code>.next</code>, <code>dist</code>, <code>target</code> and similar), but only folders Git ignores. A source folder that happens to be called <code>build</code> is never offered.</li>
-                <li><strong>Developer caches &amp; installers.</strong> npm, Bun, Yarn, pnpm, pip, uv, Go, Cargo, Gradle, Homebrew, CocoaPods, Xcode, Playwright, Electron, Docker prunables, and a <strong>Largest files</strong> tab for big videos and archives.</li>
+                <li><strong>Developer caches.</strong> npm, Bun, Yarn, pnpm, pip, uv, Go, Cargo, Gradle, Homebrew, CocoaPods, Xcode, Playwright, Electron, Docker prunables, and a Largest files tab.</li>
                 <li><strong>The Trash</strong>, when macOS lets Rig read it, and <strong>local models</strong>.</li>
               </ul>
             </div>
@@ -883,6 +1125,9 @@
         </div>
       </section>
 
+      <!-- ====================================================================
+           DOWNLOAD & INSTALL
+           ==================================================================== -->
       <section id="download" class="section">
         <div class="card">
           <div class="card-grid">
@@ -925,6 +1170,9 @@
         </div>
       </section>
 
+      <!-- ====================================================================
+           HOW RIG WORKS, OPEN SOURCE & QUESTIONS
+           ==================================================================== -->
       <section id="faq" class="section prose">
         <h2>How Rig works</h2>
         <p>
@@ -949,11 +1197,15 @@
         <h2>Questions</h2>
         <details>
           <summary>Is Rig free?</summary>
-          <p>Yes. Rig is free and MIT licensed. Each agent uses your own account, so its usage limits or API costs still apply. OpenCode and local models need no account at all.</p>
+          <p>Yes. Rig is free and MIT licensed. Each agent uses your own account, so its usage limits or API costs still apply. OpenCode and local models need no account at all, and the optional cloud computer uses the free GitHub Codespaces hours included with your GitHub account.</p>
         </details>
         <details>
           <summary>Does Rig upload my code anywhere?</summary>
           <p>No. Threads and history stay in a local database on your computer, and the agent you pick reads files through its own connection, the same as in a terminal. A Rig account is optional and only helps your phone find your computer. The optional relay for using your phone away from home passes along messages encrypted end to end.</p>
+        </details>
+        <details>
+          <summary>How does the cloud computer work?</summary>
+          <p>Settings → Cloud sets up a GitHub Codespace on your own GitHub account with your projects and agent logins. When your computer is asleep, your phone or browser switches to it and continues the same threads, then brings the changes back. Personal GitHub accounts include 60 free hours a month on a 2-core machine, and Rig puts it to sleep when idle.</p>
         </details>
         <details>
           <summary>Can an agent change files without asking?</summary>
@@ -975,7 +1227,7 @@
 
       <section class="section">
         <div class="final">
-          <p class="final-title">Your agents deserve a better window.</p>
+          <p class="final-title">Your agents deserve a better window</p>
           <p class="final-sub">Free, open source and local. Install Rig, pick an agent, and approve the first change.</p>
           <div class="cta-row">
             <a class="btn primary" href="https://github.com/github-bishwajeet/rigcode/releases/latest">Get Rig</a>
