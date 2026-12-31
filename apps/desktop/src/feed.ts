@@ -16,10 +16,11 @@ import { posix } from "node:path";
  * The release key's public half: raw 32 bytes, base64. Print it with
  * `node scripts/update-key.mjs <private-key-file>`.
  *
- * PLACEHOLDER: until the owner puts the real key here, packaged builds refuse every update
- * feed, and the release workflow refuses to publish (scripts/update-sign.mjs checks this line).
+ * The private half is the RIG_UPDATE_SIGNING_KEY secret of the "release" environment (and in
+ * the owner's Keychain as "Rig update signing key"). scripts/update-sign.mjs reads this line and
+ * refuses to publish a feed signed with any other key.
  */
-export const UPDATE_PUBLIC_KEY = "RIG_UPDATE_PUBLIC_KEY_PLACEHOLDER";
+export const UPDATE_PUBLIC_KEY = "v8jG87r8//wNlyBvCDtejl+/SwdZGhLLAA0+8Wd/9ps=";
 
 /** The signature's URL: next to the feed. */
 export const signatureUrl = (feed: string) => `${feed}.sig`;
