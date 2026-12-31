@@ -1042,16 +1042,15 @@ body,
 
 /* ---------- "Glass" look (Settings → Appearance → Style) ----------
    After Apple's Liquid Glass (macOS 26, iOS 26). The rules it follows:
-   - Glass is only for the layer you steer with, floating over content: the sidebar, the composer,
-     the thread's title bar, menus, popovers, dialogs and floating buttons. Content (the thread,
+   - Glass is only for the layer you steer with: the sidebar, menus, popovers, dialogs and
+     floating buttons. Content (the thread,
      messages, settings cards) is never glass; it's the calm, solid window background.
    - Glass can't sit on glass. Inside a glass piece, rows, tabs, fields and buttons are plain
      see-through fills, never a second blur.
-   - Glass is clear, not frosted: a light blur, a thin tint, a bright specular rim where light
-     lands (top left), a softer one opposite, and a soft shadow underneath. Colour behind it is
-     only gently lifted (saturate 115%): stronger boosts smear bright colours across the glass.
-   - Content runs on under glass: the thread scrolls under the composer and the title bar, and
-     the title bar's blur fades out (the scroll edge).
+   - Glass is clear, not frosted: a light blur, a thin tint, a hairline edge and a soft shadow
+     underneath. Colour behind it is only gently lifted (saturate 115%): stronger boosts smear bright colours across the glass.
+   - Nothing blurs over moving content: the composer sits below the thread, and the thread fades
+     out under the title bar with a mask. Live blur over scrolling text flickers.
    - In the desktop apps the whole window is system glass (macOS vibrancy, Windows 11 acrylic;
      .glass-native): the desktop shows through the sidebar, and more faintly through the thread
      and pages (--g-main), which keep enough tint to read on. In a browser or on the phone a soft,
@@ -1111,14 +1110,22 @@ body,
    so the sidebar only adds a thin tint. */
 .look-glass.glass-native {
   --g-desk: transparent;
-  --g-tint: rgb(255 255 255 / 18%);
-  --g-main: rgb(255 255 255 / 52%);
-  --card: rgb(255 255 255 / 55%);
+  --g-tint: rgb(255 255 255 / 12%);
+  --g-tint-float: rgb(250 250 252 / 88%);
+  --g-main: rgb(255 255 255 / 20%);
+  --card: rgb(255 255 255 / 38%);
 }
 .look-glass.glass-native.dark {
-  --g-tint: rgb(20 20 24 / 18%);
-  --g-main: rgb(24 24 28 / 55%);
-  --card: rgb(40 40 46 / 50%);
+  --g-tint: rgb(20 20 24 / 12%);
+  --g-tint-float: rgb(34 34 40 / 90%);
+  --g-main: rgb(22 22 26 / 26%);
+  --card: rgb(40 40 46 / 40%);
+}
+/* Over system glass the system already blurs the desktop. A page blur on top has only clear
+   pixels to sample, and redrawing it on every scroll frame flickers, so there is none. */
+.look-glass.glass-native * {
+  /* biome-ignore lint/complexity/noImportantStyles: beats every glass piece's own blur below */
+  backdrop-filter: none !important;
 }
 
 .look-glass body {
@@ -1126,8 +1133,8 @@ body,
   background-attachment: fixed;
 }
 
-/* Every glass piece: tint, blur, specular rim, shadow. The rim is two inset highlights (bright
-   top left, soft bottom right), a hairline, and the ::after sheen below for the curved edge. */
+/* Every glass piece: tint, blur, a hairline edge and a soft shadow. No sheen or highlights:
+   they read as reflections sliding over the content. */
 .look-glass
   :is(
     [data-rig="sidebar-panel"],
@@ -1148,9 +1155,6 @@ body,
   background: var(--g-tint);
   backdrop-filter: var(--g-blur);
   box-shadow:
-    inset 1px 1px 0 -0.5px var(--g-spec),
-    inset -1px -1px 0 -0.5px var(--g-spec-soft),
-    inset 0 0 0 0.5px var(--g-spec-soft),
     0 0 0 0.5px var(--g-edge),
     var(--g-shadow);
 }
@@ -1171,41 +1175,9 @@ body,
   background: var(--g-tint-float);
   backdrop-filter: var(--g-blur-float);
   box-shadow:
-    inset 1px 1px 0 -0.5px var(--g-spec),
-    inset -1px -1px 0 -0.5px var(--g-spec-soft),
-    inset 0 0 0 0.5px var(--g-spec-soft),
     0 0 0 0.5px var(--g-edge),
     var(--g-shadow-float);
 }
-/* The sheen across a curved glass surface: light pooled at the top, a little at the bottom. */
-.look-glass :is([data-rig="sidebar-panel"], [data-rig="composer"]) {
-  isolation: isolate;
-}
-.look-glass :is([data-rig="sidebar-panel"], [data-rig="composer"])::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 16%),
-    transparent 22%,
-    transparent 82%,
-    rgb(255 255 255 / 6%)
-  );
-}
-.look-glass.dark :is([data-rig="sidebar-panel"], [data-rig="composer"])::after {
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 6%),
-    transparent 22%,
-    transparent 85%,
-    rgb(255 255 255 / 3%)
-  );
-}
-
 /* Highlighted rows in glass are see-through fills too. */
 .look-glass
   :is(
@@ -1263,9 +1235,6 @@ body,
   background: var(--g-tint-float);
   backdrop-filter: var(--g-blur-float);
   box-shadow:
-    inset 1px 1px 0 -0.5px var(--g-spec),
-    inset -1px -1px 0 -0.5px var(--g-spec-soft),
-    inset 0 0 0 0.5px var(--g-spec-soft),
     0 0 0 0.5px var(--g-edge),
     var(--g-shadow-float);
 }
@@ -1303,68 +1272,29 @@ body,
   background: transparent;
 }
 
-/* The thread's title bar: no bar at all, just a blur over the thread that fades out downwards
-   (Apple's scroll edge effect), with the title and buttons floating on it. */
+/* The thread's title bar: no bar and no blur. The thread fades out under it instead (a mask,
+   drawn once, so nothing flickers while it scrolls). */
 .look-glass header.titlebar {
   background: transparent;
 }
 .look-glass header.titlebar::after {
-  top: 0;
-  height: calc(100% + 18px);
-  z-index: -1;
-  background: color-mix(in oklab, var(--g-main) 80%, transparent);
-  backdrop-filter: blur(10px);
-  mask-image: linear-gradient(#000 40%, transparent);
-}
-
-/* The composer floats over the thread, and the thread scrolls on under it. */
-.look-glass [data-rig="dock"] {
-  position: relative;
-  z-index: 15;
-  margin-top: calc(-1 * var(--dock-h, 0px));
-  pointer-events: none;
-}
-.look-glass [data-rig="dock"] > * > * {
-  pointer-events: auto;
-}
-/* The scroll edge under the composer: the thread blurs and fades out below its middle, so the
-   buttons under it stay readable. */
-.look-glass [data-rig="dock"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(transparent, var(--g-main) 62%);
-  backdrop-filter: blur(8px);
-  mask-image: linear-gradient(transparent 10%, #000 55%);
+  display: none;
 }
 .look-glass [data-rig="thread-scroller"] {
-  padding-bottom: var(--dock-h, 0px);
-  scroll-padding-bottom: var(--dock-h, 0px);
+  mask-image: linear-gradient(transparent 30px, #000 72px);
 }
-.look-glass [data-rig="latest"] {
-  bottom: calc(var(--dock-h, 0px) + 10px);
-}
+
 .look-glass [data-rig="composer"] {
   position: relative;
   border-radius: 26px;
 }
-/* You type on it, so it's a thicker tint than bars: what scrolls under it shows, but softly. */
+/* You type on it: a calm, nearly solid surface with no blur of its own. */
 .look-glass [data-rig="composer"] {
-  background: rgb(255 255 255 / 64%);
-}
-.look-glass.dark [data-rig="composer"] {
-  background: rgb(30 30 36 / 66%);
-}
-.look-glass.glass-native [data-rig="composer"] {
-  background: color-mix(in oklab, var(--background) 72%, transparent);
+  background: color-mix(in oklab, var(--background) 82%, transparent);
+  backdrop-filter: none;
 }
 .look-glass [data-rig="composer"]:focus-within {
   box-shadow:
-    inset 1px 1px 0 -0.5px var(--g-spec),
-    inset -1px -1px 0 -0.5px var(--g-spec-soft),
-    inset 0 0 0 0.5px var(--g-spec-soft),
     0 0 0 0.5px var(--g-edge),
     0 0 0 3px color-mix(in oklab, var(--g-accent) 22%, transparent),
     var(--g-shadow);

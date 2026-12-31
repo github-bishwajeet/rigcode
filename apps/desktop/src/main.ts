@@ -271,7 +271,8 @@ ${LOADING_MARK}</body></html>`)}`;
 function setGlass(w: BrowserWindow, on: boolean): boolean {
   const solid = "#0a0a0a";
   if (process.platform === "darwin") {
-    w.setVibrancy(on ? "under-window" : null);
+    // "sidebar" is the clearest of the window materials; "under-window" reads as a flat grey.
+    w.setVibrancy(on ? "sidebar" : null);
     w.setBackgroundColor(on ? "#00000000" : solid);
     return on;
   }

@@ -146,19 +146,6 @@ export function ThreadView({ thread }: { thread: Thread }) {
 
   // Stick to the bottom while new output arrives, unless the user scrolled up.
   const scroller = useRef<HTMLDivElement>(null);
-  // The composer and what sits on it. In the Glass style it floats over the thread, which scrolls
-  // on under it; --dock-h tells the thread how much room to leave at the bottom (index.css).
-  const dock = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = dock.current;
-    const column = el?.parentElement;
-    if (!el || !column) return;
-    const ro = new ResizeObserver(() =>
-      column.style.setProperty("--dock-h", `${el.offsetHeight}px`),
-    );
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const pinned = useRef(true);
   /** Blocks instant scroll snaps while a smooth "Latest" animation runs. */
   const smoothScrolling = useRef(false);
@@ -720,7 +707,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
             </div>
           </div>
 
-          <div ref={dock} data-rig="dock">
+          <div data-rig="dock">
             <div className="px-3 md:px-5">
               <ContextWatch thread={thread} events={events} running={running} />
             </div>
