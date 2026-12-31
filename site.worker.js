@@ -2,20 +2,19 @@
  * rig.jeetstack.com: the static files in site/, plus one endpoint.
  *
  * POST /webhook receives GitHub Marketplace events for the rig-code listing. Rig is free, so
- * there's nothing to act on: it checks the signature (when MARKETPLACE_WEBHOOK_SECRET is set)
- * and answers 200. Nothing is stored or logged.
+ * there's nothing to act on: it checks the signature against MARKETPLACE_WEBHOOK_SECRET and
+ * answers 200. Without that secret set, every request is refused. Nothing is stored or logged.
  */
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname !== "/webhook") return env.ASSETS.fetch(request);
     if (request.method !== "POST") return new Response("Method not allowed\n", { status: 405 });
+    if (!env.MARKETPLACE_WEBHOOK_SECRET) return new Response("Not configured\n", { status: 503 });
     const body = await request.arrayBuffer();
-    if (env.MARKETPLACE_WEBHOOK_SECRET) {
-      const sig = request.headers.get("x-hub-signature-256") ?? "";
-      if (!(await validSignature(env.MARKETPLACE_WEBHOOK_SECRET, body, sig)))
-        return new Response("Bad signature\n", { status: 401 });
-    }
+    const sig = request.headers.get("x-hub-signature-256") ?? "";
+    if (!(await validSignature(env.MARKETPLACE_WEBHOOK_SECRET, body, sig)))
+      return new Response("Bad signature\n", { status: 401 });
     return new Response("ok\n", { status: 200, headers: { "cache-control": "no-store" } });
   },
 };

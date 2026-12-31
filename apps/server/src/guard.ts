@@ -23,6 +23,17 @@ const RIG_ONLY_ENV = new Set([
   "RIG_DEMO_SCRIPT",
 ]);
 
+/**
+ * Keys saved in Rig's Settings that Rig puts in its own environment for its own calls (Linear,
+ * Jira, Bitbucket: issue-trackers.ts). Agents don't use them, so they don't get them.
+ */
+const SETTINGS_ENV = new Set<string>();
+
+/** Marks a variable Rig set from its Settings as Rig's own. */
+export function keepFromAgents(name: string): void {
+  SETTINGS_ENV.add(name);
+}
+
 /** `RIG_AGENT_HIDE_ENV=NAME,OTHER`: more variables the person wants kept from agents. */
 function hiddenByUser(): Set<string> {
   return new Set(
@@ -36,7 +47,8 @@ function hiddenByUser(): Set<string> {
 /** Whether a variable stays out of agents' environment. `RIG_AGENT_KEY` is needed by rig-gh. */
 export function hiddenFromAgents(name: string): boolean {
   if (name === "RIG_AGENT_KEY" || name === "RIG_AGENT_URL") return false;
-  if (RIG_ONLY_ENV.has(name) || name === "RIG_AGENT_HIDE_ENV") return true;
+  if (RIG_ONLY_ENV.has(name) || SETTINGS_ENV.has(name) || name === "RIG_AGENT_HIDE_ENV")
+    return true;
   if (/^RIG_.*(SECRET|TOKEN|PASSWORD|PRIVATE)/.test(name)) return true;
   return hiddenByUser().has(name);
 }

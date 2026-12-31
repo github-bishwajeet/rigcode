@@ -453,12 +453,25 @@ export class CloudManager {
     }
   }
 
-  /** A gh token for every signed-in account: projects can be on any of them. */
-  private async allTokens(): Promise<Record<string, string>> {
+  /**
+   * gh tokens for the accounts the cloud computer needs: rig-cloud's owner, and the account each
+   * project's GitHub repo is reached with (as in sourceOf). Other signed-in accounts stay here.
+   */
+  private async cloudTokens(): Promise<Record<string, string>> {
+    const logins = new Set<string>();
+    if (this.file.computer) logins.add(this.file.computer.account);
+    for (const p of this.store.listProjects()) {
+      if (!existsSync(p.path)) continue;
+      const remote = await githubRemote(p.path).catch(() => null);
+      const account = remote
+        ? await accountFor(remote.repo.owner, remote.repo.repo).catch(() => null)
+        : null;
+      if (account) logins.add(account);
+    }
     const out: Record<string, string> = {};
-    for (const a of (await listGitHubAccounts()).filter((x) => x.ok)) {
-      const t = await tokenFor(a.login);
-      if (t) out[a.login] = t;
+    for (const login of logins) {
+      const t = await tokenFor(login);
+      if (t) out[login] = t;
     }
     return out;
   }
@@ -468,7 +481,7 @@ export class CloudManager {
     const config: CloudConfig = {
       v: 2,
       account: r.account,
-      tokens: { ...(await this.allTokens()), [r.account]: token },
+      tokens: { ...(await this.cloudTokens()), [r.account]: token },
       snapshotRepo: `${r.account}/${SNAPSHOT_REPO}`,
       computerName: this.computerName,
       rigVersion: VERSION,
@@ -743,7 +756,7 @@ export class CloudManager {
       this.file.keychainDenied = [...new Set([...this.file.keychainDenied, ...now.denied])];
       this.save();
     }
-    const bundle: SignInBundle = { ...now.bundle, gh: await this.allTokens() };
+    const bundle: SignInBundle = { ...now.bundle, gh: await this.cloudTokens() };
     const problems: string[] = [];
     if (this.file.keychainDenied.length)
       problems.push(
@@ -1082,8 +1095,7 @@ export class CloudManager {
   async phoneComputers(): Promise<CloudPhoneComputer[]> {
     const c = this.file.computer;
     if (!c?.codespace) return [];
-    const token = await tokenFor(c.account);
-    if (!token) return [];
+    // No GitHub token: phones wake it through GitHub's own sign-in (apps/web/src/lib/cloud-wake.ts).
     return [
       {
         projectId: "all",
@@ -1091,7 +1103,6 @@ export class CloudManager {
         relay: { room: c.relay.room, secret: c.relay.secret },
         codespace: c.codespace,
         account: c.account,
-        githubToken: token,
         autoSwitch: this.file.settings.autoSwitch,
       },
     ];

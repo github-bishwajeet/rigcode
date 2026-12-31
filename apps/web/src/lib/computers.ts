@@ -20,7 +20,6 @@ export type Computer = {
     projectId: string;
     codespace: string;
     account: string;
-    githubToken: string;
     autoSwitch: boolean;
   };
 };
@@ -31,7 +30,16 @@ const ACTIVE = "rig.computer";
 function load(): Computer[] {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Computer[];
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    // Rig 1.4 and earlier kept the computer's GitHub token on cloud entries: drop it for good.
+    if (!list.some((c) => c.cloud && "githubToken" in c.cloud)) return list;
+    const clean = list.map((c) => {
+      if (!c.cloud) return c;
+      const { githubToken: _, ...cloud } = c.cloud as Computer["cloud"] & { githubToken?: string };
+      return { ...c, cloud: cloud as NonNullable<Computer["cloud"]> };
+    });
+    localStorage.setItem(KEY, JSON.stringify(clean));
+    return clean;
   } catch {
     return [];
   }
@@ -141,7 +149,7 @@ export function savePaired(p: PairCode): Computer {
 
 export function forget(id: string) {
   const s = useComputers.getState();
-  // Its cloud computers go too: they hold its GitHub token, and connecting to one wakes it.
+  // Its cloud computers go too: they came from it.
   const computers = s.computers.filter((c) => c.id !== id && c.cloud?.from !== id);
   const stillThere = computers.some((c) => c.id === s.activeId);
   useComputers.setState({
@@ -168,7 +176,8 @@ export function saveCloudComputers(
     relay: { room: string; secret: string };
     codespace: string;
     account: string;
-    githubToken: string;
+    /** Sent by Rig 1.4 and earlier; never kept. */
+    githubToken?: string;
     autoSwitch: boolean;
   }[],
 ) {
@@ -192,7 +201,6 @@ export function saveCloudComputers(
           projectId: x.projectId,
           codespace: x.codespace,
           account: x.account,
-          githubToken: x.githubToken,
           autoSwitch: x.autoSwitch,
         },
       };
