@@ -1,49 +1,39 @@
 /**
- * Phone app: wakes a stopped cloud computer (a GitHub Codespace) with the account's token the
- * computer shared. GitHub's API answers browsers (CORS), so this needs no Rig server at all.
+ * Phone app: wakes a stopped cloud computer (a GitHub Codespace). The phone holds no GitHub token
+ * for this: it opens the codespace on GitHub, where the person is signed in, and opening it
+ * starts it. Rig starts by itself in there whenever the codespace starts, and the relay doorbell
+ * connects the phone as soon as it's up. Browsers only open a page on a tap, so this is a button.
  */
 import { create } from "zustand";
-import type { Computer } from "./computers";
+import { type Computer, useComputers } from "./computers";
+import { hasNative, native } from "./native";
 
-export const useCloudWake = create<{ waking: string | null; error: string | null; at: number }>(
-  () => ({
-    waking: null,
-    error: null,
-    at: 0,
-  }),
-);
+/** How long after a tap the phone says it's waking (a cold start takes about a minute). */
+const WAKING_MS = 3 * 60_000;
 
-async function gh(token: string, method: string, path: string) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    method,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  });
-  const body = (await res.json().catch(() => null)) as { state?: string; message?: string } | null;
-  if (!res.ok) throw new Error(body?.message ?? `GitHub answered ${res.status}`);
-  return body;
-}
+export const useCloudWake = create<{ waking: string | null; at: number }>(() => ({
+  waking: null,
+  at: 0,
+}));
 
-/** Starts the codespace unless it's running or already starting. Returns its state. */
-export async function wakeCloud(c: Computer): Promise<string | null> {
-  if (!c.cloud) return null;
-  const { codespace, githubToken } = c.cloud;
-  // Asked a moment ago: don't hammer GitHub while it boots.
+/** The codespace's page on GitHub; opening it starts the codespace. */
+export const codespaceUrl = (codespace: string) =>
+  `https://${encodeURIComponent(codespace)}.github.dev`;
+
+/** Whether `c` was asked to wake a moment ago. */
+export const wakingNow = (c: Computer) => {
   const s = useCloudWake.getState();
-  if (s.waking === c.id && Date.now() - s.at < 20_000) return "Starting";
-  useCloudWake.setState({ waking: c.id, error: null, at: Date.now() });
-  try {
-    const cs = await gh(githubToken, "GET", `/user/codespaces/${codespace}`);
-    const state = cs?.state ?? null;
-    if (state === "Shutdown") await gh(githubToken, "POST", `/user/codespaces/${codespace}/start`);
-    return state === "Shutdown" ? "Starting" : state;
-  } catch (e) {
-    useCloudWake.setState({ waking: null, error: (e as Error).message });
-    return null;
-  }
+  return s.waking === c.id && Date.now() - s.at < WAKING_MS;
+};
+
+/** Opens the codespace on GitHub, which starts it. Call from a tap. */
+export function wakeCloud(c: Computer) {
+  if (!c.cloud) return;
+  const url = codespaceUrl(c.cloud.codespace);
+  useCloudWake.setState({ waking: c.id, at: Date.now() });
+  useComputers.setState({ problem: `Waking ${c.name}. This takes about a minute.` });
+  if (hasNative()) void native("openUrl", { url }).catch(() => {});
+  else window.open(url, "_blank", "noopener");
 }
 
 export function wakeDone() {

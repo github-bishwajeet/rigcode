@@ -331,7 +331,10 @@ export type CloudStatus = {
   phonePaired: boolean;
 };
 
-/** What a phone saves to reach (and wake) the cloud computer. */
+/**
+ * What a phone saves to reach (and wake) the cloud computer. Never a GitHub token: the phone wakes
+ * the codespace by opening it on GitHub, where the person is signed in.
+ */
 export type CloudPhoneComputer = {
   /** "all": the one cloud computer for every project (older Rigs had one per project). */
   projectId: string;
@@ -339,8 +342,6 @@ export type CloudPhoneComputer = {
   relay: { room: string; secret: string };
   codespace: string;
   account: string;
-  /** GitHub token the phone uses to wake the codespace. */
-  githubToken: string;
   /** Switch to it by itself when the computer is offline. */
   autoSwitch: boolean;
 };

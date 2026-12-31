@@ -5,7 +5,8 @@
  * POST /token {repo: "owner/name"} with `Authorization: Bearer <user token>`
  *   The user token comes from signing in to the rig-code app (device flow), so it only reaches
  *   repos the app is installed on. The caller must be able to push to the repo. Answers with an
- *   installation token limited to that one repo (it expires within an hour), or
+ *   installation token limited to that one repo and to TOKEN_PERMISSIONS (it expires within an
+ *   hour), or
  *   {error: "not-installed", installUrl} when the app isn't installed there.
  * POST /refresh {refresh_token}
  *   Renews an expired user token; needs the app's client secret, which only this service has.
@@ -15,6 +16,34 @@
 const API = "https://api.github.com";
 const UA = "rig-github";
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+
+/**
+ * What a token may do, whatever else the app can. Rig uses it for `rig-gh` (agents opening and
+ * reviewing pull requests, commenting on issues and PRs, reading checks and runs) and to open
+ * PRs from the app. Contents write matches the push access the caller must already have (merging
+ * a PR needs it). Never administration, secrets, workflows and the like, which a person with push
+ * access usually can't touch.
+ */
+const TOKEN_PERMISSIONS = {
+  metadata: "read",
+  contents: "write",
+  pull_requests: "write",
+  issues: "write",
+  checks: "read",
+  statuses: "read",
+  actions: "read",
+};
+const LEVEL = { read: 1, write: 2, admin: 3 };
+
+/** TOKEN_PERMISSIONS cut down to what this installation granted (asking for more fails). */
+function tokenPermissions(granted = {}) {
+  const out = {};
+  for (const [name, want] of Object.entries(TOKEN_PERMISSIONS)) {
+    const has = LEVEL[granted[name]] ?? 0;
+    if (has) out[name] = has >= LEVEL[want] ? want : granted[name];
+  }
+  return out;
+}
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -66,7 +95,7 @@ async function token(request, env) {
   const inst = await gh(`/repos/${repo}/installation`, app);
   if (inst.status === 404) return json({ error: "not-installed", installUrl });
   if (!inst.ok) return json({ error: "failed", message: `GitHub said ${inst.status}` }, 502);
-  const { id } = await inst.json();
+  const { id, permissions } = await inst.json();
 
   // And may the signed-in person push there? Seen through the app, with their own token.
   const seen = await gh(`/repos/${repo}`, `Bearer ${user}`);
@@ -75,9 +104,13 @@ async function token(request, env) {
   const info = await seen.json();
   if (!info.permissions?.push) return json({ error: "no-access" }, 403);
 
+  // Without any permissions listed GitHub would grant all of them, so never send an empty list.
+  const scoped = tokenPermissions(permissions);
+  if (!scoped.metadata)
+    return json({ error: "failed", message: "unexpected app permissions" }, 502);
   const made = await gh(`/app/installations/${id}/access_tokens`, app, {
     method: "POST",
-    body: JSON.stringify({ repository_ids: [info.id] }),
+    body: JSON.stringify({ repository_ids: [info.id], permissions: scoped }),
   });
   if (!made.ok) return json({ error: "failed", message: `GitHub said ${made.status}` }, 502);
   const t = await made.json();

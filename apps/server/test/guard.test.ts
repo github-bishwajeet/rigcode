@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   agentEnv,
   injectionHint,
+  keepFromAgents,
   MASK,
   maskSecrets,
   maskText,
@@ -64,6 +65,12 @@ describe("agentEnv", () => {
     process.env.RIG_AGENT_HIDE_ENV = "LINEAR_API_KEY, JIRA_API_TOKEN";
     const env = agentEnv({ LINEAR_API_KEY: "a", JIRA_API_TOKEN: "b", HOME: "/h" }, { X: "1" });
     expect(env).toEqual({ HOME: "/h", X: "1" });
+  });
+
+  it("hides keys Rig set from its own Settings (issue trackers)", () => {
+    keepFromAgents("BITBUCKET_API_TOKEN");
+    const env = agentEnv({ BITBUCKET_API_TOKEN: "bb", HOME: "/h" });
+    expect(env).toEqual({ HOME: "/h" });
   });
 });
 

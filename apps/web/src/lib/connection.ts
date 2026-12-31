@@ -9,7 +9,7 @@ import type {
   ThreadGroupsListResult,
 } from "@rigcode/contracts";
 import { get, mergeEvents, moveComposerDraft, selectThread, set, showToast } from "../store";
-import { wakeCloud, wakeDone } from "./cloud-wake";
+import { wakeDone, wakingNow } from "./cloud-wake";
 import {
   activeComputer,
   noteWork,
@@ -212,16 +212,12 @@ async function openPaired(): Promise<Sock> {
     if (r?.waiting) ringDoorbell(r);
     else r?.close();
     if (c.cloud) {
-      // A cloud computer that's asleep: wake it; the doorbell rings once Rig is up there.
-      const state = await wakeCloud(c);
+      // A cloud computer that's asleep: the status pill's Wake opens it on GitHub, which starts
+      // it (the phone holds no GitHub token); the doorbell rings once Rig is up there.
       setProblem(
-        state === "Starting" || state === "Shutdown" || state === "Provisioning"
+        wakingNow(c)
           ? `Waking ${c.name}. This takes about a minute.`
-          : state === "Available"
-            ? `${c.name} is starting Rig…`
-            : state === "ShuttingDown"
-              ? `${c.name} is going to sleep. It wakes up again right after.`
-              : `Can't wake ${c.name}. Check it in Rig's Cloud settings on your computer.`,
+          : `${c.name} is asleep. Tap Wake to start it on GitHub.`,
       );
       throw err;
     }

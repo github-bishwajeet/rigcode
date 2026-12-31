@@ -9,9 +9,18 @@ routes = [{ pattern = "relay.jeetstack.com", custom_domain = true }]
 name = "ROOMS"
 class_name = "Room"
 
+# New rooms per hashed address per hour (Limiter in src/index.js).
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Limiter"]
 
 # Connections per address per minute (see fetch in src/index.js).
 [[ratelimits]]

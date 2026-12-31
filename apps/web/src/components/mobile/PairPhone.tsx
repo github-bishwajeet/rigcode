@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useCloudWake } from "@/lib/cloud-wake";
+import { useCloudWake, wakeCloud, wakingNow } from "@/lib/cloud-wake";
 import { type Computer, cloudsOf, untouchedSinceAutoMove, useComputers } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { useNarrow } from "@/lib/narrow";
@@ -510,8 +510,21 @@ export function PhoneStatus() {
     );
     // Connected: the header already names the environment, so no pill.
     if (status === "connected") return null;
+    const wake = (
+      <PillButton onClick={() => wakeCloud(paired)}>
+        <CloudIcon /> Wake
+      </PillButton>
+    );
     return (
-      <StatusPill busy={status === "connecting" || waking === paired.id} action={back}>
+      <StatusPill
+        busy={status === "connecting" || (waking === paired.id && wakingNow(paired))}
+        action={
+          <>
+            {wake}
+            {back}
+          </>
+        }
+      >
         <span title={problem ?? undefined}>
           {problem ?? `Waking ${paired.name}. This takes about a minute.`}
         </span>

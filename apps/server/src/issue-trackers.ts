@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IssueTrackersStatus } from "@rigcode/contracts";
 import { dataDir } from "./config.js";
+import { keepFromAgents } from "./guard.js";
 
 const FILE = "issue-trackers.json";
 
@@ -87,25 +88,19 @@ function maskSecret(value: string | undefined | null): string | null {
   return `${v.slice(0, 4)}…${v.slice(-4)}`;
 }
 
+/** Settings-saved keys go in Rig's own environment for its own calls, never agents'. */
 function applyToEnv(data: IssueTrackersFile): void {
-  if (data.linearApiKey) {
-    process.env.LINEAR_API_KEY = data.linearApiKey;
-  }
-  if (data.jiraBaseUrl) {
-    process.env.JIRA_BASE_URL = data.jiraBaseUrl;
-  }
-  if (data.jiraEmail) {
-    process.env.JIRA_EMAIL = data.jiraEmail;
-  }
-  if (data.jiraApiToken) {
-    process.env.JIRA_API_TOKEN = data.jiraApiToken;
-  }
-  if (data.bitbucketUser) {
-    process.env.BITBUCKET_USER = data.bitbucketUser;
-  }
-  if (data.bitbucketApiToken) {
-    process.env.BITBUCKET_API_TOKEN = data.bitbucketApiToken;
-  }
+  const set = (name: string, value: string | undefined) => {
+    if (!value) return;
+    process.env[name] = value;
+    keepFromAgents(name);
+  };
+  set("LINEAR_API_KEY", data.linearApiKey);
+  set("JIRA_BASE_URL", data.jiraBaseUrl);
+  set("JIRA_EMAIL", data.jiraEmail);
+  set("JIRA_API_TOKEN", data.jiraApiToken);
+  set("BITBUCKET_USER", data.bitbucketUser);
+  set("BITBUCKET_API_TOKEN", data.bitbucketApiToken);
 }
 
 /** Call once at server boot (after loadRigEnv) so Settings-saved keys win over empty env. */
