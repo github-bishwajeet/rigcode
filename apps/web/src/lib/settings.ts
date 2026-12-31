@@ -17,6 +17,12 @@ export type Settings = {
   saveTokens: boolean;
   theme: Theme;
   look: Look;
+  /** Tighter spacing and smaller type, so more fits on screen (any style). */
+  compact: boolean;
+  /** Stronger text, borders and focus rings (any style). */
+  highContrast: boolean;
+  /** Hides the sidebar and the side rail so only the thread is left (⌘⇧F). */
+  focus: boolean;
   /** Where your messages sit in the thread. */
   userMessageSide: UserMessageSide;
   /**
@@ -46,6 +52,9 @@ const DEFAULTS: Settings = {
   // The phone app follows the phone's light/dark setting; the desktop starts dark.
   theme: mobile ? "system" : "dark",
   look: "current",
+  compact: false,
+  highContrast: false,
+  focus: false,
   userMessageSide: "right",
   readAloudVoice: null,
   readAloudRate: 0.96,
@@ -100,6 +109,8 @@ onNative((event, data) => {
 useSettings.subscribe((s, prev) => {
   if (s.theme !== prev.theme) applyTheme();
   if (s.look !== prev.look) applyLook();
+  if (s.compact !== prev.compact || s.highContrast !== prev.highContrast || s.focus !== prev.focus)
+    applyModes();
 });
 
 const reduceTransparency = window.matchMedia?.("(prefers-reduced-transparency: reduce)");
@@ -121,6 +132,16 @@ function applyLook() {
     .catch(() => root.classList.remove("glass-native"));
 }
 applyLook();
+
+/** Compact, High contrast and Focus combine with any style; each is a class on <html>. */
+function applyModes() {
+  const { compact, highContrast, focus } = settings();
+  const root = document.documentElement;
+  root.classList.toggle("density-compact", compact);
+  root.classList.toggle("contrast-high", highContrast);
+  root.classList.toggle("focus-mode", focus);
+}
+applyModes();
 reduceTransparency?.addEventListener?.("change", applyLook);
 
 // ---------- Notifications ----------

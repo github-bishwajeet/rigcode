@@ -266,16 +266,17 @@ function loadSettingsTab(): SettingsTab {
   return "general";
 }
 
-/** Rig's preferences. Stored on this Mac (in the app's local storage). */
 /** What each style looks like, under the Style picker. */
 const LOOK_HINTS: Record<Look, string> = {
   current: "Rig's usual look: plain panels with fine borders.",
   airy: "Lighter and rounder, with a softer font, a blue accent and soft shadows.",
-  glass: desktop
-    ? "Frosted panes with your desktop showing through. Solid if you turn on Reduce transparency."
-    : "Frosted panes over a soft colour field. Solid if you turn on Reduce transparency.",
+  glass: "Like Apple's glass: the sidebar and controls float as glass over the thread.",
 };
 
+const mod =
+  typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
+
+/** Rig's preferences. Stored on this Mac (in the app's local storage). */
 export function SettingsPanel() {
   const s = useSettings();
   const providers = useRig((st) => st.providers);
@@ -454,6 +455,26 @@ export function SettingsPanel() {
                   </ToggleGroupItem>
                 </ToggleGroup>
               </Row>
+              <Row label="Compact" hint="Tighter spacing and smaller text, so more fits on screen.">
+                <Switch checked={s.compact} onCheckedChange={(on) => setSetting("compact", on)} />
+              </Row>
+              <Row
+                label="High contrast"
+                hint="Stronger text and borders, and a bolder outline on whatever has focus."
+              >
+                <Switch
+                  checked={s.highContrast}
+                  onCheckedChange={(on) => setSetting("highContrast", on)}
+                />
+              </Row>
+              {!mobile && (
+                <Row
+                  label="Focus mode"
+                  hint={`Hides the sidebar and the side rail so only the thread is left. ${mod}⇧F turns it on and off.`}
+                >
+                  <Switch checked={s.focus} onCheckedChange={(on) => setSetting("focus", on)} />
+                </Row>
+              )}
               <Row label="Your messages" hint="Where your chat bubbles sit in a thread.">
                 <ToggleGroup
                   type="single"

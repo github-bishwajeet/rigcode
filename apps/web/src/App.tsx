@@ -45,7 +45,7 @@ import { UsagePanel } from "./components/UsagePanel";
 import { Wordmark } from "./components/Wordmark";
 import { useComputers } from "./lib/computers";
 import { desktop } from "./lib/desktop";
-import { useMacInset, useNarrow } from "./lib/narrow";
+import { useFocusMode, useMacInset, useNarrow } from "./lib/narrow";
 import { mobile } from "./lib/native";
 import {
   applyPopOutSelection,
@@ -53,6 +53,7 @@ import {
   installPopOutDockOnClose,
   isPopOutWindow,
 } from "./lib/pop-out";
+import { setSetting } from "./lib/settings";
 import { cn } from "./lib/utils";
 import { type ConnStatus, hasBooted, useRig } from "./store";
 
@@ -96,6 +97,7 @@ function Main() {
   const showStatus = useConnectionBanner(status) && !mobile;
   const narrow = useNarrow();
   const macInset = useMacInset();
+  const focusMode = useFocusMode();
   const paired = useComputers((s) => s.activeId !== null);
   // Phone app, first run: the welcome page already says it isn't connected.
   const welcome = mobile && !paired && !hasProjects && !thread && !(view in OWN_PAGES);
@@ -139,7 +141,8 @@ function Main() {
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {!popout && <SidebarFrame />}
+        {!popout && !focusMode && <SidebarFrame />}
+        {focusMode && <FocusExit />}
         <main
           ref={mainRef}
           className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background"
@@ -294,5 +297,19 @@ function CloudWorkNotice() {
     >
       The cloud computer worked on {names} while you were away
     </StatusPill>
+  );
+}
+
+/** Focus mode hides the sidebar, so the way back stays in reach in a corner. */
+function FocusExit() {
+  return (
+    <button
+      type="button"
+      onClick={() => setSetting("focus", false)}
+      title="Leave Focus mode (⌘⇧F)"
+      className="absolute bottom-3 left-3 z-30 rounded-full border bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      Leave Focus
+    </button>
   );
 }

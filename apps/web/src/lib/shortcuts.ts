@@ -1,6 +1,7 @@
 import { get, selectThread, set } from "../store";
 import { request } from "./connection";
 import { createThread } from "./providers";
+import { setSetting, settings } from "./settings";
 import { toggleSidebar } from "./sidebar-layout";
 
 const isMac = navigator.platform.startsWith("Mac");
@@ -128,6 +129,9 @@ export function installShortcuts() {
     } else if (key === "u" && !e.shiftKey) {
       e.preventDefault();
       toggleView("usage");
+    } else if (key === "f" && e.shiftKey) {
+      e.preventDefault();
+      setSetting("focus", !settings().focus);
     } else if (key === "," && !e.shiftKey) {
       e.preventDefault();
       toggleView("settings");

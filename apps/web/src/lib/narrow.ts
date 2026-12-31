@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { desktop } from "./desktop";
 import { mobile } from "./native";
 import { isPopOutWindow } from "./pop-out-params";
+import { useSettings } from "./settings";
 
 const isMacDesktop = desktop?.platform === "darwin";
 
@@ -24,11 +25,20 @@ export function useNarrow() {
   );
 }
 
+/** Focus mode is on and applies here (the phone layout keeps its drawer). */
+export function useFocusMode() {
+  const focus = useSettings((s) => s.focus);
+  const narrow = useNarrow();
+  return focus && !narrow;
+}
+
 /**
  * macOS desktop app, with this pane's title bar starting at the window's left edge (a pop-out
- * window, or the narrow layout without the sidebar): it must leave room for the window buttons.
+ * window, Focus mode, or the narrow layout without the sidebar): it must leave room for the
+ * window buttons.
  */
 export function useMacInset() {
   const narrow = useNarrow();
-  return isMacDesktop && (narrow || isPopOutWindow());
+  const focus = useFocusMode();
+  return isMacDesktop && (narrow || focus || isPopOutWindow());
 }

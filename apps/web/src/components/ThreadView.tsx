@@ -39,7 +39,7 @@ import { openSignIn } from "../lib/agent-sign-in";
 import { loadThread, request, run } from "../lib/connection";
 import { desktop } from "../lib/desktop";
 import { collectThreadMedia, extractMediaFromText } from "../lib/media";
-import { useMacInset, useNarrow } from "../lib/narrow";
+import { useFocusMode, useMacInset, useNarrow } from "../lib/narrow";
 import { linkifyPaths } from "../lib/pathify";
 import { isPopOutWindow, popOutThread } from "../lib/pop-out";
 import {
@@ -91,6 +91,7 @@ function useAgentName(thread: Thread) {
 export function ThreadView({ thread }: { thread: Thread }) {
   const narrow = useNarrow();
   const macInset = useMacInset();
+  const focusMode = useFocusMode();
   const events = useRig((s) => s.events[thread.id] ?? EMPTY);
   // Only whether text is streaming; the text itself is read by <LiveReply>, so a streaming reply
   // doesn't re-render the whole thread.
@@ -569,7 +570,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                 setPinned(false);
               }}
             />
-            <ThreadIntegrations projectId={thread.projectId} />
+            {!focusMode && <ThreadIntegrations projectId={thread.projectId} />}
             <div
               ref={scroller}
               onWheel={(e) => {

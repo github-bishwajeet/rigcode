@@ -1041,105 +1041,185 @@ body,
 }
 
 /* ---------- "Glass" look (Settings → Appearance → Style) ----------
-   Rig is many agents working side by side, so the look is panes: the sidebar, the thread, the
-   composer and menus are frosted sheets over one quiet backdrop, each with a thin bright edge
-   where light catches it. In the desktop apps the backdrop is the user's own desktop, blurred by
-   the system (macOS vibrancy, Windows 11 acrylic; .glass-native); elsewhere it's a soft field of
-   cool colour. Text sits on panes at least half opaque, so it reads the same as the standard
-   look. With "reduce transparency" on, every pane turns solid. */
+   After Apple's glass (macOS and iOS 26): content stays a calm, solid surface that's easy to read,
+   and the things you steer with float above it as glass. The sidebar is a floating panel inset
+   from the window edge; the composer, menus, tabs and chips are glass controls. Glass here is
+   a blur that keeps colour (saturate), a little light let through, and a lit rim: bright along
+   the top-left where light lands, a hairline all round, a faint dark edge below. In the desktop
+   apps the window itself is system glass (macOS vibrancy, Windows 11 acrylic; .glass-native), so
+   the sidebar shows the desktop behind it. Elsewhere a soft colour field stands in. With "reduce
+   transparency" every pane is solid; High contrast makes them nearly solid. */
 .look-glass {
-  --glass-backdrop:
-    radial-gradient(60rem 40rem at 8% 0%, rgb(140 170 255 / 38%), transparent 70%),
-    radial-gradient(50rem 36rem at 100% 100%, rgb(186 150 255 / 30%), transparent 70%),
-    radial-gradient(40rem 30rem at 85% 20%, rgb(110 205 215 / 22%), transparent 70%), #eef1f7;
-  --glass-side: rgb(255 255 255 / 42%);
-  --glass-main: rgb(255 255 255 / 50%);
-  --glass-pane: rgb(255 255 255 / 66%);
-  --glass-float: rgb(255 255 255 / 80%);
-  --glass-edge: rgb(255 255 255 / 75%);
-  --glass-line: rgb(15 23 42 / 9%);
-  --glass-shadow: 0 1px 1px rgb(15 23 42 / 4%), 0 10px 30px rgb(15 23 42 / 10%);
-  --glass-blur: blur(22px) saturate(170%);
+  --g-accent: #007aff;
+  --g-backdrop:
+    radial-gradient(70rem 50rem at 0% 0%, rgb(120 160 255 / 55%), transparent 60%),
+    radial-gradient(60rem 45rem at 100% 100%, rgb(255 150 200 / 38%), transparent 60%),
+    radial-gradient(50rem 40rem at 90% 10%, rgb(120 220 210 / 35%), transparent 60%), #dfe5f0;
+  --g-sidebar: rgb(255 255 255 / 40%);
+  --g-surface: rgb(255 255 255 / 86%);
+  --g-control: rgb(255 255 255 / 62%);
+  --g-float: rgb(250 250 252 / 78%);
+  --g-rim-hi: rgb(255 255 255 / 95%);
+  --g-rim-lo: rgb(255 255 255 / 35%);
+  --g-rim-dark: rgb(0 0 0 / 6%);
+  --g-hairline: rgb(0 0 0 / 7%);
+  --g-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 10px 34px rgb(30 40 80 / 14%);
+  --g-blur: blur(28px) saturate(190%) brightness(1.04);
   --radius: 0.875rem;
-  --sidebar: var(--glass-side);
-  --sidebar-border: var(--glass-line);
-  --sidebar-accent: rgb(255 255 255 / 60%);
-  --border: var(--glass-line);
+  --primary: var(--g-accent);
+  --primary-foreground: #fff;
+  --ring: color-mix(in oklab, var(--g-accent) 60%, transparent);
+  --border: var(--g-hairline);
+  --sidebar-border: transparent;
+  --sidebar-accent: rgb(0 0 0 / 6%);
+  --sidebar-primary: var(--g-accent);
 }
 .look-glass.dark {
-  --glass-backdrop:
-    radial-gradient(60rem 40rem at 8% 0%, rgb(70 95 210 / 34%), transparent 70%),
-    radial-gradient(50rem 36rem at 100% 100%, rgb(125 70 195 / 26%), transparent 70%),
-    radial-gradient(40rem 30rem at 85% 20%, rgb(20 140 150 / 18%), transparent 70%), #0b0d12;
-  --glass-side: rgb(20 22 30 / 45%);
-  --glass-main: rgb(16 18 25 / 62%);
-  --glass-pane: rgb(30 33 44 / 58%);
-  --glass-float: rgb(28 31 42 / 82%);
-  --glass-edge: rgb(255 255 255 / 9%);
-  --glass-line: rgb(255 255 255 / 9%);
-  --glass-shadow: 0 1px 1px rgb(0 0 0 / 30%), 0 12px 36px rgb(0 0 0 / 45%);
-  --sidebar-accent: rgb(255 255 255 / 8%);
+  --g-accent: #0a84ff;
+  --g-backdrop:
+    radial-gradient(70rem 50rem at 0% 0%, rgb(50 80 200 / 55%), transparent 60%),
+    radial-gradient(60rem 45rem at 100% 100%, rgb(150 50 150 / 40%), transparent 60%),
+    radial-gradient(50rem 40rem at 90% 10%, rgb(20 130 140 / 38%), transparent 60%), #0b0d14;
+  --g-sidebar: rgb(40 42 52 / 42%);
+  --g-surface: rgb(22 23 28 / 88%);
+  --g-control: rgb(58 60 72 / 46%);
+  --g-float: rgb(38 40 48 / 80%);
+  --g-rim-hi: rgb(255 255 255 / 30%);
+  --g-rim-lo: rgb(255 255 255 / 8%);
+  --g-rim-dark: rgb(0 0 0 / 30%);
+  --g-hairline: rgb(255 255 255 / 8%);
+  --g-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 38px rgb(0 0 0 / 45%);
+  --sidebar-accent: rgb(255 255 255 / 9%);
 }
-/* The system draws the frosted desktop behind the window; let it show. */
+/* The system draws the frosted desktop behind the window: let it through the sidebar. */
 .look-glass.glass-native {
-  --glass-backdrop: transparent;
-  --glass-side: rgb(255 255 255 / 22%);
-  --glass-main: rgb(255 255 255 / 58%);
+  --g-backdrop: transparent;
+  --g-sidebar: rgb(255 255 255 / 28%);
 }
 .look-glass.glass-native.dark {
-  --glass-side: rgb(10 12 18 / 18%);
-  --glass-main: rgb(14 16 22 / 58%);
+  --g-sidebar: rgb(30 32 40 / 30%);
 }
 @media (prefers-reduced-transparency: reduce) {
   .look-glass,
   .look-glass.glass-native {
-    --glass-backdrop: var(--background);
-    --glass-side: var(--card);
-    --glass-main: var(--background);
-    --glass-pane: var(--card);
-    --glass-float: var(--popover);
-    --glass-blur: none;
+    --g-backdrop: var(--background);
+    --g-sidebar: var(--sidebar);
+    --g-surface: var(--background);
+    --g-control: var(--card);
+    --g-float: var(--popover);
+    --g-blur: none;
   }
 }
 
 .look-glass body {
-  background: var(--glass-backdrop);
+  background: var(--g-backdrop);
   background-attachment: fixed;
 }
-/* The sidebar: the most see-through pane. Nested sidebar fills don't stack up. */
-.look-glass .bg-sidebar {
-  background: var(--glass-side);
-  backdrop-filter: var(--glass-blur);
+
+/* The sidebar: a glass panel floating 8px in from the window's edges. */
+.look-glass [data-rig="sidebar-panel"] {
+  position: relative;
+  margin: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  border: 0;
+  border-radius: 20px;
+  background: var(--g-sidebar);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-shadow);
 }
+.look-glass [data-rig="sidebar-panel"] .bg-sidebar,
 .look-glass .bg-sidebar .bg-sidebar {
   background: transparent;
-  backdrop-filter: none;
 }
-/* The thread and pages: one pane, with its lit edge along the sidebar. */
-.look-glass main.bg-background {
-  background: var(--glass-main);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: inset 1px 0 0 var(--glass-edge);
+/* The phone layout's drawer is a glass sheet too. */
+.look-glass .bg-sidebar:not([data-rig="sidebar-panel"] *, [data-rig="sidebar-panel"]) {
+  background: var(--g-float);
+  backdrop-filter: var(--g-blur);
 }
-/* Headers and bars inside it stay readable over what scrolls beneath. */
-.look-glass main .bg-background {
-  background: color-mix(in oklab, var(--background) 55%, transparent);
-  backdrop-filter: var(--glass-blur);
+/* Rows in the sidebar: soft capsules; the open thread is a lifted lens. */
+.look-glass [data-thread-id] {
+  border-radius: 10px;
+}
+.look-glass [data-thread-id][data-selected] {
+  background: var(--g-control);
+  box-shadow:
+    inset 0 0.5px 0 var(--g-rim-hi),
+    inset 0 0 0 0.5px var(--g-rim-lo),
+    0 1px 3px rgb(0 0 0 / 8%);
 }
 
-/* Cards and the composer: panes lifted off the page. */
-.look-glass :is([data-rig="card"], [data-slot="card"], [data-rig="composer"]) {
-  background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
-  border-color: var(--glass-line);
-  box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    var(--glass-shadow);
+/* The thread and pages: the calm surface everything floats over. */
+.look-glass main.bg-background {
+  background: var(--g-surface);
 }
+/* Bars inside it: content scrolls under a soft blur that fades out (the scroll edge). */
+.look-glass main .bg-background {
+  background: color-mix(in oklab, var(--g-surface) 70%, transparent);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+/* The lit rim every glass piece has. */
+.look-glass
+  :is(
+    [data-rig="sidebar-panel"],
+    [data-rig="composer"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-rig="card"],
+    [data-slot="card"]
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    155deg,
+    var(--g-rim-hi),
+    var(--g-rim-lo) 30%,
+    transparent 55%,
+    var(--g-rim-lo) 85%,
+    var(--g-rim-dark)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* The composer: the main glass control, a rounded slab floating over the thread. */
 .look-glass [data-rig="composer"] {
-  border-radius: 1.25rem;
+  border-color: transparent;
+  border-radius: 24px;
+  background: var(--g-control);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-shadow);
 }
-/* Menus, pickers and dialogs float highest, so they're the most opaque. */
+.look-glass [data-rig="composer"] [aria-label="Send"]:enabled,
+.look-glass [data-rig="composer"] [aria-label="Queue"]:enabled {
+  background: var(--g-accent);
+  color: #fff;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 45%),
+    0 2px 8px color-mix(in oklab, var(--g-accent) 40%, transparent);
+}
+
+/* Cards: glass panes resting on the surface. */
+.look-glass :is([data-rig="card"], [data-slot="card"]) {
+  position: relative;
+  border-color: transparent;
+  background: var(--g-control);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-shadow);
+}
+
+/* Menus, pickers and dialogs float highest, so they're the most solid. */
 .look-glass
   :is(
     [data-slot="dropdown-menu-content"],
@@ -1149,35 +1229,135 @@ body,
     [data-slot="alert-dialog-content"]
   ) {
   --tw-ring-shadow: 0 0 #0000;
-  background: var(--glass-float);
-  backdrop-filter: var(--glass-blur);
-  border-color: var(--glass-line);
-  box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    var(--glass-shadow);
+  border-color: transparent;
+  border-radius: 16px;
+  background: var(--g-float);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-shadow);
+}
+.look-glass :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  border-radius: 22px;
 }
 .look-glass :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
-  backdrop-filter: blur(6px);
+  background: rgb(0 0 0 / 20%);
+  backdrop-filter: blur(4px);
 }
-/* Your messages: a tinted pane rather than a solid block. */
-.look-glass [data-rig="bubble"] {
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
+
+/* Tabs: a glass capsule; the chosen tab is a raised lens inside it. */
+.look-glass [data-slot="tabs-list"] {
+  border-radius: 9999px;
+  background: var(--g-control);
+  backdrop-filter: var(--g-blur);
+  box-shadow:
+    inset 0 0.5px 0 var(--g-rim-hi),
+    inset 0 0 0 0.5px var(--g-rim-lo);
 }
-/* Search and tabs: wells cut into the glass. */
-.look-glass :is([data-rig="search"], [data-slot="tabs-list"]) {
-  /* biome-ignore lint/complexity/noImportantStyles: the search field sets its own fill with !important */
-  background: color-mix(in oklab, var(--foreground) 6%, transparent) !important;
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%);
+.look-glass [data-slot="tabs-trigger"] {
+  border-radius: 9999px;
 }
 .look-glass [data-slot="tabs-trigger"][data-state="active"] {
-  background: var(--glass-float);
+  background: var(--g-float);
   box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    0 1px 3px rgb(0 0 0 / 10%);
+    inset 0 0.5px 0 var(--g-rim-hi),
+    0 1px 4px rgb(0 0 0 / 14%);
 }
-.look-glass [data-thread-id][data-selected] {
-  background: var(--sidebar-accent);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
+
+/* Buttons and chips: capsules. The main action is tinted glass in the accent. */
+.look-glass :is([data-slot="toggle-group-item"], [data-slot="button"]) {
+  border-radius: 9999px;
+}
+.look-glass [data-slot="button"][data-variant="outline"],
+.look-glass [data-slot="toggle-group-item"] {
+  background: var(--g-control);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0.5px 0 var(--g-rim-hi),
+    inset 0 0 0 0.5px var(--g-rim-lo),
+    0 1px 2px rgb(0 0 0 / 6%);
+}
+.look-glass [data-slot="toggle-group-item"][data-state="on"] {
+  background: color-mix(in oklab, var(--g-accent) 16%, var(--g-float));
+  color: var(--foreground);
+  box-shadow:
+    inset 0 0.5px 0 var(--g-rim-hi),
+    inset 0 0 0 1px color-mix(in oklab, var(--g-accent) 55%, transparent);
+}
+.look-glass [data-slot="button"][data-variant="default"] {
+  background: var(--g-accent);
+  color: #fff;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 40%),
+    0 1px 3px color-mix(in oklab, var(--g-accent) 35%, transparent);
+}
+
+/* Search: a recessed capsule in the sidebar glass. */
+.look-glass [data-rig="search"] {
+  border-radius: 9999px;
+  /* biome-ignore lint/complexity/noImportantStyles: the search field sets its own fill with !important */
+  background: rgb(127 127 127 / 12%) !important;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+/* Your messages: tinted glass in the accent. */
+.look-glass [data-rig="bubble"] {
+  background: var(--g-accent);
+  color: #fff;
+  border-radius: 20px;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 35%);
+}
+.look-glass [data-rig="bubble"] :is(a, code) {
+  color: inherit;
+}
+
+/* ---------- Compact (any style) ----------
+   Everything sized in rem shrinks by about a tenth: padding, gaps, controls and most text. Chat
+   text, set in pixels, steps down with it. */
+html.density-compact {
+  font-size: 14.5px;
+}
+.density-compact .prose-rig {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ---------- High contrast (any style) ----------
+   Text at full strength, secondary text and borders dark enough to read and see, a thicker
+   focus ring, and glass nearly solid. */
+:root.contrast-high {
+  --foreground: #000;
+  --muted-foreground: #333;
+  --border: #6b6b6b;
+  --input: #6b6b6b;
+  --ring: #0047c2;
+  --sidebar-foreground: #000;
+  --sidebar-border: #6b6b6b;
+  --g-sidebar: rgb(255 255 255 / 94%);
+  --g-surface: #fff;
+  --g-control: rgb(255 255 255 / 96%);
+  --g-float: #fff;
+  --g-hairline: #6b6b6b;
+}
+:root.contrast-high.dark {
+  --foreground: #fff;
+  --muted-foreground: #d4d4d4;
+  --border: #9a9a9a;
+  --input: #9a9a9a;
+  --ring: #7cb8ff;
+  --sidebar-foreground: #fff;
+  --sidebar-border: #9a9a9a;
+  --g-sidebar: rgb(10 10 12 / 94%);
+  --g-surface: #000;
+  --g-control: rgb(20 20 24 / 96%);
+  --g-float: #111;
+  --g-hairline: #9a9a9a;
+}
+.contrast-high .prose-rig {
+  color: var(--foreground);
+}
+.contrast-high :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.contrast-high :is([data-rig="card"], [data-slot="card"], [data-rig="composer"]) {
+  border-color: var(--border);
 }

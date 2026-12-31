@@ -210,7 +210,10 @@ function WideSidebarFrame() {
       )}
       style={{ width: displayWidth }}
     >
-      <div className="flex h-full min-h-0 w-full overflow-hidden border-r bg-sidebar text-sidebar-foreground">
+      <div
+        data-rig="sidebar-panel"
+        className="flex h-full min-h-0 w-full overflow-hidden border-r bg-sidebar text-sidebar-foreground"
+      >
         <div
           className={cn(
             "flex h-full min-w-0 flex-col",

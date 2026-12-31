@@ -6,6 +6,7 @@ import {
   Boxes,
   BrushCleaning,
   ChartColumn,
+  Focus,
   FolderPlus,
   GitBranch,
   GraduationCap,
@@ -34,6 +35,7 @@ import { request } from "../lib/connection";
 import { mobile } from "../lib/native";
 import { popOutThread } from "../lib/pop-out";
 import { createThread } from "../lib/providers";
+import { setSetting, settings } from "../lib/settings";
 import {
   FOCUS_COMPOSER_EVENT,
   SHIP_EVENT,
@@ -90,6 +92,15 @@ export function CommandPalette() {
   };
 
   const actions: Action[] = [
+    {
+      id: "focus-mode",
+      label: settings().focus ? "Leave Focus mode" : "Focus mode",
+      shortcut: `${mod}⇧F`,
+      Icon: Focus,
+      run: () => {
+        setSetting("focus", !settings().focus);
+      },
+    },
     {
       id: "new-thread",
       label: "New thread",

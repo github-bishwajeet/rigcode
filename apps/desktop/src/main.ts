@@ -285,6 +285,8 @@ function createWindow() {
     backgroundColor: "#0a0a0a",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     trafficLightPosition: TRAFFIC_LIGHTS,
+    // The Glass style's system glass stays glass when the window isn't in front.
+    visualEffectState: "active",
     show: false,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
@@ -377,6 +379,8 @@ function openPopOutWindow(opts: { threadId?: string; groupId?: string }): {
     backgroundColor: "#0a0a0a",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     trafficLightPosition: TRAFFIC_LIGHTS,
+    // The Glass style's system glass stays glass when the window isn't in front.
+    visualEffectState: "active",
     show: false,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
