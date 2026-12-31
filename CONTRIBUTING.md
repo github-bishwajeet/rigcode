@@ -30,13 +30,29 @@ Found a security problem? Don't open a public issue: see [SECURITY.md](SECURITY.
 5. Run the checks:
 
    ```sh
-   bun run lint && bun run typecheck && bun run test
+   bun run check
    ```
+
+   (lint, typecheck and tests, the same as CI). To run it before every push:
+   `git config core.hooksPath .githooks`.
 
 6. Open a pull request against `main` and fill in the template.
 
-`main` is protected. Every pull request needs a passing CI run and a review from the maintainer
-before it's merged (squash merge). Direct pushes are blocked.
+## Branches and releases
+
+`main` is always releasable, and nobody pushes to it directly, the maintainer included. Every
+change, however small, goes through a pull request:
+
+- Branch from `main` and name it by kind: `feat/…` for features, `fix/…` for bug fixes,
+  `docs/…`, `chore/…` (tooling, dependencies, CI) or `release/x.y.z`.
+- CI (lint, typecheck, tests, web build) must pass on the pull request, and the branch must be up
+  to date with `main`. The maintainer merges with a squash merge, so `main` has one commit per
+  change, and the branch is deleted.
+- A release is its own pull request, `release/x.y.z`: it bumps the versions (see
+  [docs/releases](docs/releases)) and adds the release notes. Once it's merged, the merge commit
+  on `main` gets the tag (`git tag vx.y.z && git push origin vx.y.z`). The release workflow
+  refuses a tag that isn't on `main` or whose commit didn't pass CI.
+- Version tags can only be created by the maintainer.
 
 ## Using AI agents
 
