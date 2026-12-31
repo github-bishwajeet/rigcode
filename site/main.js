@@ -98,12 +98,6 @@ function easeInOutCubic(t) {
   return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 }
 
-function stepSpring(state, dt, stiffness = 130, damping = 17) {
-  const force = (state.target - state.pos) * stiffness;
-  state.vel = (state.vel + force * dt) * Math.exp(-damping * dt);
-  state.pos += state.vel * dt;
-}
-
 function curvedPoint(p0, p1, u, lift = -0.045) {
   const inv = 1 - u;
   const cx = (p0.x + p1.x) * 0.5 + (p1.y - p0.y) * 0.14;
@@ -1779,96 +1773,7 @@ for (const vb of document.querySelectorAll("[data-view-mode]")) {
 }
 
 // ============================================================================
-// 4. Scene 02 — 4-Stop Draggable Feature Slider + Flex-Accordion
-// ============================================================================
-const MAX_STOP = 3;
-const sliderRail = document.querySelector(".slider-rail");
-const sliderFill = document.getElementById("slider-fill");
-const sliderThumb = document.getElementById("slider-thumb");
-const sliderCursor = document.getElementById("slider-cursor");
-const slideLabels = document.querySelectorAll("[data-slide]");
-const accPanels = document.querySelectorAll("[data-acc]");
-
-const accSpring = { pos: 0, vel: 0, target: 0 };
-let userDraggingSlider = false;
-let lastSliderTouchAt = -10;
-let autoSlideClock = 0;
-
-function setSlideTarget(val, fromUser = false) {
-  accSpring.target = clamp(val, 0, MAX_STOP);
-  if (fromUser) {
-    lastSliderTouchAt = performance.now() * 0.001;
-    sliderCursor?.classList.add("is-user-dragging");
-  }
-}
-
-function pointerToSlideValue(clientX) {
-  if (!sliderRail) return 0;
-  const r = sliderRail.getBoundingClientRect();
-  if (r.width < 10) return 0;
-  return clamp(((clientX - r.left) / r.width) * MAX_STOP, 0, MAX_STOP);
-}
-
-sliderThumb?.addEventListener("pointerdown", (e) => {
-  userDraggingSlider = true;
-  sliderThumb.setPointerCapture(e.pointerId);
-  setSlideTarget(pointerToSlideValue(e.clientX), true);
-});
-
-sliderThumb?.addEventListener("pointermove", (e) => {
-  if (!userDraggingSlider) return;
-  const v = pointerToSlideValue(e.clientX);
-  accSpring.vel = (v - accSpring.pos) * 14;
-  accSpring.pos = v;
-  setSlideTarget(v, true);
-});
-
-sliderThumb?.addEventListener("pointerup", () => {
-  if (!userDraggingSlider) return;
-  userDraggingSlider = false;
-  const projected = accSpring.pos + accSpring.vel * 0.08;
-  setSlideTarget(Math.round(clamp(projected, 0, MAX_STOP)), true);
-});
-
-sliderRail?.addEventListener("click", (e) => {
-  if (e.target === sliderThumb) return;
-  setSlideTarget(Math.round(pointerToSlideValue(e.clientX)), true);
-});
-
-for (const lbl of slideLabels) {
-  lbl.addEventListener("click", () => setSlideTarget(Number(lbl.dataset.slide), true));
-}
-for (const panel of accPanels) {
-  panel.addEventListener("click", () => setSlideTarget(Number(panel.dataset.acc), true));
-}
-
-// ============================================================================
-// 5. Scene 03 — Glowing SVG Packet Shuttles
-// ============================================================================
-const hubSvg = document.querySelector(".hub-wires");
-const wirePaths = Array.from(document.querySelectorAll(".hub-wires .wire"));
-const hubTiles = Array.from(document.querySelectorAll("[data-hub-tile]"));
-const packets = [];
-
-if (hubSvg && wirePaths.length > 0) {
-  const svgNS = "http://www.w3.org/2000/svg";
-  for (let i = 0; i < 5; i++) {
-    const dot = document.createElementNS(svgNS, "circle");
-    dot.setAttribute("r", "3.5");
-    dot.setAttribute("class", "wire-packet");
-    hubSvg.appendChild(dot);
-    packets.push({
-      el: dot,
-      wireIdx: (i * 2) % wirePaths.length,
-      progress: i * 0.2,
-      dir: i % 2 === 0 ? 1 : -1,
-      speed: 0.54 + i * 0.06,
-    });
-  }
-}
-
-// ============================================================================
-// 6. Master 60/120fps Loop
+// 4. Master loop
 // ============================================================================
 function masterTick(nowMs) {
   const dt = Math.min((nowMs - lastFrameMs) * 0.001, 0.05);
@@ -1883,79 +1788,13 @@ function masterTick(nowMs) {
     renderFilmAt(playhead, dt, nowSec);
   }
 
-  // Scene 02 Flex-Accordion Spring (4 Stops)
-  if (!userDraggingSlider && nowSec - lastSliderTouchAt > 6.5) {
-    sliderCursor?.classList.remove("is-user-dragging");
-    autoSlideClock += dt;
-    if (autoSlideClock >= 4.0) {
-      autoSlideClock = 0;
-      accSpring.target = (Math.round(accSpring.target) + 1) % (MAX_STOP + 1);
-    }
-  }
-
-  if (!userDraggingSlider) {
-    stepSpring(accSpring, dt, 125, 17);
-  }
-
-  const pct = clamp((accSpring.pos / MAX_STOP) * 100, 0, 100);
-  if (sliderFill) sliderFill.style.width = `${pct.toFixed(2)}%`;
-  if (sliderThumb) sliderThumb.style.left = `${pct.toFixed(2)}%`;
-  if (sliderCursor) sliderCursor.style.left = `${pct.toFixed(2)}%`;
-
-  const activeStop = Math.round(clamp(accSpring.pos, 0, MAX_STOP));
-  for (const lbl of slideLabels) {
-    lbl.classList.toggle("is-active", Number(lbl.dataset.slide) === activeStop);
-  }
-
-  const isDesktopAccordion = window.innerWidth > 920;
-  for (const panel of accPanels) {
-    const i = Number(panel.dataset.acc);
-    const weight = Math.max(0, 1 - Math.abs(accSpring.pos - i));
-    panel.classList.toggle("is-expanded", i === activeStop);
-    if (isDesktopAccordion) {
-      panel.style.flexGrow = (0.48 + weight * 4.4).toFixed(3);
-      const inner = panel.querySelector(".acc-inner");
-      const spine = panel.querySelector(".acc-collapsed-spine");
-      if (inner) inner.style.opacity = clamp((weight - 0.35) / 0.45, 0, 1).toFixed(2);
-      if (spine) spine.style.opacity = clamp(1 - weight * 2.4, 0, 1).toFixed(2);
-    } else {
-      panel.style.flexGrow = "1";
-      const inner = panel.querySelector(".acc-inner");
-      if (inner) inner.style.opacity = "";
-    }
-  }
-
-  // Scene 03 SVG Packets
-  for (const pkt of packets) {
-    const wire = wirePaths[pkt.wireIdx];
-    if (!wire) continue;
-    pkt.progress += dt * pkt.speed * pkt.dir;
-    if (pkt.progress >= 1) {
-      const tile = hubTiles[pkt.wireIdx];
-      if (tile) {
-        tile.classList.add("is-pinged");
-        setTimeout(() => tile.classList.remove("is-pinged"), 320);
-      }
-      pkt.dir = -1;
-      pkt.progress = 1;
-    } else if (pkt.progress <= 0) {
-      pkt.wireIdx = (pkt.wireIdx + 3) % wirePaths.length;
-      pkt.dir = 1;
-      pkt.progress = 0;
-    }
-    const len = wire.getTotalLength();
-    const pt = wire.getPointAtLength(clamp(pkt.progress, 0, 1) * len);
-    pkt.el.setAttribute("cx", pt.x.toFixed(1));
-    pkt.el.setAttribute("cy", pt.y.toFixed(1));
-  }
-
   requestAnimationFrame(masterTick);
 }
 
 requestAnimationFrame(masterTick);
 
 // ============================================================================
-// 7. Clean up Meter & Agent Search Filter
+// 5. Clean up example: tick items to see the total
 // ============================================================================
 const cleanupTotal = document.getElementById("cleanup-total");
 const cleanupBar = document.getElementById("cleanup-bar");
@@ -1973,13 +1812,150 @@ for (const box of scanInputs) {
   });
 }
 
-const agentSearch = document.getElementById("agent-search");
-if (agentSearch) {
-  agentSearch.addEventListener("input", () => {
-    const q = agentSearch.value.trim().toLowerCase();
-    for (const row of document.querySelectorAll("[data-agent]")) {
-      const hay = `${row.dataset.agent} ${row.textContent}`.toLowerCase();
-      row.classList.toggle("is-hidden", q.length > 0 && !hay.includes(q));
+// ============================================================================
+// 6. Tabs (install platforms, agents): arrow keys move between them
+// ============================================================================
+function wireTabs(list, onSelect) {
+  const tabs = Array.from(list.querySelectorAll("[role='tab']"));
+  const select = (tab, focus = false) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      const pane = document.getElementById(t.getAttribute("aria-controls"));
+      if (pane) pane.hidden = !on;
     }
-  });
+    if (focus) tab.focus();
+    onSelect?.(tab);
+  };
+  for (const [i, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      select(tabs[(i + step + tabs.length) % tabs.length], true);
+    });
+  }
+  return { tabs, select };
+}
+
+for (const list of document.querySelectorAll("[role='tablist']:not(.chapter-pills)")) {
+  const { tabs, select } = wireTabs(list);
+  if (list.classList.contains("tabs")) {
+    const own = tabs.find((t) => t.dataset.tab === (platform === "ios" ? "web" : platform));
+    if (own) select(own);
+  }
+}
+
+// ============================================================================
+// 7. Features: the list drives the picture, and moves on by itself while in view
+// ============================================================================
+const feat = document.querySelector(".feat");
+const featBtns = Array.from(document.querySelectorAll(".feat-btn"));
+const featShots = Array.from(document.querySelectorAll(".feat-shot"));
+const FEAT_MS = 7000;
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let featIndex = 0;
+let featTimer = 0;
+let featInView = false;
+let featHeld = false;
+let featTouched = false;
+
+function openFeat(i) {
+  featIndex = i;
+  for (const [k, btn] of featBtns.entries()) {
+    const on = k === i;
+    btn.setAttribute("aria-expanded", String(on));
+    const item = btn.closest(".feat-item");
+    item?.classList.toggle("is-open", on);
+    item?.classList.remove("is-timing");
+    const body = document.getElementById(btn.getAttribute("aria-controls"));
+    if (body) body.hidden = !on;
+  }
+  for (const shot of featShots) shot.classList.toggle("is-shown", Number(shot.dataset.shot) === i);
+  scheduleFeat();
+}
+
+function scheduleFeat() {
+  clearTimeout(featTimer);
+  const item = featBtns[featIndex]?.closest(".feat-item");
+  if (!item || calm || featTouched || !featInView) return;
+  void item.offsetWidth; // restart the progress bar
+  item.classList.add("is-timing");
+  const tick = () => {
+    if (featHeld) {
+      featTimer = setTimeout(tick, 250);
+      return;
+    }
+    openFeat((featIndex + 1) % featBtns.length);
+  };
+  featTimer = setTimeout(tick, FEAT_MS);
+}
+
+if (feat) {
+  feat.style.setProperty("--feat-ms", `${FEAT_MS}ms`);
+  for (const [i, btn] of featBtns.entries()) {
+    btn.addEventListener("click", () => {
+      featTouched = true; // someone is reading: stop moving on by itself
+      openFeat(i);
+    });
+  }
+  const hold = (on) => {
+    featHeld = on;
+    feat.classList.toggle("is-paused", on);
+  };
+  feat.addEventListener("pointerenter", () => hold(true));
+  feat.addEventListener("pointerleave", () => hold(false));
+  new IntersectionObserver(
+    ([entry]) => {
+      featInView = entry.isIntersecting;
+      if (featInView) scheduleFeat();
+      else clearTimeout(featTimer);
+    },
+    { threshold: 0.4 },
+  ).observe(feat);
+}
+
+// ============================================================================
+// 8. Nav: mark the section on screen; sections fade in as they arrive
+// ============================================================================
+const navLinks = Array.from(document.querySelectorAll(".nav-links a[href^='#']"));
+const spied = navLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+const heroEl = document.querySelector(".hero");
+if (heroEl) spied.push(heroEl); // back at the top: nothing is marked
+if (spied.length) {
+  const spy = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        for (const a of navLinks) {
+          a.classList.toggle("is-current", a.getAttribute("href") === `#${e.target.id}`);
+        }
+      }
+    },
+    { rootMargin: "-45% 0px -50% 0px" },
+  );
+  for (const s of spied) spy.observe(s);
+}
+
+if (!calm && "IntersectionObserver" in window) {
+  const reveals = document.querySelectorAll(
+    ".frame-head, .stats, .feat, main .cells, .ag-grid, .install-wrap, .closing",
+  );
+  root.classList.add("js-reveal");
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.add("is-in");
+        seen.unobserve(e.target);
+      }
+    },
+    { rootMargin: "0px 0px -8% 0px" },
+  );
+  for (const el of reveals) {
+    el.classList.add("reveal");
+    seen.observe(el);
+  }
 }
