@@ -5,7 +5,7 @@ Paste these into Play Console → Grow users → Store presence → Main store l
 ## App name (30 characters max)
 
 ```
-Rig: Coding Agents Remote
+Rig: Remote Coding Agents
 ```
 
 (25 characters. Plain `Rig` also works if you prefer it.)
@@ -52,7 +52,7 @@ Rig is free and MIT licensed. The source code is on GitHub at github.com/github-
 
 - Category: Tools (Developer tools are under Tools on Play).
 - Tags: Developer tools, Productivity.
-- Contact email: bishwajeetk003@gmail.com
+- Contact email: support@jeetstack.com
 - Website: https://rig.jeetstack.com
 - Privacy policy: https://rig.jeetstack.com/privacy
 - Account deletion URL (Data safety form): https://rig.jeetstack.com/delete-account
