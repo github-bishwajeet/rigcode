@@ -3,7 +3,7 @@
 # Rig
 
 **Every coding agent CLI in one app, and in your pocket.** Rig runs Claude Code, Codex, Gemini CLI,
-OpenCode and Cursor on your own machine, with their own sign-in. You see their edits as they
+OpenCode, Cursor and six more on your own machine, with their own sign-in. You see their edits as they
 happen and approve each change before it runs. You can also follow and approve from your phone.
 
 <img src="docs/screenshot.webp" alt="Rig with Claude Code, Codex, Cursor and OpenCode threads in the sidebar, an agent reply open, and the Changes panel showing the diff with commit and pull request buttons">
@@ -41,6 +41,16 @@ happen and approve each change before it runs. You can also follow and approve f
 - **Local and free.** Threads live in a SQLite file on your machine. Rig is open source and has no
   paid tier.
 
+## Requirements
+
+- **Mac:** macOS 13 (Ventura) or later on Apple Silicon.
+- **Windows (preview):** Windows 10 or later, x64.
+- **Android (optional remote):** Android 7 or later.
+- **Rig on the web (optional remote):** any modern browser, connecting to a computer running Rig.
+- At least one [supported agent](#supported-agents) signed in. Claude Code is downloaded by Rig.
+  No paid plan? OpenCode's free models and the open models in **Local models** need none.
+- Git, for diffs and commits. The setup guide offers to install it.
+
 ## Install
 
 **Mac (Apple Silicon)**, with [Homebrew](https://brew.sh):
@@ -66,33 +76,61 @@ unzip it and run `Rig.exe`. This build is new and lightly tested, so please
 [report anything that breaks](https://github.com/github-bishwajeet/rigcode/issues).
 
 **Android:** install
-[Rig-android.apk](https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk),
-then sign in with the same Google or GitHub account as on your computer (or scan the pairing code
-in **Settings → Phone on Wi‑Fi**) while both are on the same Wi‑Fi. To keep using it away from
-home, turn on **Reach this Mac away from Wi‑Fi** in the same settings, or put both devices on
-[Tailscale](https://tailscale.com), which Rig picks up by itself.
+[Rig-android.apk](https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk).
+On your computer, open **Settings → Mobile** and turn on **Allow phones on Wi‑Fi**. Then sign in
+on the phone with the same Google or GitHub account as on your computer, or scan the QR code shown
+there, while both are on the same Wi‑Fi. To keep using it away from home, turn on **Reach this Mac
+away from Wi‑Fi** in the same place, or put both devices on [Tailscale](https://tailscale.com),
+which Rig picks up by itself.
 
-Rig updates itself in the background. Updates are usually a megabyte or two.
+## Rig on the web
+
+[app.rig.jeetstack.com](https://app.rig.jeetstack.com) is the same interface in a browser, for
+an iPhone, a work laptop or any other device. On your computer, open **Settings → Mobile**, turn on
+**Allow phones on Wi‑Fi** and **Reach this Mac away from Wi‑Fi**, then open the **Use Rig in a
+browser** link on the other device (or paste it into the page). The browser keeps that link in its
+local storage and talks to your computer only through the end-to-end encrypted relay. Anyone with
+the link can use Rig on your computer, so keep it to yourself; making a new code turns old links
+off. The agents still run on your computer, so it has to be on.
+
+## Updates
+
+The desktop app checks GitHub for a new release shortly after it starts and then every four
+hours. It downloads only the parts that changed (usually a megabyte or two), checks them against
+SHA-256 hashes, and installs the update when you click **Restart to update** or the next time you
+quit Rig. **Settings → About** shows the version and has a manual check. On a Mac, updates only
+install when Rig is in your Applications folder. There is no switch to turn automatic updates off
+yet. If you need to stay on one version, run Rig from outside Applications (for example straight
+from the disk image) and it only tells you about new versions. The Android app checks the same
+release list and offers the new APK.
 
 ## Supported agents
 
 On first launch a setup guide checks each agent, runs the install and sign-in commands for you,
 and turns each one green as soon as it works.
 
-| Agent           | Install                                        | Sign in                                         | Before each action        |
-| --------------- | ---------------------------------------------- | ----------------------------------------------- | ------------------------- |
-| **Claude Code** | downloaded by Rig                              | `claude auth login`, API key, Bedrock or Vertex | Ask first or Auto-approve |
-| **Codex**       | `npm install -g @openai/codex`                 | `codex login`                                   | Ask first or Auto-approve |
-| **Gemini CLI**  | `npm install -g @google/gemini-cli`            | run `gemini` once, or `GEMINI_API_KEY`          | Ask first or Auto-approve |
-| **OpenCode**    | `npm install -g opencode-ai`                   | none needed for free models                     | Ask first or Auto-approve |
-| **Cursor**      | `curl https://cursor.com/install -fsS \| bash` | `cursor-agent login`                            | Read-only or Auto-approve |
+| Agent           | Install                                                                                     | Sign in                                         | Before each action        |
+| --------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------- |
+| **Claude Code** | downloaded by Rig                                                                           | `claude auth login`, API key, Bedrock or Vertex | Ask first or Auto-approve |
+| **Codex**       | `npm install -g @openai/codex`                                                              | `codex login`                                   | Ask first or Auto-approve |
+| **Gemini CLI**  | `npm install -g @google/gemini-cli`                                                         | run `gemini` once, or `GEMINI_API_KEY`          | Ask first or Auto-approve |
+| **OpenCode**    | `npm install -g opencode-ai`                                                                | none needed for free and local models           | Ask first or Auto-approve |
+| **Cursor**      | `curl https://cursor.com/install -fsS \| bash`                                              | `cursor-agent login`                            | Read-only or Auto-approve |
+| **Pi**          | `npm install -g @earendil-works/pi-coding-agent pi-acp`                                     | run `pi` and use `/login`, or an API key        | Ask first or Auto-approve |
+| **Kiro**        | `curl -fsSL https://cli.kiro.dev/install \| bash`                                           | `kiro-cli login`                                | Ask first or Auto-approve |
+| **fx**          | `curl -fsSL https://fx.sh/setup.sh \| bash`                                                 | `fx login`                                      | Ask first or Auto-approve |
+| **Grok**        | `curl -fsSL https://x.ai/cli/install.sh \| bash`                                            | `grok login`                                    | Ask first or Auto-approve |
+| **Muse**        | `curl -fsSL https://dev.meta.ai/install.sh \| sh`, then `npm install -g @brokkai/muse-acp` | run `muse` once                                 | Ask first or Auto-approve |
+| **Antigravity** | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`                              | run `agy` once                                  | Ask first or Auto-approve |
 
-Cursor's headless mode can't ask before each action, so Rig runs it read-only unless you switch
-the thread to Auto-approve.
+New threads start in **Ask first**. Cursor's headless mode can't ask before each action, so in
+Ask first Rig runs it read-only unless you switch the thread to Auto-approve. Change the default
+for new threads in **Settings → General → Approvals**.
 
 ## Privacy
 
-Your threads, history and settings stay in `~/.rigcode` on your machine. Each agent talks to its
+Your threads, history and settings stay in `~/.rigcode` on your machine (`%USERPROFILE%\.rigcode`
+on Windows). Each agent talks to its
 own service exactly as it does in a terminal. Rig sends nothing else unless you opt in:
 
 - **Usage counts (off until you say yes):** once a day, a random install id, the Rig version, your
@@ -101,7 +139,9 @@ own service exactly as it does in a terminal. Rig sends nothing else unless you 
 - **Crash reports (off until you say yes):** when Rig itself hits an unexpected error, the error
   and where in Rig's code it happened, with home paths, names, emails and keys removed. Never
   prompts, code or files. Toggle it in **Settings → About**.
-- **Rig account (optional):** only used so your phone can find your computer.
+- **Rig account (optional):** sign-in with Google or GitHub through Clerk, only used so your phone
+  can find your computer. Delete it in **Settings → Account**, or see
+  [rig.jeetstack.com/delete-account](https://rig.jeetstack.com/delete-account).
 - **Local models:** downloaded from Ollama's library, which checks each file's sha256. Prompts go
   to Ollama on your own machine only.
 - **Relay (off until you turn it on):** when the phone is away from your Wi‑Fi, its messages go
@@ -110,7 +150,49 @@ own service exactly as it does in a terminal. Rig sends nothing else unless you 
 - **GitHub App (optional):** your GitHub sign-in is traded at `github.jeetstack.com` (`apps/github`)
   for short-lived one-repo tokens. That service stores nothing.
 
-The full policy is at [rig.jeetstack.com/privacy](https://rig.jeetstack.com/privacy).
+The full policy is at [rig.jeetstack.com/privacy](https://rig.jeetstack.com/privacy), and the
+terms for the hosted services (relay, accounts, Rig on the web, GitHub App) are at
+[rig.jeetstack.com/terms](https://rig.jeetstack.com/terms).
+
+## Troubleshooting
+
+- **macOS says Rig "can't be opened" or can't be verified.** Rig isn't notarized by Apple yet.
+  Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, or install
+  with Homebrew or the install script above, which skip the prompt.
+- **An agent shows "Not signed in" or "Not installed".** Open **Agents** in the sidebar (or the
+  setup guide at launch) and click the button next to it; Rig runs the install or sign-in command
+  in Terminal. If an npm install fails with "npm not found", install Node.js from
+  [nodejs.org](https://nodejs.org) first. If the agent works in Terminal but not in Rig, quit and
+  reopen Rig so it picks up your shell's PATH.
+- **The phone can't connect.** Check that **Allow phones on Wi‑Fi** is on in **Settings → Mobile**
+  on the computer, that both devices are on the same Wi‑Fi, and that no firewall or guest network
+  stops devices from reaching each other. Away from home, turn on **Reach this Mac away from
+  Wi‑Fi** and keep the computer awake and online. Signing in with the same account on both, or
+  scanning a fresh QR code, fixes most pairing problems.
+- **Something else.** [Open an issue](https://github.com/github-bishwajeet/rigcode/issues/new/choose)
+  with what you did and what you saw.
+
+## Uninstall
+
+1. Quit Rig.
+2. **Mac:** move Rig from Applications to the Trash (or run `brew uninstall --cask rig` if you
+   used Homebrew). **Windows:** delete the folder you unzipped Rig into. **Android:** uninstall it
+   like any other app.
+3. To remove your data too, delete the `~/.rigcode` folder (`%USERPROFILE%\.rigcode` on Windows).
+   It holds your threads, settings, pairing codes and the Claude binary Rig downloaded. The window's
+   own cache is in `~/Library/Application Support/Rig` (`%APPDATA%\Rig` on Windows).
+4. If you made a Rig account and want it gone, delete it in **Settings → Account** first, or follow
+   [rig.jeetstack.com/delete-account](https://rig.jeetstack.com/delete-account).
+
+The agents you installed (Codex, Gemini CLI and others) are separate programs; uninstall them the
+way you installed them.
+
+## Support
+
+- Bugs and ideas: [GitHub issues](https://github.com/github-bishwajeet/rigcode/issues/new/choose),
+  or **Settings → About → Report a problem** in the app.
+- Email: [bishwajeetk003@gmail.com](mailto:bishwajeetk003@gmail.com).
+- Security problems: report them privately as described in [SECURITY.md](SECURITY.md).
 
 ## Developing Rig
 
@@ -210,4 +292,9 @@ privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Also see the [privacy policy](https://rig.jeetstack.com/privacy), the
+[terms of service](https://rig.jeetstack.com/terms) and
+[how to delete your account](https://rig.jeetstack.com/delete-account).
+
+Claude is a trademark of Anthropic. Rig is an independent project and is not affiliated with or
+endorsed by Anthropic, OpenAI, Google, Cursor, xAI, Meta, Amazon, Vercel or other agent makers.

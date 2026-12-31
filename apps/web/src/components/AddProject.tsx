@@ -10,7 +10,7 @@ import { createThread } from "../lib/providers";
 import { get, selectThread, showToast } from "../store";
 import { FolderAccess, isFolderAccessError } from "./setup/FolderAccess";
 
-/** Shorten home for toasts: /Users/jeet/Documents/x → ~/Documents/x */
+/** Shorten home for toasts: /Users/name/Documents/x → ~/Documents/x */
 function friendlyPath(path: string): string {
   return path.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 }

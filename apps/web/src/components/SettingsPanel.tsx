@@ -39,6 +39,11 @@ import { MobileSettings } from "./MobileSettings";
 import { ComputersSettings, PhoneAccountSettings } from "./mobile/PhoneSettings";
 import { ProviderIcon } from "./ProviderIcon";
 
+const REPORT_URL = "https://github.com/github-bishwajeet/rigcode/issues/new/choose";
+const SUPPORT_MAIL = "mailto:bishwajeetk003@gmail.com";
+const PRIVACY_URL = "https://rig.jeetstack.com/privacy";
+const TERMS_URL = "https://rig.jeetstack.com/terms";
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-8">
@@ -561,6 +566,35 @@ export function SettingsPanel() {
                 }
               >
                 {desktop?.updates ? <UpdateCheckButton /> : null}
+              </Row>
+              <Row
+                label="Help"
+                hint="Report a bug or ask for a feature on GitHub, or write to the maintainer."
+              >
+                <span className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={REPORT_URL} target="_blank" rel="noreferrer">
+                      Report a problem
+                    </a>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={SUPPORT_MAIL}>Email support</a>
+                  </Button>
+                </span>
+              </Row>
+              <Row label="Privacy and terms" hint="What Rig sends, and the terms for its services.">
+                <span className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
+                      Privacy
+                    </a>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={TERMS_URL} target="_blank" rel="noreferrer">
+                      Terms
+                    </a>
+                  </Button>
+                </span>
               </Row>
               {usageCountsAvailable && (
                 <Row

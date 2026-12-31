@@ -47,7 +47,7 @@ const KEY = "rig.settings";
 const THEME_CHOSEN = "rig.themeChosen";
 const DEFAULTS: Settings = {
   defaultProvider: null,
-  defaultMode: "auto",
+  defaultMode: "ask",
   saveTokens: false,
   // The phone app follows the phone's light/dark setting; the desktop starts dark.
   theme: mobile ? "system" : "dark",

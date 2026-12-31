@@ -96,7 +96,7 @@ Your job is the Rig code in this repository. Everything else on the machine belo
 | `packages/contracts`        | Shared Zod schemas and types for every command and event.                                               |
 | `site`                      | Website at rig.jeetstack.com (a static Worker). rigcode.pages.dev only redirects there. No build.       |
 | `scripts`                   | Release and setup scripts (maintainer use).                                                             |
-| `docs`                      | Extra docs (keyboard shortcuts, agent parity).                                                          |
+| `docs`                      | Extra docs (keyboard shortcuts, release notes).                                                         |
 
 ## Working on the code
 

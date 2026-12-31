@@ -81,7 +81,7 @@ export function Hint({ text, children }: { text: string; children: React.ReactEl
   );
 }
 
-/** Ghost control style used in the composer footer, like T3 Code. */
+/** Ghost control style used in the composer footer. */
 export const composerControl =
   "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs font-normal leading-none text-muted-foreground shadow-none hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60 sm:h-6 dark:bg-transparent dark:hover:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:translate-y-px";
 

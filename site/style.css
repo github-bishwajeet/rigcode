@@ -618,6 +618,30 @@ details p {
   color: var(--mute);
 }
 
+.footer .fine {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+.prose h3 {
+  margin-top: 28px;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.prose ul {
+  margin-top: 14px;
+  padding-left: 20px;
+}
+
+.prose li {
+  margin-top: 8px;
+}
+
+.prose li::marker {
+  color: var(--mute-soft);
+}
+
 .split {
   display: grid;
   gap: 20px;

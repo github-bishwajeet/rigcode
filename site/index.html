@@ -19,8 +19,12 @@
       property="og:description"
       content="Free, open source and local. Run Claude Code, Codex, Gemini CLI, OpenCode, Cursor and more in parallel threads, review the diff, and approve every change."
     />
-    <meta property="og:image" content="https://rig.jeetstack.com/screenshot.webp" />
+    <meta property="og:image" content="https://rig.jeetstack.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Rig window with agent threads, a reply and the Changes panel" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://rig.jeetstack.com/og.png" />
     <link rel="stylesheet" href="/style.css" />
     <script type="application/ld+json">
       {
@@ -28,13 +32,13 @@
         "@type": "SoftwareApplication",
         "name": "Rig",
         "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "macOS, Windows, Android",
+        "operatingSystem": "macOS 13 or later (Apple Silicon), Windows 10 or later (x64, preview), Android 7 or later, web browser",
         "url": "https://rig.jeetstack.com/",
         "downloadUrl": "https://github.com/github-bishwajeet/rigcode/releases/latest",
         "codeRepository": "https://github.com/github-bishwajeet/rigcode",
         "license": "https://opensource.org/licenses/MIT",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "image": "https://rig.jeetstack.com/screenshot.webp"
+        "image": "https://rig.jeetstack.com/og.png"
       }
     </script>
     <script src="/main.js" defer></script>
@@ -95,7 +99,8 @@
         <span id="version">Latest release</span> ·
         <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg">macOS (Apple Silicon)</a> ·
         <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-windows-x64.zip">Windows preview</a> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk">Android</a>
+        <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk">Android</a> ·
+        <a href="https://app.rig.jeetstack.com/">Rig on the web</a>
       </p>
       <p class="platforms">
         Found a problem?
@@ -260,7 +265,7 @@
             <div>
               <h2>Download and install</h2>
               <ol class="steps">
-                <li>Download Rig for Mac (Apple Silicon) or the Windows preview, and optionally the Android remote.</li>
+                <li>Download Rig for Mac (Apple Silicon) or the Windows preview. To follow along from elsewhere, add the Android app or open Rig on the web at app.rig.jeetstack.com in any browser.</li>
                 <li>On Mac, run one of the install commands, or open the DMG and drag Rig into Applications. If macOS can't verify the DMG, use Privacy and Security, then Open Anyway.</li>
                 <li>Follow the setup guide. It checks Git and each agent and runs install and sign in commands for you.</li>
                 <li>Choose a project folder, pick an agent, and send your first request.</li>
@@ -269,6 +274,7 @@
                 <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg">macOS</a>
                 <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-windows-x64.zip">Windows</a>
                 <a href="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-android.apk">Android</a>
+                <a href="https://app.rig.jeetstack.com/">Rig on the web</a>
                 <a href="https://github.com/github-bishwajeet/rigcode/releases">All releases</a>
               </p>
             </div>
@@ -279,9 +285,9 @@
               <div class="cmd"><code><span>$</span> curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh</code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/github-bishwajeet/rigcode/main/scripts/install-mac.sh | sh" aria-label="Copy command">Copy</button></div>
               <p class="label">Requirements</p>
               <ul class="reqs">
-                <li>A Mac with Apple Silicon on macOS 13 (Ventura) or later, or a Windows x64 PC for the preview</li>
-                <li>At least one supported agent signed in. Claude Code is included, so <code>claude auth login</code> is enough to start</li>
-                <li>Optional: an Android phone for the remote</li>
+                <li>macOS 13 (Ventura) or later on Apple Silicon, or Windows 10 or later on x64 (preview)</li>
+                <li>At least one supported agent signed in. Claude Code is included, so <code>claude auth login</code> is enough to start. OpenCode's free models and local models need no paid plan</li>
+                <li>Optional: Android 7 or later for the phone app, or any modern browser for Rig on the web</li>
               </ul>
             </div>
           </div>
@@ -319,7 +325,7 @@
         </details>
         <details>
           <summary>Can an agent change files without asking?</summary>
-          <p>Not by default. Ask first mode pauses before every file edit or command so you can allow or deny it. You can switch any thread to auto approve when you trust the task.</p>
+          <p>Not by default. New threads start in Ask first mode, which pauses before every file edit or command so you can allow or deny it. You can switch a thread to auto approve when you trust the task, or change the default in Settings.</p>
         </details>
         <details>
           <summary>Can I use free local models?</summary>
@@ -331,7 +337,7 @@
         </details>
         <details>
           <summary>Is there a Windows, Linux or iPhone version?</summary>
-          <p>A Windows preview for x64 PCs is available. Intel Mac and Linux builds are planned. The phone app is Android only for now.</p>
+          <p>A Windows preview for x64 PCs is available. Intel Mac and Linux builds are planned. The phone app is Android only for now; on an iPhone or any other device you can use Rig on the web at <a href="https://app.rig.jeetstack.com/">app.rig.jeetstack.com</a> to reach your computer.</p>
         </details>
       </section>
 
@@ -353,8 +359,12 @@
         <a href="https://github.com/github-bishwajeet/rigcode">GitHub</a> ·
         <a href="https://github.com/github-bishwajeet/rigcode/releases">Releases</a> ·
         <a href="/privacy">Privacy</a> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">Security</a>
+        <a href="/terms">Terms</a> ·
+        <a href="/delete-account">Delete account</a> ·
+        <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">Security</a> ·
+        <a href="mailto:bishwajeetk003@gmail.com">Contact</a>
       </span>
+      <span class="fine">Claude is a trademark of Anthropic. Rig is an independent project and is not affiliated with or endorsed by Anthropic, OpenAI, Google, Cursor, xAI, Meta, Amazon, Vercel or other agent makers.</span>
     </footer>
   </body>
 </html>

@@ -6,7 +6,7 @@
     <title>Privacy: Rig</title>
     <meta
       name="description"
-      content="What Rig keeps on your computer, what it sends to which service, and how to turn each part off."
+      content="What Rig keeps on your devices, what it sends to which service, how long it is kept, and how to delete it."
     />
     <link rel="canonical" href="https://rig.jeetstack.com/privacy" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -25,31 +25,71 @@
     </nav>
 
     <main class="section prose">
-      <h2>Privacy</h2>
-      <p>Last updated 22 December 2026 (crash reports added). This covers the Rig desktop app, the Rig phone app, and the services Rig runs at jeetstack.com.</p>
-      <p>Rig is built so that your code and conversations stay on your computer. Rig has no ads and doesn't sell or share data. The app is open source, so everything below can be checked in the <a href="https://github.com/github-bishwajeet/rigcode">code</a>.</p>
+      <h2>Privacy policy</h2>
+      <p>Effective 31 December 2026.</p>
+      <p>This policy covers the Rig desktop app for macOS and Windows, the Rig app for Android, Rig on the web at app.rig.jeetstack.com, this website, and the small services Rig runs at jeetstack.com: the relay, Rig accounts, the rig-code GitHub App token service, and the opt-in usage and crash endpoints. Rig is run by Bishwajeet Kumar, who you can reach at <a href="mailto:bishwajeetk003@gmail.com">bishwajeetk003@gmail.com</a>.</p>
+      <p>Rig is local first. Your code, prompts and conversations stay on your computer, and the coding agents run there too. Rig has no ads, and doesn't sell or share personal data. The apps are open source, so everything below can be checked in the <a href="https://github.com/github-bishwajeet/rigcode">code</a>.</p>
 
-      <h2>What stays on your computer</h2>
-      <p>Threads, messages, history, settings, pairing codes and tokens are kept in Rig's data folder on your computer. Rig doesn't upload them anywhere.</p>
-      <p>The coding agents you use (Claude Code, Codex, Gemini CLI, Cursor and others) run on your computer with your own accounts. They send your prompts and the files they read to their own companies, under those companies' terms, exactly as they do when you run them in a terminal. Rig doesn't receive a copy.</p>
+      <h2>What stays on your devices</h2>
+      <p>Threads, messages, history, projects, settings, pairing codes and the tokens you connect are kept in Rig's data folder on your computer (<code>~/.rigcode</code> on macOS, <code>%USERPROFILE%\.rigcode</code> on Windows). Rig doesn't upload them anywhere.</p>
+      <p>The coding agents you use (such as Claude Code, Codex, Gemini CLI, OpenCode and Cursor) run on your computer with your own accounts. They send your prompts and the files they read to their own providers, under those providers' terms and privacy policies, exactly as they do when you run them in a terminal. Rig doesn't receive a copy. Local models you install through Ollama run on your computer and send nothing out.</p>
 
       <h2>What Rig sends, and where</h2>
-      <p><strong>Rig account (optional).</strong> Signing in with Google or GitHub goes through Clerk at accounts.jeetstack.com. Rig gets your account id, email, name and picture, and keeps them on your computer so your phone can prove it belongs to the same account. You can use Rig without an account by pairing with a code.</p>
-      <p><strong>Relay (optional, for using your phone away from home).</strong> When your phone can't reach your computer directly, messages pass through Rig's relay at relay.jeetstack.com, which runs on Cloudflare. Everything is encrypted end to end between your phone and your computer, so the relay can't read it. The relay keeps no messages and no logs. It stores only a hash of your computer's relay key, so nobody else can pose as your computer.</p>
-      <p><strong>GitHub App (optional).</strong> If you sign in to the rig-code GitHub App, Rig sends your GitHub sign-in to github.jeetstack.com to get a short-lived token for one repository at a time. That service stores nothing. Pull requests and comments made this way are posted to GitHub as rig-code[bot].</p>
-      <p><strong>Usage count (off unless you turn it on).</strong> If you say yes, the desktop app tells jeetstack.com once a day that it was opened. That message holds a random install id, the Rig version, the operating system and which agents are ready. It never includes paths, prompts, code, names or accounts.</p>
-      <p><strong>Crash reports (off unless you turn them on).</strong> If you say yes, when Rig itself hits an unexpected error it sends jeetstack.com the error message and where in Rig's code it happened, with the Rig version and your operating system. Before anything leaves your computer, paths under your home folder, your user name, emails and anything shaped like a key or token are removed, and stack traces are cut down to file names. Reports never include prompts, code, files or account details. They're grouped by error, and the random install id that comes with them is only used to limit how many one computer can send in a day.</p>
-      <p><strong>Updates and public feeds.</strong> The desktop app checks GitHub for new releases, and it reads public pages such as service status pages for its news panel. Those sites see an ordinary request, as they do for any visitor.</p>
-      <p><strong>Integrations you connect.</strong> Services you connect yourself, such as GitHub, Linear or Jira, are reached with your own tokens, straight from your computer.</p>
+      <h3>Rig account (optional)</h3>
+      <p>You can sign in with Google or GitHub so your phone can find and connect to your computers. Sign in is handled by <a href="https://clerk.com">Clerk</a>, which acts as our processor and runs the account pages at accounts.jeetstack.com. Clerk stores your account id, email address, name and profile picture from Google or GitHub, and the sign-in sessions it needs to keep you signed in. Rig copies your account id, email, name and picture to your computer so your phone can prove it belongs to the same account. Clerk's handling of this data is described in <a href="https://clerk.com/legal/privacy">Clerk's privacy policy</a>. You can use Rig without an account by pairing with a code instead.</p>
 
-      <h2>The phone app</h2>
-      <p>The phone app talks only to your computers, and to the relay when you're away. It uses the camera only to scan a pairing code, and only when you ask it to.</p>
+      <h3>Relay (optional, for using your phone or browser away from home)</h3>
+      <p>When your phone or browser can't reach your computer directly, traffic passes through Rig's relay at relay.jeetstack.com, which runs on Cloudflare. Everything is encrypted end to end between your computer and your paired devices with a key only they have, so the relay can't read or change it. The relay stores no messages and keeps no logs of its own. It stores only a hash of your computer's relay key, so nobody else can pose as your computer, and it uses your IP address briefly to limit how many connections one address can open per minute.</p>
+
+      <h3>GitHub App (optional)</h3>
+      <p>If you sign in to the rig-code GitHub App, Rig sends your GitHub sign-in token to github.jeetstack.com to get a short-lived token for one repository at a time. That service stores nothing and keeps no logs of its own. Pull requests, comments and reviews made this way are posted to GitHub as rig-code[bot] and are then governed by GitHub's terms.</p>
+
+      <h3>Usage count (off unless you turn it on)</h3>
+      <p>If you say yes in the desktop app, it tells jeetstack.com once a day that it was opened. The message holds a random install id, the Rig version, your operating system and which agents are ready. It never includes paths, prompts, code, names or accounts. The server stores a hash of the install id combined with the day, so days can't be linked to each other or to you, and it doesn't store your IP address or browser details.</p>
+
+      <h3>Crash reports (off unless you turn them on)</h3>
+      <p>If you say yes in the desktop app, when Rig itself hits an unexpected error it sends the error message and where in Rig's code it happened, with the Rig version and your operating system, to jeetstack.com/api/rig-crash. Errors from the Android app or a browser connected to that computer are passed to the computer and sent only if you said yes there. Before anything leaves your computer, paths under your home folder, your user name, emails and anything shaped like a key or token are removed, and stack traces are cut down to file names. Reports never include prompts, code, files or account details. They're grouped by error, and the random install id that comes with them is only used, hashed with the day, to limit how many one computer can send in a day. Your IP address and browser details aren't stored.</p>
+
+      <h3>Updates</h3>
+      <p>The desktop app checks Rig's releases on GitHub every few hours and downloads updates from GitHub. The Android app checks the same release list. GitHub sees an ordinary request, as it does for any visitor.</p>
+
+      <h3>News panel and events</h3>
+      <p>The News panel reads public pages, such as tech news feeds and service status pages, from your computer. Its Events tab shows events near you from Luma. By default your computer looks up its rough location from its internet address at get.geojs.io and asks Luma for events near that point. If you click Use my precise location, your device's location is rounded to about a kilometre and used for that search instead. Rig doesn't store your location anywhere except a short-lived cache in memory.</p>
+
+      <h3>Integrations you connect</h3>
+      <p>Services you connect yourself, such as GitHub, GitLab, Bitbucket, Slack, Linear, Jira or a GitHub Codespace used as a cloud computer, are reached with your own tokens, straight from your computer, under those services' terms.</p>
+
+      <h2>The Android app</h2>
+      <p>The Android app talks to your computers, to the relay when you're away, to Clerk if you sign in, and to GitHub to check for updates. It asks for these permissions, each only when you use the feature:</p>
+      <ul>
+        <li><strong>Camera</strong>, to scan the pairing QR code on your computer. Images aren't saved or sent anywhere.</li>
+        <li><strong>Microphone</strong>, for voice input in the message box. Speech is turned into text by your phone's own speech recognition service. On most Android phones that is Google's service, which may process the audio on Google's servers under Google's privacy policy. Rig receives only the text.</li>
+        <li><strong>Location</strong> (approximate or precise, as you allow), only if you choose Use my precise location in the Events tab. It is rounded to about a kilometre and sent to your computer, which uses it to ask Luma for nearby events.</li>
+      </ul>
+      <p>The app doesn't send push notifications through Google or Apple today. Pairing details for your computers are stored on the phone.</p>
+
+      <h2>Rig on the web</h2>
+      <p>Rig on the web at app.rig.jeetstack.com is the same interface served as static files from Cloudflare. It has no account of its own. The browser link from your computer is saved in your browser's local storage, along with your settings, and the page connects only to the relay, which passes encrypted traffic to your computer. Clearing the site's data in your browser removes it.</p>
+
+      <h2>Hosting and processors</h2>
+      <p>This website, Rig on the web, the relay, the GitHub App token service and the usage and crash endpoints run on Cloudflare. Like any host, Cloudflare processes IP addresses and request details to deliver and protect these services, as described in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>. Rig accounts are run by Clerk. Releases are hosted on GitHub. Rig doesn't use any other processors, analytics or advertising services. This website sets no cookies and runs no tracking; it asks GitHub only for the latest version number.</p>
+
+      <h2>How long data is kept</h2>
+      <ul>
+        <li><strong>Rig account:</strong> kept by Clerk until you delete the account. Deleting it removes your Clerk user right away.</li>
+        <li><strong>Relay:</strong> messages aren't stored. The hash of your computer's relay key stays until the relay room is retired.</li>
+        <li><strong>Usage counts and crash reports:</strong> kept as daily counts and grouped error records for as long as they are useful for fixing Rig. They can't be linked back to you.</li>
+        <li><strong>Data on your devices:</strong> kept until you delete it.</li>
+      </ul>
 
       <h2>Turning things off and deleting data</h2>
-      <p>Each optional part above can be switched off or signed out of in Settings. Deleting Rig's data folder removes everything Rig keeps on your computer. Your Rig account stays with Clerk until it's deleted. To have your account or usage count deleted, open an issue on <a href="https://github.com/github-bishwajeet/rigcode/issues">GitHub</a>.</p>
+      <p>Each optional part above can be switched off or signed out of in Rig's Settings. To delete your Rig account, follow <a href="/delete-account">Delete your Rig account</a>, which also explains how to remove the data Rig keeps on your devices. You can also email <a href="mailto:bishwajeetk003@gmail.com">bishwajeetk003@gmail.com</a> to ask what data we hold about you, or to have it corrected or deleted.</p>
+
+      <h2>Children</h2>
+      <p>Rig is a tool for software developers and isn't directed at children under 13. We don't knowingly collect data from them.</p>
 
       <h2>Changes and questions</h2>
-      <p>If this policy changes, the date at the top changes too, and the change shows in the site's history on GitHub. For questions, open an issue on <a href="https://github.com/github-bishwajeet/rigcode/issues">GitHub</a>. For security problems, follow <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">SECURITY.md</a> instead.</p>
+      <p>If this policy changes, the date at the top changes too, and the change shows in the site's history on GitHub. For questions, email <a href="mailto:bishwajeetk003@gmail.com">bishwajeetk003@gmail.com</a> or open an issue on <a href="https://github.com/github-bishwajeet/rigcode/issues">GitHub</a>. For security problems, follow <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">SECURITY.md</a> instead.</p>
     </main>
 
     <footer class="footer">
@@ -57,8 +97,11 @@
       <span>
         <a href="https://github.com/github-bishwajeet/rigcode">GitHub</a> ·
         <a href="/privacy">Privacy</a> ·
-        <a href="https://github.com/github-bishwajeet/rigcode/blob/main/SECURITY.md">Security</a>
+        <a href="/terms">Terms</a> ·
+        <a href="/delete-account">Delete account</a> ·
+        <a href="mailto:bishwajeetk003@gmail.com">Contact</a>
       </span>
+      <span class="fine">Claude is a trademark of Anthropic. Rig is an independent project and is not affiliated with or endorsed by Anthropic, OpenAI, Google, Cursor, xAI, Meta, Amazon, Vercel or other agent makers.</span>
     </footer>
   </body>
 </html>

@@ -849,7 +849,7 @@ function findInThread(items: Item[], query: string): FindMatch[] {
 }
 
 /**
- * Folds tool calls in a row into one item, like T3 Code's work log. Events that show nothing
+ * Folds tool calls in a row into one work log item. Events that show nothing
  * (results, session info, approvals that were allowed) don't break a run.
  */
 function groupEvents(events: ThreadEvent[], results: Results, resolved: Resolved): Item[] {

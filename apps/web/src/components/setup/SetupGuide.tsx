@@ -106,6 +106,12 @@ export function SetupGuide() {
               <AgentRow key={p.id} p={p} onDone={refresh} />
             ))}
           </AgentSection>
+          {!agentReady && (
+            <p className="-mt-4 text-xs text-muted-foreground">
+              No paid plan? OpenCode needs no account for its free models. After setup, Local models
+              in the sidebar can also download open models that run on this computer for free.
+            </p>
+          )}
           {agents.some((p) => !p.ready && p.fix?.startsWith("npm ")) && (
             <p className="-mt-4 text-xs text-muted-foreground">
               The npm installs need Node.js. If one fails with “npm not found”, install Node from
