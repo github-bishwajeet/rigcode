@@ -3,6 +3,7 @@ import type {
   FileUpload,
   ImageUpload,
   Project,
+  ProviderId,
   ProviderStatus,
   ServerInfo,
   Thread,
@@ -63,6 +64,8 @@ type State = {
     | "settings";
   /** Message to scroll to once the thread is shown (from a search hit). */
   focus: { threadId: string; seq: number } | null;
+  /** Agent to scroll to and highlight once the Agents page opens (from a failed turn). */
+  agentsFocus: ProviderId | null;
   /** Phone-width layout: the sidebar drawer is open. */
   drawerOpen: boolean;
 };
@@ -152,6 +155,7 @@ export const useRig = create<State>(() => ({
   selectedThreadId: localStorage.getItem("rig.selectedThread"),
   view: restored?.view ?? "thread",
   focus: null,
+  agentsFocus: null,
   drawerOpen: false,
 }));
 

@@ -611,6 +611,7 @@ export class Orchestrator {
       case "thread.setWorktree":
         return this.setWorktree(cmd.threadId, cmd.enabled);
       case "providers.list": {
+        if (cmd.recheck) this.providers.clearSignedOut();
         if (!cmd.refresh && this.providers.list().length) return this.providers.list();
         const providers = await this.providers.refresh();
         this.broadcast({ type: "providers", providers });
@@ -639,6 +640,7 @@ export class Orchestrator {
         } catch (err) {
           throw new UserError((err as Error).message);
         }
+        if (isInAppSignInCommand(command)) this.providers.clearSignedOut(cmd.providerId);
         const providers = await this.providers.refresh();
         this.broadcast({ type: "providers", providers });
         const next = providers.find((p) => p.id === cmd.providerId);
@@ -651,7 +653,8 @@ export class Orchestrator {
         if (!status?.supported)
           throw new UserError("This agent isn't supported in this version of Rig.");
         const which = cmd.which ?? "fix";
-        const command = which === "logout" ? status.logout : status.fix;
+        const command =
+          which === "logout" ? status.logout : which === "signIn" ? status.signIn : status.fix;
         const { isTerminalSetupCommand, openSetupInTerminal } = await import(
           "./providers/install.js"
         );
@@ -666,6 +669,13 @@ export class Orchestrator {
         } catch (err) {
           throw new UserError((err as Error).message);
         }
+        // Signing in: let the next turn try again (it marks the agent again if it still fails).
+        if (
+          which !== "logout" &&
+          command === status.signIn &&
+          this.providers.clearSignedOut(cmd.providerId)
+        )
+          this.broadcast({ type: "providers", providers: this.providers.list() });
         return { ok: true as const };
       }
       case "providers.updateToken": {
@@ -1477,7 +1487,8 @@ export class Orchestrator {
 
   /** Rejects providers Rig can't run, or that are known to be missing or signed out. */
   private requireUsableProvider(id: Thread["provider"]) {
-    const status = this.providers.status(id);
+    // Not the signed-out mark a failed turn leaves: after signing in, sending again must work.
+    const status = this.providers.detected(id);
     const name = status?.name ?? id;
     if (!this.providers.adapter(id))
       throw new UserError(`${name} isn't supported in this version of Rig yet`);
@@ -2001,7 +2012,10 @@ export class Orchestrator {
         isAuthFailure(completion.message)
       ) {
         try {
-          const list = await this.providers.refresh();
+          await this.providers.refresh();
+          // Detection can't see every agent's login, so the failure itself says it's signed out.
+          this.providers.markSignedOut(thread.provider);
+          const list = this.providers.list();
           this.broadcast({ type: "providers", providers: list });
           const status = list.find((p) => p.id === thread.provider);
           if (status)
@@ -2010,6 +2024,9 @@ export class Orchestrator {
           // Detection can fail offline; the original error still reaches the thread.
         }
       }
+      // It worked, so whatever sign-in failure an earlier turn saw is over.
+      if (completion.outcome === "success" && this.providers.clearSignedOut(thread.provider))
+        this.broadcast({ type: "providers", providers: this.providers.list() });
       // ACP agents (OpenCode, Gemini) don't report duration — fill from wall clock.
       if (completion.durationMs == null) {
         completion = {

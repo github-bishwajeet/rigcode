@@ -21,10 +21,11 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { openSignIn } from "../lib/agent-sign-in";
 import { onInstallProgress, request } from "../lib/connection";
 import { desktop } from "../lib/desktop";
 import { displayName } from "../lib/providers";
-import { showToast, useRig } from "../store";
+import { set, showToast, useRig } from "../store";
 import { confirmAction } from "./confirm";
 import { IconButton } from "./IconButton";
 import { ProviderIcon } from "./ProviderIcon";
@@ -202,7 +203,26 @@ type InstallUi = { percent: number; line: string; error?: string };
 /** Status of every coding agent Rig knows about, with the fix for anything not ready. */
 export function AgentsPanel() {
   const providers = useRig((s) => s.providers);
+  const focus = useRig((s) => s.agentsFocus);
   const [refreshing, setRefreshing] = useState(false);
+  const [highlight, setHighlight] = useState<ProviderId | null>(null);
+
+  // Opened from a failed turn: bring that agent into view and mark it for a moment.
+  useEffect(() => {
+    if (!focus || providers.length === 0) return;
+    set({ agentsFocus: null });
+    setHighlight(focus);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`agent-${focus}`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+    );
+  }, [focus, providers.length]);
+  useEffect(() => {
+    if (!highlight) return;
+    const t = window.setTimeout(() => setHighlight(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [highlight]);
 
   const groups = useMemo(() => {
     const ready: ProviderStatus[] = [];
@@ -220,7 +240,7 @@ export function AgentsPanel() {
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await request({ type: "providers.list", refresh: true });
+      await request({ type: "providers.list", refresh: true, recheck: true });
     } catch (err) {
       showToast((err as Error).message);
     }
@@ -258,14 +278,14 @@ export function AgentsPanel() {
             {groups.attention.length > 0 && (
               <AgentSection title="Needs setup">
                 {groups.attention.map((p) => (
-                  <AgentRow key={p.id} p={p} onDone={refresh} />
+                  <AgentRow key={p.id} p={p} onDone={refresh} highlight={highlight === p.id} />
                 ))}
               </AgentSection>
             )}
             {groups.ready.length > 0 && (
               <AgentSection title="Ready">
                 {groups.ready.map((p) => (
-                  <AgentRow key={p.id} p={p} />
+                  <AgentRow key={p.id} p={p} onDone={refresh} highlight={highlight === p.id} />
                 ))}
               </AgentSection>
             )}
@@ -294,7 +314,15 @@ export function AgentSection({ title, children }: { title: string; children: Rea
   );
 }
 
-export function AgentRow({ p, onDone }: { p: ProviderStatus; onDone?: () => void }) {
+export function AgentRow({
+  p,
+  onDone,
+  highlight,
+}: {
+  p: ProviderStatus;
+  onDone?: () => void;
+  highlight?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [install, setInstall] = useState<InstallUi | null>(null);
   const [tokenOpen, setTokenOpen] = useState(false);
@@ -374,7 +402,13 @@ export function AgentRow({ p, onDone }: { p: ProviderStatus; onDone?: () => void
   };
 
   return (
-    <li className="list-none px-4 py-3.5">
+    <li
+      id={`agent-${p.id}`}
+      className={cn(
+        "list-none px-4 py-3.5 transition-colors duration-700",
+        highlight && "bg-primary/10",
+      )}
+    >
       <div className="flex items-center gap-3.5">
         <a
           href={guide}
@@ -505,6 +539,11 @@ function ManageMenu({
     showToast("This step needs a Terminal command Rig can't open automatically.");
   };
 
+  // Some agents keep their login where Rig can't check it, so signing in is always on offer.
+  const signInAgain = async () => {
+    if (await openSignIn(p.id)) window.setTimeout(() => onDone?.(), 2500);
+  };
+
   const revokeKey = async () => {
     if (!token || revoking) return;
     const ok = await confirmAction({
@@ -559,6 +598,11 @@ function ManageMenu({
           {runnable && (
             <DropdownMenuItem className="py-2" onSelect={() => void runCommand()}>
               {p.signedIn === false ? "Sign in" : "Run fix"}
+            </DropdownMenuItem>
+          )}
+          {p.signIn && !(runnable && p.signedIn === false) && (
+            <DropdownMenuItem className="py-2" onSelect={() => void signInAgain()}>
+              {p.signedIn === false ? "Sign in" : "Sign in again"}
             </DropdownMenuItem>
           )}
           {guide && (

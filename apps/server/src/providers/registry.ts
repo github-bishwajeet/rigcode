@@ -234,9 +234,30 @@ const LOGOUT: Partial<Record<ProviderId, string>> = {
   // Gemini, Pi, Muse, Antigravity only support /logout inside their interactive UI.
 };
 
+/**
+ * The command that signs each agent in, run in Terminal. Several agents keep their login where
+ * Rig can't check it (a keyring, an interactive first run), so this is offered whenever a turn
+ * says the agent isn't signed in, not only when detection notices.
+ */
+const SIGN_IN: Partial<Record<ProviderId, string>> = {
+  claude: "claude auth login",
+  cursor: "cursor-agent login",
+  codex: "codex login",
+  gemini: "gemini",
+  opencode: "opencode auth login",
+  pi: "pi",
+  kiro: "kiro-cli login",
+  fx: "fx login",
+  grok: "grok login",
+  muse: "muse",
+  agy: "agy",
+};
+
 /** Knows every provider, which ones Rig can run, and their install/sign-in status. */
 export class ProviderRegistry {
   private statuses = new Map<ProviderId, ProviderStatus>();
+  /** Agents whose last turn failed for want of a sign-in, whatever detection thinks. */
+  private signedOut = new Set<ProviderId>();
   private refreshing: Promise<ProviderStatus[]> | null = null;
 
   constructor(
@@ -254,11 +275,39 @@ export class ProviderRegistry {
 
   /** Last known statuses (empty until the first refresh). */
   list(): ProviderStatus[] {
-    return ORDER.map((id) => this.statuses.get(id)).filter((s): s is ProviderStatus => !!s);
+    return ORDER.map((id) => this.status(id)).filter((s): s is ProviderStatus => !!s);
   }
 
   status(id: ProviderId): ProviderStatus | undefined {
+    const st = this.statuses.get(id);
+    return st && this.signedOut.has(id) ? asSignedOut(st) : st;
+  }
+
+  /** What detection found, without the signed-out mark (sending a turn may still try). */
+  detected(id: ProviderId): ProviderStatus | undefined {
     return this.statuses.get(id);
+  }
+
+  /**
+   * A turn failed because the agent isn't signed in. Some agents' logins can't be checked from
+   * outside, so detection can still say "ready"; this makes the Agents page offer Sign in until
+   * the user signs in, a turn works again, or they ask Rig to check again.
+   */
+  markSignedOut(id: ProviderId): boolean {
+    const st = this.statuses.get(id);
+    if (!st?.signIn || this.signedOut.has(id)) return false;
+    this.signedOut.add(id);
+    return true;
+  }
+
+  /** The agent works again (a turn finished, or the user signed in or asked to check again). */
+  clearSignedOut(id?: ProviderId): boolean {
+    if (!id) {
+      const had = this.signedOut.size > 0;
+      this.signedOut.clear();
+      return had;
+    }
+    return this.signedOut.delete(id);
   }
 
   /** Re-runs detection for every provider in parallel. Concurrent calls share one run. */
@@ -316,6 +365,7 @@ export class ProviderRegistry {
           fix: d.fix,
           tokenUpdate: d.tokenUpdate ?? null,
           logout: d.installed ? (LOGOUT[s.id] ?? null) : null,
+          signIn: d.installed && s.supported ? signInCommand(s.id, d) : null,
           capabilities: s.capabilities,
           models,
         });
@@ -323,6 +373,23 @@ export class ProviderRegistry {
     );
     return this.list();
   }
+}
+
+/** Detection's own sign-in step when it has one (it may name the exact binary), else the usual. */
+function signInCommand(id: ProviderId, d: Detection): string | null {
+  if (d.signedIn === false && d.fix) return d.fix;
+  return SIGN_IN[id] ?? null;
+}
+
+/** How a status reads once a turn has said the agent isn't signed in. */
+function asSignedOut(st: ProviderStatus): ProviderStatus {
+  return {
+    ...st,
+    signedIn: false,
+    ready: false,
+    detail: "Not signed in. Sign in, then try again.",
+    fix: st.signIn,
+  };
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

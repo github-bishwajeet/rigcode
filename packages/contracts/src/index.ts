@@ -76,6 +76,8 @@ export type ProviderStatus = {
   tokenUpdate: ProviderTokenUpdate | null;
   /** Terminal command to sign out, when the agent supports it. */
   logout: string | null;
+  /** Terminal command that signs the agent in (again), when it's installed. */
+  signIn: string | null;
   capabilities: ProviderCapabilities;
   /** Suggested models; any other id can still be typed in. Empty = unknown. */
   models: ModelOption[];
@@ -1159,7 +1161,12 @@ export const Command = z.discriminatedUnion("type", [
     threadId: z.string().optional(),
   }),
   /** Re-detects installed agents. Returns ProviderStatus[]. */
-  z.object({ type: z.literal("providers.list"), refresh: z.boolean().optional() }),
+  z.object({
+    type: z.literal("providers.list"),
+    refresh: z.boolean().optional(),
+    /** The user asked to check again: forget sign-in failures seen in turns. */
+    recheck: z.boolean().optional(),
+  }),
   /**
    * Runs an allowlisted install/upgrade or sign-in command for an agent inside Rig
    * (with live progress). Sign-in opens the browser and waits. Returns { ok: true } or throws.
@@ -1172,8 +1179,11 @@ export const Command = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("providers.runInTerminal"),
     providerId: ProviderId,
-    /** Defaults to the agent's `fix` command; use `logout` for Manage → Sign out. */
-    which: z.enum(["fix", "logout"]).optional(),
+    /**
+     * Defaults to the agent's `fix` command; `logout` for Manage → Sign out, `signIn` to sign in
+     * (again) whatever detection says.
+     */
+    which: z.enum(["fix", "logout", "signIn"]).optional(),
   }),
   /** Writes an API token into the agent's local settings (e.g. Bedrock bearer in Claude). */
   z.object({

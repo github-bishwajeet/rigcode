@@ -1,6 +1,7 @@
 import {
   type ApprovalOption,
   DEFAULT_APPROVAL_OPTIONS,
+  type ProviderId,
   type ProviderStatus,
   type Thread,
   type ThreadEvent,
@@ -34,6 +35,7 @@ import { useSettings } from "@/lib/settings";
 import { canReadAloud, speakText } from "@/lib/speech";
 import { thinkingWord } from "@/lib/thinking-words";
 import { cn } from "@/lib/utils";
+import { openSignIn } from "../lib/agent-sign-in";
 import { loadThread, request, run } from "../lib/connection";
 import { desktop } from "../lib/desktop";
 import { collectThreadMedia, extractMediaFromText } from "../lib/media";
@@ -654,6 +656,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                                 running={running}
                                 threadId={thread.id}
                                 agent={agent}
+                                provider={thread.provider}
                                 cwd={cwd}
                                 done={item.done}
                               />
@@ -1329,10 +1332,11 @@ const EventItem = memo(function EventItem(props: {
   running: boolean;
   threadId: string;
   agent: string;
+  provider: ProviderId;
   cwd: string;
   done?: TurnDone;
 }) {
-  const { event: e, resolved, running, threadId, agent, cwd, done } = props;
+  const { event: e, resolved, running, threadId, agent, provider, cwd, done } = props;
   const userSide = useSettings((s) => s.userMessageSide);
   switch (e.type) {
     case "user.message": {
@@ -1438,33 +1442,63 @@ const EventItem = memo(function EventItem(props: {
       // Success stats are folded onto the previous row (see groupEvents).
       if (e.outcome === "success") return null;
       if (e.outcome === "error") {
-        const msg = e.message ?? "Unknown error";
-        const authish = /sign[- ]?in|auth|login|not signed|api key|unauthorized|401|403/i.test(msg);
-        return (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertTitle>The turn failed</AlertTitle>
-            <AlertDescription className="space-y-2 whitespace-pre-wrap">
-              <div>{msg}</div>
-              {authish ? (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="border-destructive/40 bg-background/60"
-                  onClick={() => set({ view: "agents" })}
-                >
-                  Open Agents
-                </Button>
-              ) : null}
-            </AlertDescription>
-          </Alert>
-        );
+        return <TurnFailed message={e.message ?? "Unknown error"} provider={provider} />;
       }
       return <div className="text-sm text-muted-foreground">{e.message ?? "Stopped."}</div>;
     default:
       return null;
   }
 });
+
+/** A failed turn. When it's a missing sign-in, signing in is one click away, right here. */
+function TurnFailed({ message, provider }: { message: string; provider: ProviderId }) {
+  const status = useRig((s) => s.providers.find((p) => p.id === provider));
+  const [busy, setBusy] = useState(false);
+  const authish =
+    status?.signedIn === false ||
+    /sign[- ]?in|auth|login|not signed|api key|unauthorized|401|403/i.test(message);
+  const openAgents = () => set({ view: "agents", agentsFocus: provider });
+  const signIn = async () => {
+    if (!status?.signIn || busy) return;
+    setBusy(true);
+    await openSignIn(provider);
+    setBusy(false);
+  };
+  return (
+    <Alert variant="destructive">
+      <CircleAlert />
+      <AlertTitle>The turn failed</AlertTitle>
+      <AlertDescription className="space-y-2 whitespace-pre-wrap">
+        <div>{message}</div>
+        {authish ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {status?.signIn ? (
+              <Button size="xs" disabled={busy} onClick={() => void signIn()}>
+                {busy ? <Spinner className="size-3" /> : null}
+                Sign in to {status.name}
+              </Button>
+            ) : null}
+            <Button
+              size="xs"
+              variant="outline"
+              className="border-destructive/40 bg-background/60"
+              onClick={openAgents}
+            >
+              Open Agents
+            </Button>
+          </div>
+        ) : null}
+        {authish && status?.signIn ? (
+          <div className="text-xs text-muted-foreground">
+            Rig opens Terminal and runs{" "}
+            <code className="font-mono text-foreground/80">{status.signIn}</code>. Finish signing in
+            there, then send your message again.
+          </div>
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 function ApprovalCard({
   event,
