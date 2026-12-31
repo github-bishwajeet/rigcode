@@ -119,11 +119,20 @@ const sha256File = (path) => createHash("sha256").update(readFileSync(path)).dig
 
 // The newest published release before this one, and its feed (each release keeps its own
 // latest.json). Refuse to publish an older version over a newer one.
-const published = JSON.parse(
-  execFileSync("gh", ["api", `repos/${REPO}/releases?per_page=100`], { encoding: "utf8" }),
+// Only the fields used: the full list (notes, assets) outgrew execFileSync's output buffer.
+const published = execFileSync(
+  "gh",
+  [
+    "api",
+    `repos/${REPO}/releases?per_page=100`,
+    "--jq",
+    '.[] | select((.draft or .prerelease) | not) | .tag_name',
+  ],
+  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
 )
-  .filter((r) => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+$/.test(r.tag_name))
-  .map((r) => r.tag_name.slice(1));
+  .split("\n")
+  .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
+  .map((t) => t.slice(1));
 const newer = published.find((v) => compareVersions(v, version) > 0);
 if (newer) throw new Error(`Rig ${newer} is already released; ${version} would go backwards`);
 let previous = null;
