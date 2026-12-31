@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releaseKey, signFeed } from "./update-sign.mjs";
 
 const REPO = "github-bishwajeet/rigcode";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,6 +49,7 @@ if (!existsSync(manifestPath)) {
   process.exit(1);
 }
 
+const signingKey = releaseKey();
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const version = manifest.version;
 // Phones compare the feed's version with the one built into the app: they must be the same, or
@@ -108,7 +110,11 @@ writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 execFileSync("gh", ["release", "upload", tag, ...uploads, "--repo", REPO, "--clobber"], {
   stdio: "inherit",
 });
-execFileSync("gh", ["release", "upload", tag, manifestPath, "--repo", REPO, "--clobber"], {
-  stdio: "inherit",
-});
+// With its signature: the desktop app only trusts a signed feed (scripts/update-sign.mjs).
+const signature = signFeed(manifestPath, signingKey);
+execFileSync(
+  "gh",
+  ["release", "upload", tag, manifestPath, signature, "--repo", REPO, "--clobber"],
+  { stdio: "inherit" },
+);
 console.log(`✔ Uploaded to ${tag} and refreshed latest.json`);

@@ -32,6 +32,7 @@ import {
 } from "./lifecycle.js";
 import { Orchestrator } from "./orchestrator.js";
 import { ensurePairingFile, listenHost } from "./pairing.js";
+import { onParentMessage, sendToParent } from "./parent.js";
 import {
   agyProvider,
   fxProvider,
@@ -58,7 +59,7 @@ const log = (s: string) => console.log(`[rig] ${s}`);
 
 /** When launched by the desktop app, report status over IPC. */
 type ParentMessage = { type: "ready"; port: number } | { type: "fatal"; message: string };
-const tellParent = (msg: ParentMessage) => process.send?.(msg);
+const tellParent = (msg: ParentMessage) => sendToParent(msg);
 
 // 0. Rig used to be called Loom: move ~/.loomcode over before anything writes the data folder.
 if (migrateDefaultDataDir()) log("Moved your data from ~/.loomcode to ~/.rigcode");
@@ -177,20 +178,21 @@ if (cloudConfig) {
   cloud.start();
   orchestrator.cloud = cloud;
   // The desktop app says when the computer is about to sleep or quit: snapshot right away.
-  process.on("message", (msg: { type?: string }) => {
+  onParentMessage((raw) => {
+    const msg = raw as { type?: string } | null;
     if (msg?.type === "sleep") void cloud.syncAll("sleep").catch(() => {});
   });
 }
 // Writing help: the desktop app asks for the text to put in a field in another app.
 {
   const writer = new Writer(providers);
-  process.on("message", (raw: unknown) => {
+  onParentMessage((raw) => {
     const msg = raw as WriterIpc;
     if (msg?.type === "writer.cancel") writer.cancel(msg.id);
     if (msg?.type !== "writer.write") return;
     const parsed = WriterRequest.safeParse(msg.request);
     const reply = (r: Omit<Extract<WriterIpc, { type: "writer.result" }>, "type" | "id">) =>
-      process.send?.({ type: "writer.result", id: msg.id, ...r } satisfies WriterIpc);
+      sendToParent({ type: "writer.result", id: msg.id, ...r } satisfies WriterIpc);
     if (!parsed.success) return reply({ error: "Bad request" });
     writer.write(msg.id, parsed.data).then(
       (r) => reply(r),

@@ -1,5 +1,5 @@
 import { common } from "lowlight";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Image as ImageIcon } from "lucide-react";
 import {
   Children,
   createContext,
@@ -80,6 +80,57 @@ function SvgPreview({ code }: { code: string }) {
   );
 }
 
+/** Hosts whose images load by themselves: GitHub avatars. (This computer's are never remote.) */
+const TRUSTED_IMAGE_HOSTS = new Set(["avatars.githubusercontent.com"]);
+
+/**
+ * The host of an image on another computer, or null for this one's. Agent output can contain
+ * any URL, and loading it tells that server you read it (and whatever the URL carries), so
+ * those wait for a click.
+ */
+export function remoteImageHost(src: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return null; // relative: served by Rig
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const host = url.hostname;
+  if (host === "127.0.0.1" || host === "localhost" || host === "[::1]") return null;
+  if (typeof location !== "undefined" && url.host === location.host) return null;
+  if (url.protocol === "https:" && TRUSTED_IMAGE_HOSTS.has(host)) return null;
+  return url.host;
+}
+
+function RemoteImage({ src, alt, host }: { src: string; alt: string; host: string }) {
+  const [load, setLoad] = useState(false);
+  if (load)
+    return (
+      <Img
+        src={src}
+        alt={alt}
+        sized
+        referrerPolicy="no-referrer"
+        className="my-2 max-h-96 max-w-full bg-background object-contain"
+      />
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => setLoad(true)}
+      title={src}
+      className="my-1 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      <ImageIcon className="size-3.5 shrink-0" />
+      <span className="truncate">
+        Load image from {host}
+        {alt ? `: ${alt}` : ""}
+      </span>
+    </button>
+  );
+}
+
 function MdImage({ src, alt }: { src?: string; alt?: string }) {
   const suppress = useContext(SuppressMediaContext);
   if (!src) return null;
@@ -96,6 +147,9 @@ function MdImage({ src, alt }: { src?: string; alt?: string }) {
   if (isLocalPath(src) && !isLocalMediaPath(src)) {
     return <PathChip path={normalizeLocalPath(src)} />;
   }
+
+  const remote = remoteImageHost(src);
+  if (remote) return <RemoteImage src={src} alt={alt ?? ""} host={remote} />;
 
   return (
     <ServerImg

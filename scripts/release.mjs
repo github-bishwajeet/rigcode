@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releaseKey, signFeed } from "./update-sign.mjs";
 
 const REPO = "github-bishwajeet/rigcode";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,6 +48,9 @@ if (!notes || !existsSync(notes)) {
   process.exit(1);
 }
 const phone = { android: flag("--android"), ios: flag("--ios") };
+// Every latest.json this uploads is signed (latest.json.sig, see scripts/update-sign.mjs). Stop
+// before publishing anything if the key is missing or isn't the one the app pins.
+const signingKey = releaseKey();
 const PHONE_ASSET = { android: "Rig-android.apk", ios: "Rig-ios.ipa" };
 
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -126,7 +130,7 @@ const published = execFileSync(
     "api",
     `repos/${REPO}/releases?per_page=100`,
     "--jq",
-    '.[] | select((.draft or .prerelease) | not) | .tag_name',
+    ".[] | select((.draft or .prerelease) | not) | .tag_name",
   ],
   { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
 )
@@ -174,11 +178,12 @@ if (existing && !existing.isDraft && existing.names.has("latest.json")) {
   if (!live) throw new Error(`${tag} is published but its latest.json can't be read`);
   const { files, entries } = attachedPhones();
   const missing = files.filter((f) => !existing.names.has(basename(f)));
-  if (missing.length) {
-    gh(["release", "upload", tag, ...missing, "--repo", REPO, "--clobber"]);
+  if (missing.length || !existing.names.has("latest.json.sig")) {
+    if (missing.length) gh(["release", "upload", tag, ...missing, "--repo", REPO, "--clobber"]);
     live.mobile = { ...live.mobile, ...entries };
-    writeFileSync(join(upload, "latest.json"), `${JSON.stringify(live, null, 2)}\n`);
-    gh(["release", "upload", tag, join(upload, "latest.json"), "--repo", REPO, "--clobber"]);
+    const feed = join(upload, "latest.json");
+    writeFileSync(feed, `${JSON.stringify(live, null, 2)}\n`);
+    gh(["release", "upload", tag, feed, signFeed(feed, signingKey), "--repo", REPO, "--clobber"]);
   } else console.log(`Rig ${version} is already published and complete; nothing to do.`);
   writeFileSync(manifestPath, `${JSON.stringify(live, null, 2)}\n`);
   rmSync(upload, { recursive: true, force: true });
@@ -195,7 +200,10 @@ const runtimeAssets = new Map(); // tag -> Map(asset name -> file)
 if (existsSync(runtimeDir)) {
   for (const name of readdirSync(runtimeDir).filter((n) => n.endsWith("runtime.json"))) {
     const { claude } = JSON.parse(readFileSync(join(runtimeDir, name), "utf8"));
-    const asset = claude.sources[0].url.split("/").pop();
+    // The GitHub mirror (the fallback after Anthropic's npm package).
+    const mirror = claude.sources.find((s) => s.url.includes(`/releases/download/claude-`));
+    if (!mirror) continue;
+    const asset = mirror.url.split("/").pop();
     const file = join(runtimeDir, asset);
     if (!existsSync(file)) throw new Error(`Missing ${file} (named in ${name})`);
     const t = `claude-${claude.version}`;
@@ -318,7 +326,10 @@ if (!existing) {
   if (missing.length) gh(["release", "upload", tag, ...missing, "--repo", REPO, "--clobber"]);
   gh(["release", "edit", tag, "--repo", REPO, "--title", `Rig ${version}`, "--notes-file", notes]);
 }
-gh(["release", "upload", tag, join(upload, "latest.json"), "--repo", REPO, "--clobber"]);
+// The feed and its signature together; the release is still a draft, so no one sees one alone.
+const feedSig = signFeed(join(upload, "latest.json"), signingKey);
+copyFileSync(feedSig, `${manifestPath}.sig`);
+gh(["release", "upload", tag, join(upload, "latest.json"), feedSig, "--repo", REPO, "--clobber"]);
 gh(["release", "edit", tag, "--repo", REPO, "--draft=false", "--latest"]);
 rmSync(upload, { recursive: true, force: true });
 console.log(`✔ Published ${tag}`);

@@ -8,7 +8,7 @@
 # straight away. Set RIG_INSTALL_DIR to install somewhere else, RIG_NO_OPEN=1 to skip opening.
 set -eu
 
-URL="https://github.com/github-bishwajeet/rigcode/releases/latest/download/Rig-macOS-arm64.dmg"
+FEED="https://github.com/github-bishwajeet/rigcode/releases/latest/download/latest.json"
 DIR="${RIG_INSTALL_DIR:-/Applications}"
 APP="$DIR/Rig.app"
 
@@ -30,10 +30,31 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Downloading Rig…"
-curl -fL --progress-bar "$URL" -o "$tmp/Rig.dmg"
+# The release's own feed names the exact disk image and its SHA-256, so a damaged or swapped
+# download isn't installed. (macOS has no Ed25519 tool built in, so the feed's signature, which
+# the app itself checks for every update, can't be checked here; this trusts GitHub's https.)
+curl -fsSL "$FEED" -o "$tmp/latest.json"
+URL="$(plutil -extract url raw -o - "$tmp/latest.json" 2>/dev/null || true)"
+SHA="$(plutil -extract sha256 raw -o - "$tmp/latest.json" 2>/dev/null || true)"
+case "$URL" in
+  https://github.com/github-bishwajeet/rigcode/releases/download/*) ;;
+  *)
+    echo "Couldn't read the release information. Try again, or download Rig from GitHub." >&2
+    exit 1
+    ;;
+esac
+curl -fL --proto '=https' --progress-bar "$URL" -o "$tmp/Rig.dmg"
+if [ "$(shasum -a 256 "$tmp/Rig.dmg" | cut -d' ' -f1)" != "$SHA" ]; then
+  echo "The download was damaged (its checksum doesn't match). Try again." >&2
+  exit 1
+fi
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/Rig.dmg"
 if [ ! -d "$tmp/mnt/Rig.app" ]; then
   echo "The download doesn't contain Rig.app. Try again, or download it from GitHub." >&2
+  exit 1
+fi
+if ! codesign --verify --deep --strict "$tmp/mnt/Rig.app" 2>/dev/null; then
+  echo "The downloaded Rig.app failed its signature check. Try again, or download it from GitHub." >&2
   exit 1
 fi
 
