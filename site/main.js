@@ -131,16 +131,54 @@ function sampleTrack(waypoints, t) {
 }
 
 // ============================================================================
-// 3. HERO STAGE: a 24s film of the real Rig window
-//    Slack + Linear -> Ask first + parallel agents -> cloud computer -> commit + pull request
+// 3. HERO STAGE: a film of the real Rig window, about two minutes long
+//    1. Slack, Linear, Jira and the model picker  2. Ask first, Changes, the terminal
+//    3. The cloud computer  4. Review, commit, ship and GitHub  5. Every page of the app
+//    You does the clicking; up to four agents work at once, each on a task it's good at,
+//    and the next one starts when one finishes. Times are seconds from the scene's start.
 // ============================================================================
-const FILM_DURATION = 24.0;
-const CHAPTER_STARTS = [0.0, 6.4, 13.6, 18.0, 24.0];
+const SCENES = [
+  ["intro", 1.0],
+  ["slack", 6.4],
+  ["linear", 6.6],
+  ["jira", 6.0],
+  ["model", 4.4],
+  ["send", 3.2],
+  ["work", 1.6],
+  ["ask", 3.6],
+  ["diff", 4.6],
+  ["reply", 3.2],
+  ["term", 6.6],
+  ["cloud", 9.6],
+  ["review", 4.4],
+  ["commit", 3.2],
+  ["palette", 4.6],
+  ["ship", 4.6],
+  ["github", 7.0],
+  ["agents", 5.4],
+  ["skills", 5.0],
+  ["sync", 4.8],
+  ["usage", 4.8],
+  ["models", 4.8],
+  ["activity", 5.2],
+  ["cleanup", 5.0],
+  ["news", 4.8],
+  ["settings", 9.5],
+  ["home", 1.6],
+];
+const B = {};
+let FILM_DURATION = 0;
+for (const [name, length] of SCENES) {
+  B[name] = FILM_DURATION;
+  FILM_DURATION += length;
+}
+const CHAPTER_STARTS = [0, B.work, B.cloud, B.review, B.agents, FILM_DURATION];
 const CAPTIONS = [
-  "Pick up a Slack thread and a Linear issue from the rail beside the chat, and send them to the agent in one message.",
-  "Ask first: you approve the edit, the diff lands in Changes, and other agents keep working in their own worktrees.",
-  "Closing the lid? Move the thread to a free GitHub Codespace and keep going from your phone or the web.",
-  "Commit the files, ship the pull request, and watch its checks, without leaving the thread.",
+  "Pick up a Slack thread, a Linear issue and a Jira ticket from the rail beside the chat, choose the agent and model, and send it all in one message.",
+  "Ask first: you approve the edit, the diff lands in Changes, the test runs in the terminal, and other agents keep working in their own threads.",
+  "Closing the lid? Move every thread to a free GitHub Codespace and keep going from your phone or the web.",
+  "Review each file, commit, ship the pull request from the command palette, and check it in GitHub without leaving Rig.",
+  "Everything else: agents, skills, sync, usage, local models, activity, clean up, news and settings.",
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -164,12 +202,50 @@ if (stage && scaler && "ResizeObserver" in window) {
 const el = {
   slackIco: $("target-slack-ico"),
   linearIco: $("target-linear-ico"),
+  jiraIco: $("target-jira-ico"),
   ghIco: $("target-gh-ico"),
   ovSlack: $("ov-slack"),
   slack: $("modal-slack"),
   slackMsg: $("slack-msg"),
   slackAdd: $("target-slack-send"),
   slackTip: $("slack-tip"),
+  modelBtn: $("target-model-btn"),
+  modelLabel: $("model-label"),
+  picker: $("modal-model"),
+  pkOpus: $("pk-opus"),
+  pkOpusCheck: $("pk-opus-check"),
+  pkSonnetCheck: $("pk-sonnet-check"),
+  termBtn: $("target-term-btn"),
+  term: $("ra-term"),
+  termCmd: $("term-cmd"),
+  termLines: document.querySelectorAll("#ra-term [data-term]"),
+  claimDiff: $("claim-diff"),
+  reply0: $("reply-0"),
+  commitBox: $("commit-msg"),
+  commitHint: $("commit-hint"),
+  cloudNote: $("cloud-note"),
+  cloudNoteTxt: $("cloud-note-txt"),
+  toolsCloud: $("tools-cloud"),
+  footEnv: $("foot-env"),
+  chEnv: $("ch-env"),
+  termCwd: $("term-cwd"),
+  sbComp: $("sb-comp"),
+  sbCompName: $("sb-comp-name"),
+  sbCompNote: $("sb-comp-note"),
+  sbSearch: $("sb-search"),
+  slMentions: $("sl-mentions"),
+  nav: {
+    agents: $("nav-agents"),
+    skills: $("nav-skills"),
+    sync: $("nav-sync"),
+    usage: $("nav-usage"),
+    models: $("nav-models"),
+    activity: $("nav-activity"),
+    cleanup: $("nav-cleanup"),
+    news: $("nav-news"),
+    settings: $("nav-settings"),
+  },
+  proj: { payments: $("proj-payments"), auth: $("proj-auth"), infra: $("proj-infra") },
   ovLinear: $("ov-linear"),
   linear: $("modal-linear"),
   linIssue: $("lin-issue"),
@@ -229,11 +305,14 @@ const el = {
     gemini: $("th-row-gemini"),
     cursor: $("th-row-cursor"),
     agy: $("th-row-agy"),
+    kiro: $("th-row-kiro"),
+    local: $("th-row-local"),
   },
   metaClaude: $("meta-claude"),
   metaCodex: $("meta-codex"),
   metaGemini: $("meta-gemini"),
   metaAgy: $("meta-agy"),
+  metaKiro: $("meta-kiro"),
 };
 
 const DIFF_LINES = [
@@ -245,6 +324,7 @@ const DIFF_LINES = [
 
 const PREFILL = "Work on PAY-842: Duplicate Stripe charges when webhook retries overlap.";
 const TYPED = " Add a replay test.";
+const TERM_CMD = "bun test test/webhook-race.test.ts";
 
 // Toggle a class only when it changes, so CSS animations aren't restarted every frame.
 function cls(node, name, on) {
@@ -281,102 +361,1033 @@ function ptOf(node, ox = 0.5, oy = 0.5, fbX = 0.5, fbY = 0.5) {
 const at = (node, ox, oy, fx, fy) => () => ptOf(node, ox, oy, fx, fy);
 const fixed = (x, y) => () => ({ x, y });
 
-// Where each cursor is, and when.
-const TRACKS = {
-  you: [
-    { t: 0.0, pt: fixed(0.5, 0.62) },
-    // Slack: open from the rail, add maya's message to the composer
-    { t: 0.62, pt: at(el.slackIco, 0.5, 0.5, 0.71, 0.47), lift: -0.04 },
-    { t: 0.9, pt: at(el.slackIco, 0.5, 0.5, 0.71, 0.47), lift: 0 },
-    { t: 1.6, pt: fixed(0.55, 0.46), lift: 0.03 },
-    { t: 2.05, pt: at(el.slackAdd, 0.5, 0.55, 0.78, 0.35), lift: -0.02 },
-    { t: 2.45, pt: at(el.slackAdd, 0.5, 0.55, 0.78, 0.35), lift: 0 },
-    // Linear: move PAY-842 to In progress, then Work on it
-    { t: 2.85, pt: at(el.linearIco, 0.5, 0.5, 0.71, 0.53), lift: 0.03 },
-    { t: 3.15, pt: at(el.linearIco, 0.5, 0.5, 0.71, 0.53), lift: 0 },
-    { t: 3.85, pt: at(el.linStatus, 0.4, 0.55, 0.62, 0.42), lift: -0.03 },
-    { t: 4.25, pt: at(el.linStatus, 0.4, 0.55, 0.62, 0.42), lift: 0 },
-    { t: 4.6, pt: at(el.linWork, 0.5, 0.55, 0.68, 0.42), lift: -0.01 },
-    { t: 4.85, pt: at(el.linWork, 0.5, 0.55, 0.68, 0.42), lift: 0 },
-    // Finish the message and send it
-    { t: 5.7, pt: at(el.send, 0.5, 0.5, 0.69, 0.86), lift: 0.04 },
-    { t: 6.25, pt: at(el.send, 0.5, 0.5, 0.69, 0.86), lift: 0 },
-    // Ask first: allow the edit
-    { t: 7.6, pt: at(el.allow, 0.5, 0.55, 0.26, 0.6), lift: -0.04 },
-    { t: 8.15, pt: at(el.allow, 0.5, 0.55, 0.26, 0.6), lift: 0 },
-    { t: 9.4, pt: fixed(0.48, 0.8), lift: 0.03 },
-    { t: 13.4, pt: fixed(0.5, 0.78), lift: 0 },
-    // Move to the cloud computer
-    { t: 14.0, pt: at(el.envBtn, 0.5, 0.55, 0.63, 0.04), lift: -0.05 },
-    { t: 14.35, pt: at(el.envBtn, 0.5, 0.55, 0.63, 0.04), lift: 0 },
-    { t: 15.0, pt: at(el.envCloud, 0.35, 0.5, 0.6, 0.16), lift: 0.02 },
-    { t: 15.45, pt: at(el.envCloud, 0.35, 0.5, 0.6, 0.16), lift: 0 },
-    { t: 17.4, pt: fixed(0.56, 0.5), lift: 0.03 },
-    // Commit, then ship the pull request
-    { t: 18.55, pt: at(el.commit, 0.42, 0.55, 0.86, 0.91), lift: -0.06 },
-    { t: 19.0, pt: at(el.commit, 0.42, 0.55, 0.86, 0.91), lift: 0 },
-    { t: 19.9, pt: at(el.ship, 0.45, 0.55, 0.8, 0.79), lift: -0.03 },
-    { t: 20.4, pt: at(el.ship, 0.45, 0.55, 0.8, 0.79), lift: 0 },
-    { t: 22.6, pt: fixed(0.62, 0.55), lift: 0.03 },
-    { t: 24.0, pt: fixed(0.5, 0.62), lift: -0.03 },
-  ],
-  claude: [
-    { t: 0.0, pt: fixed(0.36, 0.3) },
-    { t: 6.4, pt: fixed(0.38, 0.4), lift: 0.02 },
-    // Writes the change into the Changes panel once you allow it
-    { t: 8.4, pt: at(el.diff, 0.25, 0.55, 0.78, 0.36), lift: -0.05 },
-    { t: 10.2, pt: at(el.diff, 0.55, 0.85, 0.83, 0.44), lift: 0.01 },
-    { t: 11.6, pt: at(el.branchBtn, 0.5, 0.6, 0.33, 0.7), lift: -0.04 },
-    { t: 17.0, pt: fixed(0.4, 0.46), lift: 0.02 },
-    { t: 24.0, pt: fixed(0.36, 0.3), lift: 0 },
-  ],
-  codex: [
-    { t: 0.0, pt: at(el.rows.codex, 0.74, 0.5, 0.13, 0.17) },
-    { t: 6.6, pt: at(el.rows.codex, 0.8, 0.5, 0.14, 0.17), lift: 0.01 },
-    { t: 8.6, pt: fixed(0.3, 0.2), lift: 0.04 },
-    { t: 10.6, pt: at(el.rows.codex, 0.74, 0.5, 0.13, 0.17), lift: -0.03 },
-    { t: 24.0, pt: at(el.rows.codex, 0.74, 0.5, 0.13, 0.17), lift: 0 },
-  ],
-  gemini: [
-    { t: 0.0, pt: at(el.rows.gemini, 0.72, 0.5, 0.13, 0.25) },
-    { t: 7.4, pt: at(el.rows.gemini, 0.8, 0.5, 0.14, 0.25), lift: 0.01 },
-    { t: 9.2, pt: fixed(0.15, 0.3), lift: -0.02 },
-    { t: 11.6, pt: at(el.rows.gemini, 0.72, 0.5, 0.13, 0.25), lift: 0.01 },
-    { t: 24.0, pt: at(el.rows.gemini, 0.72, 0.5, 0.13, 0.25), lift: 0 },
-  ],
-  agy: [
-    { t: 0.0, pt: at(el.rows.agy, 0.72, 0.5, 0.13, 0.4) },
-    { t: 8.2, pt: at(el.rows.agy, 0.8, 0.5, 0.14, 0.4), lift: 0.01 },
-    { t: 10.0, pt: fixed(0.15, 0.45), lift: -0.02 },
-    { t: 12.2, pt: at(el.rows.agy, 0.72, 0.5, 0.13, 0.4), lift: 0.01 },
-    { t: 24.0, pt: at(el.rows.agy, 0.72, 0.5, 0.13, 0.4), lift: 0 },
-  ],
+// ---- You: where your cursor goes, what it clicks and what it says ----
+// go(): arrive at `t`, stay until `until` (drifting `dx` across the element), then move on.
+const YOU = [{ t: 0, pt: fixed(0.5, 0.62) }];
+const CLICKS = [];
+const CHAT_WINDOWS = [];
+function go(t, until, node, ox = 0.5, oy = 0.5, fb = [0.5, 0.5], dx = 0) {
+  const lift = YOU.length % 4 < 2 ? -0.03 : 0.03;
+  YOU.push({ t, pt: at(node, ox, oy, fb[0], fb[1]), lift });
+  YOU.push({ t: until, pt: at(node, ox + dx, oy, fb[0], fb[1]), lift: 0 });
+}
+function rest(t, until, x, y) {
+  YOU.push({ t, pt: fixed(x, y), lift: 0.03 });
+  YOU.push({ t: until, pt: fixed(x + 0.035, y + 0.012), lift: 0 });
+}
+function tap(t, node) {
+  if (node) CLICKS.push({ key: "you", at: t, target: () => node });
+}
+// Toasts (sonner): what a click led to
+const TOASTS = [];
+function toastAt(s, e, text) {
+  TOASTS.push({ s, e, text });
+}
+function say(s, e, text, key = "you") {
+  CHAT_WINDOWS.push({ key, s, e, text });
+}
+
+// State changes that are just a class on for a while (hover, open, checked, …).
+const FX = [];
+function fx(node, name, s, e = FILM_DURATION + 1) {
+  if (node) FX.push({ node, name, s, e });
+}
+const hot = (node, s, e) => fx(node, "is-hot", s, e);
+const q = (id) => $(id);
+// A page stays up from its sidebar click until the next page (or the thread) opens.
+const PAGES = [
+  "agents",
+  "skills",
+  "sync",
+  "usage",
+  "models",
+  "activity",
+  "cleanup",
+  "news",
+  "settings",
+];
+const pageEnd = (name) => {
+  const next = PAGES[PAGES.indexOf(name) + 1];
+  return next ? B[next] + 0.7 : B.home + 0.95;
 };
 
-const CLICKS = [
-  { key: "you", at: 0.68, target: () => el.slackIco },
-  { key: "you", at: 2.15, target: () => el.slackAdd },
-  { key: "you", at: 2.9, target: () => el.linearIco },
-  { key: "you", at: 3.95, target: () => el.linStatus },
-  { key: "you", at: 4.65, target: () => el.linWork },
-  { key: "you", at: 6.0, target: () => el.send },
-  { key: "you", at: 7.85, target: () => el.allow },
-  { key: "you", at: 14.05, target: () => el.envBtn },
-  { key: "you", at: 15.1, target: () => el.envCloud },
-  { key: "you", at: 18.65, target: () => el.commit },
-  { key: "you", at: 20.0, target: () => el.ship },
+// 1. Slack: add maya's message to the composer
+{
+  const s = B.slack;
+  go(s + 0.6, s + 0.9, el.slackIco, 0.5, 0.5, [0.71, 0.47]);
+  tap(s + 0.7, el.slackIco);
+  go(s + 2.0, s + 2.8, el.slackMsg, 0.55, 0.55, [0.55, 0.46], 0.08);
+  go(s + 3.6, s + 4.6, el.slackAdd, 0.5, 0.55, [0.78, 0.35]);
+  tap(s + 4.0, el.slackAdd);
+  say(s + 4.1, s + 5.4, "Added to my message");
+}
+// Linear: move PAY-842 to In progress, then Work on it
+{
+  const s = B.linear;
+  go(s + 0.5, s + 0.8, el.linearIco, 0.5, 0.5, [0.71, 0.53]);
+  tap(s + 0.6, el.linearIco);
+  go(s + 2.4, s + 3.2, el.linStatus, 0.4, 0.55, [0.62, 0.42]);
+  tap(s + 2.8, el.linStatus);
+  say(s + 3.0, s + 4.2, "PAY-842 → In progress");
+  go(s + 4.6, s + 5.6, el.linWork, 0.5, 0.55, [0.68, 0.42]);
+  tap(s + 5.4, el.linWork);
+}
+// Jira: the support team's ticket moves to In Progress too
+{
+  const s = B.jira;
+  go(s + 0.6, s + 0.9, el.jiraIco, 0.5, 0.5, [0.71, 0.59]);
+  tap(s + 0.7, el.jiraIco);
+  go(s + 1.9, s + 2.6, q("jira-status-pill"), 0.4, 0.55, [0.62, 0.42]);
+  tap(s + 2.4, q("jira-status-pill"));
+  go(s + 3.1, s + 3.8, q("jira-opt-prog"), 0.35, 0.5, [0.62, 0.47]);
+  tap(s + 3.5, q("jira-opt-prog"));
+  say(s + 3.7, s + 4.9, "AUTH-212 → In Progress");
+  rest(s + 4.8, s + 5.5, 0.6, 0.6);
+}
+// Pick the model for this message
+{
+  const s = B.model;
+  go(s + 0.6, s + 0.9, el.modelBtn, 0.55, 0.55, [0.6, 0.9]);
+  tap(s + 0.7, el.modelBtn);
+  go(s + 2.2, s + 3.0, el.pkOpus, 0.3, 0.5, [0.58, 0.8]);
+  tap(s + 2.8, el.pkOpus);
+  say(s + 3.0, s + 4.2, "Opus for this one");
+}
+// Finish the message and send it
+{
+  const s = B.send;
+  go(s + 1.9, s + 2.6, el.send, 0.5, 0.5, [0.69, 0.86]);
+  tap(s + 2.3, el.send);
+}
+// 2. Ask first: allow the edit, watch the diff, run the test
+go(B.ask + 1.6, B.ask + 2.6, el.allow, 0.5, 0.55, [0.26, 0.6]);
+tap(B.ask + 2.2, el.allow);
+rest(B.diff + 1.0, B.diff + 3.8, 0.62, 0.42);
+{
+  const s = B.term;
+  go(s + 0.6, s + 1.0, el.termBtn, 0.5, 0.55, [0.5, 0.95]);
+  tap(s + 0.8, el.termBtn);
+  rest(s + 2.0, s + 4.4, 0.42, 0.66);
+  say(s + 4.5, s + 5.6, "1 charge out of 20");
+  go(s + 5.6, s + 6.2, el.termBtn, 0.5, 0.55, [0.5, 0.95]);
+  tap(s + 5.9, el.termBtn);
+}
+// 3. Move to the cloud computer
+{
+  const s = B.cloud;
+  go(s + 0.7, s + 1.1, el.envBtn, 0.5, 0.55, [0.63, 0.04]);
+  tap(s + 0.9, el.envBtn);
+  go(s + 2.2, s + 3.3, el.envCloud, 0.35, 0.5, [0.6, 0.16]);
+  tap(s + 3.0, el.envCloud);
+  say(s + 4.0, s + 5.8, "Mac can sleep now");
+  rest(s + 5.0, s + 8.6, 0.56, 0.5);
+}
+// 4. Review the second file, commit, ship from the command palette, check GitHub
+{
+  const s = B.review;
+  go(s + 0.9, s + 1.4, el.fileClaim, 0.4, 0.5, [0.84, 0.26]);
+  tap(s + 1.2, el.fileClaim);
+  go(s + 2.2, s + 3.8, el.claimDiff, 0.3, 0.6, [0.84, 0.36], 0.25);
+}
+go(B.commit + 0.7, B.commit + 1.3, el.commit, 0.42, 0.55, [0.86, 0.91]);
+tap(B.commit + 1.0, el.commit);
+{
+  const s = B.palette;
+  rest(s + 0.1, s + 1.4, 0.55, 0.52);
+  say(s + 0.1, s + 1.0, "⌘⇧P");
+  go(s + 2.2, s + 3.6, q("palette-row-ship"), 0.3, 0.5, [0.5, 0.4]);
+  tap(s + 3.4, q("palette-row-ship"));
+}
+{
+  const s = B.ship;
+  go(s + 1.0, s + 1.7, q("ship-body"), 0.35, 0.4, [0.5, 0.5], 0.15);
+  go(s + 2.2, s + 3.0, q("ship-confirm"), 0.5, 0.5, [0.6, 0.62]);
+  tap(s + 2.7, q("ship-confirm"));
+}
+{
+  const s = B.github;
+  go(s + 0.8, s + 1.1, el.ghIco, 0.5, 0.5, [0.71, 0.41]);
+  tap(s + 0.9, el.ghIco);
+  go(s + 1.8, s + 2.6, q("github-row-419"), 0.35, 0.35, [0.5, 0.4], 0.1);
+  say(s + 2.0, s + 2.9, "Checks pass");
+  go(s + 2.9, s + 3.2, q("github-merge-419"), 0.5, 0.5, [0.6, 0.4]);
+  tap(s + 3.05, q("github-merge-419"));
+  go(s + 3.7, s + 4.4, q("github-merge-go"), 0.5, 0.5, [0.6, 0.5]);
+  tap(s + 4.2, q("github-merge-go"));
+  toastAt(s + 4.35, s + 5.9, "Merged #419 into main");
+  go(s + 4.8, s + 5.1, q("github-tab-review"), 0.5, 0.5, [0.55, 0.25]);
+  tap(s + 4.95, q("github-tab-review"));
+  go(s + 5.6, s + 6.5, q("github-ai-review"), 0.5, 0.5, [0.6, 0.35]);
+  tap(s + 6.1, q("github-ai-review"));
+  toastAt(s + 6.25, s + 7.8, "AI review started on #418");
+}
+// 5. Every page of the app, from the sidebar
+const NAV_Y = {
+  agents: 0.53,
+  skills: 0.565,
+  sync: 0.6,
+  usage: 0.63,
+  models: 0.665,
+  activity: 0.7,
+  cleanup: 0.73,
+  news: 0.765,
+  settings: 0.8,
+};
+for (const name of PAGES) {
+  const s = B[name];
+  go(s + 0.4, s + 0.7, el.nav[name], 0.3, 0.5, [0.06, NAV_Y[name]]);
+  tap(s + 0.55, el.nav[name]);
+  hot(el.nav[name], s + 0.3, s + 0.7);
+  fx(el.nav[name], "is-active", s + 0.7, pageEnd(name));
+  fx(q(`view-${name}`), "is-shown", s + 0.7, pageEnd(name));
+}
+{
+  const s = B.agents;
+  const e = pageEnd("agents");
+  go(s + 2.3, s + 2.9, q("agents-install-grok"));
+  hot(q("agents-install-grok"), s + 2.1, s + 2.8);
+  tap(s + 2.6, q("agents-install-grok"));
+  fx(q("agents-install-grok"), "is-installing", s + 2.7, e);
+  go(s + 3.6, s + 4.0, q("agents-manage-claude"));
+  tap(s + 3.8, q("agents-manage-claude"));
+  fx(q("agents-manage-claude"), "is-open", s + 3.95, s + 4.95);
+  fx(q("agents-menu-claude"), "is-visible", s + 3.95, s + 4.95);
+  go(s + 4.4, s + 5.0, q("agents-menu-signin"), 0.3);
+  hot(q("agents-menu-signin"), s + 4.3, s + 4.95);
+  tap(s + 4.8, q("agents-menu-signin"));
+  toastAt(s + 5.0, e + 0.8, "Signed in to Claude Code again");
+}
+{
+  const s = B.skills;
+  const e = pageEnd("skills");
+  const sw = q("skills-switch-webapp-testing");
+  go(s + 1.2, s + 1.6, q("skills-row-webapp-testing"), 0.4);
+  hot(q("skills-row-webapp-testing"), s + 1.1, s + 2.4);
+  go(s + 1.8, s + 2.3, sw);
+  tap(s + 2.0, sw);
+  fx(sw?.parentElement, "is-busy", s + 2.0, s + 2.4);
+  fx(sw, "is-on", s + 2.15, e);
+  go(s + 3.0, s + 3.4, q("skills-scope"));
+  tap(s + 3.2, q("skills-scope"));
+  fx(q("skills-scope"), "is-open", s + 3.35, s + 4.55);
+  fx(q("skills-scope-menu"), "is-visible", s + 3.35, s + 4.55);
+  go(s + 3.9, s + 4.6, q("skills-scope-payments"), 0.3);
+  hot(q("skills-scope-payments"), s + 3.8, s + 4.55);
+  tap(s + 4.4, q("skills-scope-payments"));
+}
+{
+  const s = B.sync;
+  const e = pageEnd("sync");
+  go(s + 2.1, s + 2.5, q("sync-row-refunds"), 0.08);
+  tap(s + 2.3, q("sync-row-refunds"));
+  fx(q("sync-row-refunds"), "is-checked", s + 2.4, s + 4.35);
+  go(s + 2.9, s + 3.3, q("sync-row-ledger"), 0.08);
+  tap(s + 3.1, q("sync-row-ledger"));
+  fx(q("sync-row-ledger"), "is-checked", s + 3.2, s + 4.35);
+  go(s + 3.8, s + 4.5, q("sync-add"));
+  hot(q("sync-add"), s + 3.7, s + 4.35);
+  tap(s + 4.2, q("sync-add"));
+  toastAt(s + 4.35, e + 0.6, "Added 2 threads to Rig");
+}
+{
+  const s = B.usage;
+  const e = pageEnd("usage");
+  const bars = q("usage-bars")?.children ?? [];
+  go(s + 1.2, s + 1.7, bars[28], 0.5, 0.3);
+  hot(bars[28], s + 1.1, s + 1.8);
+  go(s + 2.8, s + 3.2, q("usage-metric-tokens"));
+  tap(s + 3.0, q("usage-metric-tokens"));
+  fx(q("usage-metric-tokens"), "is-active", s + 3.1, e);
+  fx(q("usage-metric-cost"), "is-active", 0, s + 3.1);
+  fx(q("usage-metric-cost"), "is-active", e, FILM_DURATION + 1);
+  go(s + 3.8, s + 4.5, bars[29], 0.5, 0.3);
+  hot(bars[29], s + 3.7, e);
+}
+{
+  const s = B.models;
+  const e = pageEnd("models");
+  go(s + 2.3, s + 2.9, q("models-install-coder7b"));
+  hot(q("models-install-coder7b"), s + 2.2, s + 2.8);
+  tap(s + 2.6, q("models-install-coder7b"));
+  fx(q("models-row-coder7b"), "is-pulling", s + 2.7, e);
+}
+{
+  const s = B.activity;
+  const e = pageEnd("activity");
+  go(s + 1.2, s + 1.7, q("activity-unload"));
+  hot(q("activity-unload"), s + 1.1, s + 1.6);
+  tap(s + 1.5, q("activity-unload"));
+  fx(q("activity-sug-unload"), "is-done", s + 1.6, e);
+  go(s + 2.4, s + 2.9, q("activity-sort-cpu"));
+  tap(s + 2.7, q("activity-sort-cpu"));
+  fx(q("activity-sort-cpu"), "is-active", s + 2.8, e);
+  fx(q("activity-sort-memory"), "is-active", 0, s + 2.8);
+  fx(q("activity-sort-memory"), "is-active", e, FILM_DURATION + 1);
+  fx(q("activity-apps"), "is-cpu", s + 2.8, e);
+  go(s + 3.4, s + 4.1, q("activity-app-docker"), 0.4);
+  hot(q("activity-app-docker"), s + 3.3, e);
+  go(s + 4.3, s + 5.0, q("activity-quit-docker"));
+  hot(q("activity-quit-docker"), s + 4.2, s + 4.85);
+  tap(s + 4.7, q("activity-quit-docker"));
+  fx(q("activity-app-docker"), "is-quit", s + 4.85, e);
+  fx(q("activity-sug-docker"), "is-done", s + 4.85, e);
+  toastAt(s + 4.9, e + 0.5, "Quit Docker");
+}
+{
+  const s = B.cleanup;
+  const e = pageEnd("cleanup");
+  go(s + 1.2, s + 1.6, q("cleanup-row-auth"), 0.5);
+  hot(q("cleanup-row-auth"), s + 1.1, s + 1.7);
+  go(s + 1.9, s + 2.3, q("cleanup-check-auth"));
+  tap(s + 2.1, q("cleanup-check-auth"));
+  fx(q("view-cleanup"), "is-more", s + 2.2, s + 4.0);
+  go(s + 2.8, s + 3.3, q("cleanup-remove"));
+  hot(q("cleanup-remove"), s + 2.7, s + 3.2);
+  tap(s + 3.1, q("cleanup-remove"));
+  toastAt(s + 3.2, s + 4.8, "Moved 25.1 GB to the Trash");
+  go(s + 3.7, s + 4.0, q("cleanup-tab-files"));
+  hot(q("cleanup-tab-files"), s + 3.6, s + 4.0);
+  tap(s + 3.85, q("cleanup-tab-files"));
+  fx(q("view-cleanup"), "is-files", s + 4.0, e);
+}
+{
+  const s = B.news;
+  const e = pageEnd("news");
+  go(s + 2.0, s + 2.4, q("news-card-github"), 0.4, 0.3);
+  hot(q("news-card-github"), s + 1.9, e);
+  tap(s + 2.3, q("news-card-github"));
+  fx(q("news-card-github"), "is-open", s + 2.4, e);
+  go(s + 3.0, s + 4.5, q("news-card-github"), 0.3, 0.6, [0.5, 0.5], 0.3);
+}
+{
+  const s = B.settings;
+  const e = pageEnd("settings");
+  const tab = (name, from, to) => {
+    fx(q(`settings-tab-${name}`), "is-active", from, to);
+    fx(q(`settings-pane-${name}`), "is-shown", from, to);
+  };
+  tab("integrations", 0, s + 3.35);
+  tab("integrations", e, FILM_DURATION + 1);
+  go(s + 1.4, s + 2.0, q("settings-jira-connect"));
+  hot(q("settings-jira-connect"), s + 1.3, s + 1.9);
+  tap(s + 1.8, q("settings-jira-connect"));
+  fx(q("settings-jira"), "is-open", s + 1.95, e);
+  go(s + 3.0, s + 3.5, q("settings-tab-cloud"));
+  hot(q("settings-tab-cloud"), s + 2.9, s + 3.35);
+  tap(s + 3.35, q("settings-tab-cloud"));
+  tab("cloud", s + 3.35, s + 6.15);
+  go(s + 4.3, s + 4.9, q("settings-cloud-bring"));
+  hot(q("settings-cloud-bring"), s + 4.2, s + 4.8);
+  tap(s + 4.7, q("settings-cloud-bring"));
+  fx(q("settings-cloud-work"), "is-done", s + 4.8, e);
+  go(s + 5.8, s + 6.3, q("settings-tab-secrets"));
+  tap(s + 6.15, q("settings-tab-secrets"));
+  tab("secrets", s + 6.15, s + 8.25);
+  go(s + 6.9, s + 7.4, q("settings-secret-reveal"));
+  hot(q("settings-secret-reveal"), s + 6.8, s + 7.4);
+  tap(s + 7.2, q("settings-secret-reveal"));
+  fx(q("settings-secret-webhook"), "is-revealed", s + 7.3, e);
+  go(s + 7.9, s + 8.4, q("settings-tab-mobile"));
+  tap(s + 8.25, q("settings-tab-mobile"));
+  tab("mobile", s + 8.25, e);
+  go(s + 8.8, s + 9.3, q("settings-awake-switch"));
+  tap(s + 9.1, q("settings-awake-switch"));
+  fx(q("settings-awake-switch"), "is-on", s + 9.2, e);
+}
+// Back to the thread
+go(B.home + 0.6, B.home + 1.0, el.rows.claude, 0.5, 0.5, [0.1, 0.16]);
+tap(B.home + 0.8, el.rows.claude);
+YOU.push({ t: FILM_DURATION, pt: fixed(0.5, 0.62), lift: -0.03 });
+// The pages add their sidebar clicks first; play every stop in time order.
+YOU.sort((a, b) => a.t - b.t);
+
+// Dialogs, menus and their hovers (the thread scenes)
+{
+  const s = B.slack;
+  for (const n of [el.ovSlack, el.slack]) fx(n, "is-visible", s + 0.85, s + 6.0);
+  fx(el.slackIco, "is-active-int", s + 0.85, s + 6.0);
+  hot(el.slackMsg, s + 1.8, s + 6.0);
+  hot(el.slackAdd, s + 3.3, s + 4.0);
+  fx(el.slackAdd, "is-done", s + 4.0);
+  fx(el.slackTip, "is-visible", s + 3.8, s + 5.0);
+}
+{
+  const s = B.linear;
+  for (const n of [el.ovLinear, el.linear]) fx(n, "is-visible", s + 0.75, s + 5.6);
+  fx(el.linearIco, "is-active-int", s + 0.75, s + 5.6);
+  hot(el.linIssue, s + 1.4, s + 5.6);
+  hot(el.linWork, s + 4.4, s + 5.6);
+}
+{
+  const s = B.jira;
+  for (const n of [q("ov-jira"), q("modal-jira")]) fx(n, "is-visible", s + 0.85, s + 5.6);
+  fx(el.jiraIco, "is-active-int", s + 0.85, s + 5.6);
+  hot(q("jira-issue"), s + 1.4, s + 5.6);
+  hot(q("jira-status-pill"), s + 1.8, s + 2.5);
+  fx(q("jira-status-menu"), "is-visible", s + 2.5, s + 3.6);
+  hot(q("jira-opt-prog"), s + 3.0, s + 3.6);
+}
+{
+  const s = B.model;
+  fx(el.modelBtn, "is-open", s + 0.85, s + 3.4);
+  fx(el.picker, "is-visible", s + 0.85, s + 3.4);
+  hot(el.pkOpus, s + 1.9, s + 3.4);
+}
+fx(el.termBtn, "is-open", B.term + 0.95, B.term + 6.05);
+fx(el.term, "is-open", B.term + 0.95, B.term + 6.05);
+{
+  const s = B.cloud;
+  fx(el.envBtn, "is-open", s + 1.05, s + 3.4);
+  fx(el.envMenu, "is-visible", s + 1.05, s + 3.4);
+  hot(el.envCloud, s + 1.9, s + 3.4);
+}
+hot(el.fileClaim, B.review + 0.6, B.review + 1.5);
+{
+  const s = B.palette;
+  for (const n of [q("palette-overlay"), q("modal-palette")]) fx(n, "is-visible", s + 0.5, s + 3.8);
+  hot(q("palette-row-focus-mode"), s + 0.5, s + 1.0);
+  hot(q("palette-row-ship"), s + 1.0, s + 3.8);
+}
+{
+  const s = B.ship;
+  for (const n of [q("ov-ship"), q("modal-ship")]) fx(n, "is-visible", s, s + 3.4);
+  fx(q("ship-body"), "is-focused", s + 0.9, s + 1.9);
+  hot(q("ship-confirm"), s + 2.0, s + 2.8);
+  fx(q("ship-confirm"), "is-busy", s + 2.8, s + 3.4);
+}
+{
+  const s = B.github;
+  for (const n of [q("ov-github"), q("modal-github")]) fx(n, "is-visible", s + 1.05, s + 6.7);
+  fx(el.ghIco, "is-active-int", s + 0.9, s + 6.7);
+  hot(q("github-row-419"), s + 1.6, s + 4.35);
+  hot(q("github-merge-419"), s + 2.8, s + 3.15);
+  fx(q("github-row-419"), "is-open", s + 3.15, s + 4.35);
+  hot(q("github-merge-go"), s + 3.6, s + 4.35);
+  fx(q("github-row-419"), "is-merged", s + 4.35, FILM_DURATION + 1);
+  hot(q("github-tab-review"), s + 4.7, s + 5.05);
+  fx(q("modal-github"), "is-review", s + 5.05, s + 7.0);
+  hot(q("github-rv-418"), s + 5.4, s + 6.7);
+  hot(q("github-ai-review"), s + 5.6, s + 6.7);
+}
+toastAt(B.jira + 3.7, B.jira + 5.6, "AUTH-212 moved to In Progress");
+toastAt(B.cloud + 3.8, B.cloud + 6.8, "Moved 7 threads to rig-cloud. Your Mac can sleep.");
+toastAt(B.ship + 3.6, B.github + 2.4, "Opened pull request #419");
+toastAt(B.settings + 4.9, B.settings + 6.2, "The cloud's changes are in your files");
+TOASTS.sort((a, b) => a.s - b.s);
+// Skills: the scope picked in the menu
+const skillsScopeLabel = q("skills-scope")?.querySelector("span");
+
+// The thread row is selected whenever no page is open
+fx(el.rows.claude, "is-selected", 0, B.agents + 0.7);
+fx(el.rows.claude, "is-selected", B.home + 0.95, FILM_DURATION + 1);
+
+// ---- Agents: four at a time, each task one they're good at ----
+// A task is a few stops: where the agent goes, how long it works there and what its pill says.
+// Its cursor fades in when the task starts and out when it's done, and its sidebar thread
+// shows it running meanwhile. Lane 0 is the one shown on a phone.
+const AGENT_ROW = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "gemini",
+  agy: "agy",
+  cursor: "cursor",
+  opencode: "local",
+  kiro: "kiro",
+};
+const row = (who) => el.rows[AGENT_ROW[who]];
+const R = (who, t, f, say, x = 0.5) => ({ t, for: f, on: row(who), say, x });
+const AGENT_TASKS = [
+  // Lane 0: the Stripe fix and other hands-on work
+  {
+    who: "claude",
+    lane: 0,
+    steps: [
+      R("claude", 0.2, 2.2, "Starting: Stripe double charges"),
+      {
+        t: B.slack + 2.3,
+        for: 3.2,
+        on: el.slackMsg,
+        say: "Reading maya's report",
+        x: 0.25,
+        y: 0.6,
+      },
+      { t: B.linear + 0.9, for: 3.6, on: el.linIssue, say: "14 duplicate rows. Ouch", x: 0.3 },
+      {
+        t: 12.8,
+        for: 2.4,
+        on: el.typed?.parentElement,
+        say: "Planning the fix",
+        x: 0.15,
+        ring: false,
+      },
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 0,
+    steps: [
+      R("cursor", 16.4, 2.4, "Starting: rotate the SAML key"),
+      { t: 19.7, for: 2.6, on: el.proj.auth, say: "Finding the old cert", x: 0.3 },
+      R("cursor", 23.2, 2.4, "Pulled auth-gateway main", 0.3),
+      R("cursor", 26.5, 1.3, "Done: new cert until 2027"),
+    ],
+  },
+  {
+    who: "claude",
+    lane: 0,
+    steps: [
+      {
+        t: B.work + 0.9,
+        for: 2.6,
+        on: el.approval,
+        say: "Asking before I edit",
+        x: 0.7,
+        y: 0.25,
+        ring: false,
+      },
+      {
+        t: B.diff - 0.6,
+        for: 4.4,
+        on: el.diff,
+        say: "Claiming event_id first",
+        x: 0.2,
+        y: 0.55,
+        dx: 0.4,
+      },
+      {
+        t: B.reply + 0.2,
+        for: 3.2,
+        on: el.reply,
+        say: "Writing the summary",
+        x: 0.15,
+        y: 0.3,
+        dx: 0.5,
+      },
+      {
+        t: B.term + 1.2,
+        for: 3.8,
+        on: el.term,
+        say: "Watching my test run",
+        x: 0.25,
+        y: 0.55,
+        ring: false,
+      },
+    ],
+  },
+  {
+    who: "claude",
+    lane: 0,
+    steps: [
+      { t: B.cloud + 3.5, for: 2.8, on: el.cloudNote, say: "Waking on rig-cloud", x: 0.2, dx: 0.4 },
+      {
+        t: B.cloud + 7.2,
+        for: 2.6,
+        on: el.toolsCloud,
+        say: "Tests pass there too",
+        x: 0.1,
+        dx: 0.45,
+      },
+      {
+        t: B.review + 1.1,
+        for: 3.4,
+        on: el.commitBox,
+        say: "Writing the commit message",
+        x: 0.15,
+        dx: 0.55,
+      },
+    ],
+  },
+  {
+    who: "gemini",
+    lane: 0,
+    steps: [
+      R("gemini", B.commit + 1.6, 2.4, "Starting: review #418"),
+      R("gemini", B.palette + 1.7, 2.6, "Using the review skill", 0.3),
+      R("gemini", B.ship + 0.6, 2.6, "PKCE verifier uses S256"),
+      { t: B.ship + 4.1, for: 2.6, on: el.proj.auth, say: "Approved #418", x: 0.3 },
+    ],
+  },
+  {
+    who: "codex",
+    lane: 0,
+    steps: [
+      R("codex", B.github + 3.4, 2.6, "Starting: index for refunds"),
+      { t: B.agents + 1.0, for: 2.8, on: q("agents-row-codex"), say: "Signed in, ready", x: 0.35 },
+      R("codex", B.agents + 4.7, 2.6, "Index built in 3m 12s"),
+    ],
+  },
+  {
+    who: "opencode",
+    lane: 0,
+    steps: [
+      R("opencode", B.skills + 3.2, 2.6, "Starting: OpenAPI spec"),
+      R("opencode", B.sync + 1.7, 2.4, "Qwen3 8B, on this Mac", 0.3),
+      R("opencode", B.usage + 0.2, 2.6, "14 endpoints documented"),
+      {
+        t: B.usage + 3.7,
+        for: 3.0,
+        on: el.proj.payments,
+        say: "Reading payments-core routes",
+        x: 0.3,
+      },
+      {
+        t: B.models + 3.0,
+        for: 2.4,
+        on: q("models-row-coder7b"),
+        say: "Coder 7B fits here too",
+        x: 0.65,
+      },
+    ],
+  },
+  {
+    who: "claude",
+    lane: 0,
+    steps: [
+      {
+        t: B.activity + 1.6,
+        for: 3.0,
+        on: q("activity-app-claude"),
+        say: "That's me: 640 MB",
+        x: 0.35,
+      },
+      R("claude", B.activity + 5.5, 2.6, "Writing 3 more replay tests"),
+      R("claude", B.cleanup + 3.8, 2.6, "All 5 pass"),
+    ],
+  },
+  {
+    who: "kiro",
+    lane: 0,
+    steps: [
+      R("kiro", B.news + 2.8, 2.6, "Starting: Terraform drift"),
+      {
+        t: B.settings + 1.5,
+        for: 2.6,
+        on: el.proj.infra,
+        say: "Reading cloud-infra state",
+        x: 0.3,
+      },
+      R("kiro", B.settings + 5.0, 2.6, "Drift: Redis node size"),
+      R("kiro", B.settings + 8.5, 2.4, "Spec synced to GitHub", 0.3),
+    ],
+  },
+
+  // Lane 1: databases, CI and reviews
+  {
+    who: "codex",
+    lane: 1,
+    steps: [
+      R("codex", 0.6, 2.6, "Starting: Postgres index"),
+      { t: 4.1, for: 2.6, on: el.mergeLbl, say: "Checking main for conflicts", x: 0.3 },
+      R("codex", 7.6, 2.6, "CREATE INDEX CONCURRENTLY"),
+      R("codex", 11.1, 2.6, "62% of my limit left", 0.3),
+    ],
+  },
+  {
+    who: "agy",
+    lane: 1,
+    steps: [
+      R("agy", 15.0, 2.6, "Starting: Redis failover flake"),
+      R("agy", 18.5, 2.6, "Pulling CI run #8812", 0.3),
+      { t: 22.0, for: 2.6, on: el.proj.infra, say: "Reading the CI logs", x: 0.3 },
+      R("agy", 25.5, 2.4, "Found it: DNS TTL is 30s"),
+    ],
+  },
+  {
+    who: "codex",
+    lane: 1,
+    steps: [
+      R("codex", B.ask + 0.2, 2.4, "Starting: review the migration"),
+      { t: B.ask + 3.5, for: 2.6, on: el.fileStripe, say: "No lock clash on ledger", x: 0.35 },
+      { t: B.diff + 3.2, for: 3.0, on: el.fileSql, say: "0042 is backward-safe", x: 0.35 },
+      R("codex", B.reply + 2.5, 2.6, "Done: migration approved"),
+    ],
+  },
+  {
+    who: "gemini",
+    lane: 1,
+    steps: [
+      { t: B.term + 3.2, for: 2.6, on: el.fileTest, say: "This test covers the race", x: 0.35 },
+      R("gemini", B.term + 6.7, 2.6, "Left 2 comments on #418"),
+      { t: B.cloud + 3.6, for: 2.6, on: el.rows.codex, say: "Reading Codex's #420", x: 0.35 },
+      R("gemini", B.cloud + 7.1, 2.4, "Review moved to rig-cloud"),
+    ],
+  },
+  {
+    who: "agy",
+    lane: 1,
+    steps: [
+      R("agy", B.review + 1.2, 2.6, "Starting: failover fix"),
+      {
+        t: B.commit + 0.3,
+        for: 2.6,
+        on: el.cloudNote,
+        say: "rig-cloud: 4 cores, 16 GB",
+        x: 0.3,
+        dx: 0.3,
+      },
+      R("agy", B.palette + 0.6, 2.6, "Failover 48/48 pass"),
+      {
+        t: B.palette + 4.1,
+        for: 2.4,
+        on: el.proj.infra,
+        say: "Writing the failover runbook",
+        x: 0.3,
+      },
+    ],
+  },
+  {
+    who: "kiro",
+    lane: 1,
+    steps: [
+      R("kiro", B.ship + 3.2, 2.6, "Starting: Terraform drift"),
+      { t: B.github + 2.1, for: 2.6, on: el.proj.infra, say: "terraform plan: 2 drifts", x: 0.3 },
+      { t: B.github + 5.6, for: 2.6, on: el.rows.agy, say: "Telling Antigravity", x: 0.3 },
+      {
+        t: B.agents + 2.1,
+        for: 2.6,
+        on: q("agents-row-kiro"),
+        say: "Spec split into 4 tasks",
+        x: 0.35,
+      },
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 1,
+    steps: [
+      R("cursor", B.skills + 0.6, 2.6, "Starting: admin UI for keys"),
+      { t: B.skills + 4.1, for: 2.6, on: el.proj.auth, say: "Editing KeysPage.tsx", x: 0.3 },
+      R("cursor", B.sync + 2.6, 2.6, "UI tests: 112 pass"),
+      { t: B.usage + 1.3, for: 2.4, on: el.proj.auth, say: "Two more SAML call sites", x: 0.3 },
+    ],
+  },
+  {
+    who: "gemini",
+    lane: 1,
+    steps: [
+      R("gemini", B.models + 0.2, 2.6, "Starting: review #420"),
+      { t: B.models + 3.7, for: 1.6, on: el.rows.codex, say: "Reading Codex's PR", x: 0.35 },
+      {
+        t: B.activity + 1.1,
+        for: 2.6,
+        on: q("activity-app-gemini"),
+        say: "Gemini: 296 MB",
+        x: 0.35,
+      },
+      R("gemini", B.activity + 4.6, 2.6, "Approved #420"),
+    ],
+  },
+  {
+    who: "codex",
+    lane: 1,
+    steps: [
+      R("codex", B.cleanup + 3.3, 2.6, "Starting: refunds backfill"),
+      { t: B.news + 1.8, for: 2.6, on: el.proj.payments, say: "Batching 50k rows", x: 0.3 },
+      R("codex", B.settings + 0.5, 2.6, "Backfill 40% done"),
+      {
+        t: B.settings + 4.0,
+        for: 2.6,
+        on: el.proj.payments,
+        say: "Verifying refund totals",
+        x: 0.3,
+      },
+      R("codex", B.settings + 7.5, 2.6, "Backfill done"),
+    ],
+  },
+
+  // Lane 2: infra, docs and the other projects
+  {
+    who: "kiro",
+    lane: 2,
+    steps: [
+      R("kiro", 1.2, 2.6, "Starting: Terraform drift"),
+      { t: 4.7, for: 2.6, on: el.proj.infra, say: "Reading cloud-infra state", x: 0.3 },
+      { t: 8.2, for: 2.6, on: el.rows.agy, say: "Telling Antigravity", x: 0.3 },
+      R("kiro", 11.7, 2.4, "Fix spec written"),
+    ],
+  },
+  {
+    who: "opencode",
+    lane: 2,
+    steps: [
+      R("opencode", 15.4, 2.6, "Starting: OpenAPI spec"),
+      R("opencode", 18.9, 2.6, "Qwen3 8B, on this Mac", 0.3),
+      { t: 22.4, for: 2.6, on: el.proj.payments, say: "Reading payments-core routes", x: 0.3 },
+      {
+        t: 25.9,
+        for: 2.6,
+        on: el.reply0,
+        say: "Documenting deduped: true",
+        x: 0.55,
+        y: 0.6,
+        ring: false,
+      },
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 2,
+    steps: [
+      R("cursor", B.ask + 1.8, 2.6, "Starting: a rotation test"),
+      {
+        t: B.diff + 2.1,
+        for: 3.0,
+        on: el.fileTest,
+        say: "Borrowing this race test",
+        x: 0.6,
+        dx: 0.2,
+      },
+      R("cursor", B.reply + 1.4, 2.6, "Wrote a rotation test"),
+      {
+        t: B.term + 2.6,
+        for: 3.0,
+        on: el.term,
+        say: "412ms, nice",
+        x: 0.7,
+        y: 0.85,
+        dx: 0.15,
+        ring: false,
+      },
+    ],
+  },
+  {
+    who: "kiro",
+    lane: 2,
+    steps: [
+      R("kiro", B.term + 6.0, 2.6, "Task 2 of 4"),
+      { t: B.cloud + 2.9, for: 2.6, on: el.proj.infra, say: "Moving to rig-cloud", x: 0.3 },
+      R("kiro", B.cloud + 6.4, 2.6, "terraform apply: done"),
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 2,
+    steps: [
+      R("cursor", B.review + 0.7, 1.6, "Starting: review claim-event.ts"),
+      {
+        t: B.review + 3.2,
+        for: 2.2,
+        on: el.claimDiff,
+        say: "Nit: name the constant",
+        x: 0.65,
+        y: 0.3,
+      },
+      R("cursor", B.commit + 2.3, 2.6, "Opened PR #52"),
+    ],
+  },
+  {
+    who: "opencode",
+    lane: 2,
+    steps: [
+      R("opencode", B.palette + 2.6, 2.6, "Starting: docs for #419"),
+      { t: B.ship + 1.5, for: 2.6, on: el.proj.payments, say: "Adding 409 responses", x: 0.3 },
+      R("opencode", B.github + 0.4, 2.6, "Spec validates"),
+      R("opencode", B.github + 3.9, 2.6, "0 tokens billed", 0.3),
+    ],
+  },
+  {
+    who: "agy",
+    lane: 2,
+    steps: [
+      R("agy", B.agents + 0.8, 2.6, "Starting: flaky e2e #91"),
+      {
+        t: B.agents + 4.3,
+        for: 2.6,
+        on: q("agents-row-agy"),
+        say: "Running it in a browser",
+        x: 0.35,
+      },
+      R("agy", B.skills + 2.4, 2.6, "Reproducing #91"),
+    ],
+  },
+  {
+    who: "kiro",
+    lane: 2,
+    steps: [
+      R("kiro", B.sync + 2.5, 2.6, "Starting: Redis resize"),
+      { t: B.usage + 1.2, for: 2.6, on: el.proj.infra, say: "Plan: 0 to destroy", x: 0.3 },
+      R("kiro", B.models + 0.0, 2.6, "Applying the change"),
+    ],
+  },
+  {
+    who: "agy",
+    lane: 2,
+    steps: [
+      R("agy", B.models + 3.6, 2.6, "Starting: CI cache fix"),
+      {
+        t: B.activity + 2.6,
+        for: 2.6,
+        on: q("activity-app-agy"),
+        say: "Antigravity: 262 MB",
+        x: 0.35,
+      },
+      R("agy", B.cleanup + 1.0, 2.6, "CI 3 min faster"),
+    ],
+  },
+  {
+    who: "opencode",
+    lane: 2,
+    steps: [
+      R("opencode", B.cleanup + 4.6, 2.6, "Starting: changelog"),
+      R("opencode", B.news + 3.1, 2.6, "Qwen running locally", 0.3),
+      R("opencode", B.settings + 2.0, 2.6, "Changelog drafted"),
+      { t: B.settings + 5.5, for: 2.6, on: el.proj.payments, say: "Opened PR #421", x: 0.3 },
+    ],
+  },
+
+  // Lane 3: a fourth pair of hands
+  {
+    who: "gemini",
+    lane: 3,
+    steps: [
+      R("gemini", 0.8, 2.6, "Starting: review #418"),
+      { t: 4.3, for: 2.6, on: el.proj.auth, say: "Reading the OAuth flow", x: 0.3 },
+      R("gemini", 7.8, 2.6, "PKCE verifier uses S256"),
+      { t: 11.3, for: 2.4, on: el.rows.cursor, say: "Flagging overlap for Cursor", x: 0.35 },
+    ],
+  },
+  {
+    who: "codex",
+    lane: 3,
+    steps: [
+      R("codex", 15.6, 2.6, "Starting: ledger_entries audit"),
+      { t: 19.1, for: 2.6, on: el.reply0, say: "Reading onWebhook() too", x: 0.3, y: 0.3 },
+      { t: 22.6, for: 2.6, on: el.proj.payments, say: "14 duplicate rows found", x: 0.3 },
+      R("codex", 26.1, 1.6, "Done: audit attached"),
+    ],
+  },
+  {
+    who: "opencode",
+    lane: 3,
+    steps: [
+      R("opencode", 29.6, 2.6, "Starting: document the dedupe"),
+      { t: 33.1, for: 2.6, on: el.user1, say: "Reading the request", x: 0.4 },
+      { t: 36.6, for: 2.6, on: el.fileClaim, say: "claimEvent() goes in the docs", x: 0.35 },
+      R("opencode", 40.1, 2.4, "Spec: 409 on a replay"),
+    ],
+  },
+  {
+    who: "agy",
+    lane: 3,
+    steps: [
+      R("agy", 43.6, 2.6, "Starting: CI for the replay test"),
+      { t: 47.1, for: 2.6, on: el.fileTest, say: "Adding it to CI", x: 0.6 },
+      R("agy", 50.6, 2.6, "Moving to rig-cloud"),
+      R("agy", 54.1, 2.4, "CI runner on rig-cloud", 0.3),
+    ],
+  },
+  {
+    who: "kiro",
+    lane: 3,
+    steps: [
+      R("kiro", 57.4, 2.6, "Starting: Redis plan review"),
+      { t: 60.9, for: 2.6, on: el.proj.infra, say: "Checking cloud-infra state", x: 0.3 },
+      R("kiro", 64.4, 2.6, "Plan: resize 1 node", 0.3),
+      { t: 67.9, for: 2.4, on: el.rows.agy, say: "Handing off to Antigravity", x: 0.35 },
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 3,
+    steps: [
+      R("cursor", 71.6, 2.6, "Starting: KeysPage layout"),
+      { t: 75.6, for: 2.6, on: el.rows.gemini, say: "Asking Gemini to look", x: 0.35 },
+      R("cursor", 79.1, 2.4, "Layout done"),
+      {
+        t: 82.4,
+        for: 2.2,
+        on: q("agents-row-cursor"),
+        say: "Signed in with my own login",
+        x: 0.35,
+      },
+    ],
+  },
+  {
+    who: "claude",
+    lane: 3,
+    steps: [
+      R("claude", 86.4, 2.6, "Starting: replay test for refunds"),
+      {
+        t: 89.9,
+        for: 2.8,
+        on: q("skills-row-systematic-debugging"),
+        say: "Using systematic debugging",
+        x: 0.4,
+      },
+      { t: 93.6, for: 2.6, on: q("sync-row-stripe"), say: "My thread, already in Rig", x: 0.5 },
+      R("claude", 97.1, 2.4, "Refunds test passes"),
+    ],
+  },
+  {
+    who: "cursor",
+    lane: 3,
+    steps: [
+      R("cursor", 100.6, 2.6, "Starting: spec viewer UI"),
+      { t: 104.1, for: 2.6, on: q("models-row-qwen3-4b"), say: "Qwen3 4B for quick edits", x: 0.4 },
+      { t: 107.6, for: 2.6, on: q("activity-app-cursor"), say: "Cursor: 1.0 GB", x: 0.35 },
+      R("cursor", 111.1, 2.0, "Viewer done"),
+    ],
+  },
+  {
+    who: "gemini",
+    lane: 3,
+    steps: [
+      R("gemini", 114.4, 2.6, "Starting: review #421"),
+      { t: 117.9, for: 2.6, on: q("news-card-claude"), say: "Claude's status: resolved", x: 0.4 },
+      R("gemini", 121.4, 2.6, "The spec looks right"),
+      { t: 124.9, for: 2.6, on: el.rows.local, say: "Commenting on the spec", x: 0.35 },
+      R("gemini", 128.4, 2.4, "Approved #421"),
+    ],
+  },
 ];
 
-const CHAT_WINDOWS = [
-  { key: "you", s: 2.2, e: 2.8, text: "Added to my message" },
-  { key: "you", s: 4.0, e: 4.6, text: "PAY-842 → In progress" },
-  { key: "claude", s: 8.5, e: 10.4, text: "Claiming event_id first" },
-  { key: "codex", s: 6.8, e: 8.6, text: "CREATE INDEX CONCURRENTLY" },
-  { key: "gemini", s: 9.3, e: 11.4, text: "PR #418: PKCE looks right" },
-  { key: "agy", s: 10.1, e: 12.0, text: "Redis failover 48/48 pass" },
-  { key: "you", s: 15.7, e: 17.4, text: "Mac can sleep now" },
-  { key: "you", s: 21.7, e: 23.4, text: "Checks passed" },
-];
+// Turn the tasks into cursor tracks, pills, rings and "working" windows.
+const AGENT_KEYS = ["claude", "codex", "gemini", "agy", "cursor", "opencode", "kiro"];
+const TRACKS = { you: YOU };
+const AWAKE = {};
+const TOUCHES = [];
+for (const key of AGENT_KEYS) {
+  const tasks = AGENT_TASKS.filter((task) => task.who === key);
+  const pts = [];
+  AWAKE[key] = [];
+  for (const task of tasks) {
+    for (const s of task.steps) s.on ??= row(key);
+    const first = task.steps[0];
+    const last = task.steps[task.steps.length - 1];
+    const start = first.t;
+    const end = last.t + last.for;
+    AWAKE[key].push({ s: start - 0.25, e: end + 0.35, lane: task.lane });
+    // Hold still at the first stop while fading in.
+    pts.push({
+      t: start - 0.6,
+      pt: at(first.on, first.x ?? 0.5, first.y ?? 0.5, 0.15, 0.3),
+      lift: 0,
+    });
+    task.steps.forEach((s, i) => {
+      const x = s.x ?? 0.5;
+      const y = s.y ?? 0.5;
+      const dx = s.dx ?? 0.2;
+      pts.push({ t: s.t, pt: at(s.on, x, y, 0.15, 0.3), lift: i % 2 ? 0.035 : -0.035 });
+      pts.push({ t: s.t + s.for, pt: at(s.on, Math.min(0.95, x + dx), y, 0.16, 0.3), lift: 0.004 });
+      if (s.say)
+        CHAT_WINDOWS.push({ key, s: s.t + 0.15, e: s.t + s.for, text: s.say, lane: task.lane });
+      if (s.ring !== false)
+        TOUCHES.push({ key, node: s.on, s: s.t, e: s.t + s.for, lane: task.lane });
+    });
+  }
+  pts.sort((a, b) => a.t - b.t);
+  TRACKS[key] = pts.length ? pts : [{ t: 0, pt: fixed(0.15, 0.3) }];
+}
+const TOUCH_NODES = [...new Set(TOUCHES.map((w) => w.node).filter(Boolean))];
+for (const node of TOUCH_NODES) node.classList.add("ag-can");
+const awakeAt = (key, t) => AWAKE[key]?.find((w) => t >= w.s && t < w.e);
+
+// Each node and the classes FX may toggle on it, so classes turn off again.
+const FX_KEYS = new Map();
+for (const f of FX) {
+  if (!FX_KEYS.has(f.node)) FX_KEYS.set(f.node, new Set());
+  FX_KEYS.get(f.node).add(f.name);
+}
 
 const cursorEls = {};
 for (const key of Object.keys(TRACKS)) {
@@ -384,12 +1395,12 @@ for (const key of Object.keys(TRACKS)) {
 }
 
 const chapterBtns = document.querySelectorAll("[data-chapter]");
-const chFills = [0, 1, 2, 3].map((i) => $(`ch-fill-${i}`));
+const chFills = [0, 1, 2, 3, 4].map((i) => $(`ch-fill-${i}`));
 
 function renderFilmAt(t, dt, nowSec) {
   // Chapters and caption
   let chapter = 0;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const start = CHAPTER_STARTS[i];
     const end = CHAPTER_STARTS[i + 1];
     const active = t >= start && t < end;
@@ -403,38 +1414,47 @@ function renderFilmAt(t, dt, nowSec) {
   }
   txt(filmCaption, CAPTIONS[chapter]);
 
-  // ---- 1. Slack and Linear ----
-  const slackOpen = within(t, 0.8, 2.45);
-  cls(el.slackIco, "is-active-int", slackOpen);
-  cls(el.ovSlack, "is-visible", slackOpen);
-  cls(el.slack, "is-visible", slackOpen);
-  cls(el.slackMsg, "is-hot", within(t, 1.45, 2.45));
-  cls(el.slackAdd, "is-hot", within(t, 1.95, 2.15));
-  cls(el.slackAdd, "is-done", t >= 2.15);
-  cls(el.slackTip, "is-visible", within(t, 1.95, 2.3));
+  // Hovers, open menus and dialogs, pages
+  const fxOn = new Map();
+  for (const f of FX) {
+    if (t >= f.s && t < f.e) {
+      if (!fxOn.has(f.node)) fxOn.set(f.node, new Set());
+      fxOn.get(f.node).add(f.name);
+    }
+  }
+  for (const [node, names] of FX_KEYS) {
+    for (const name of names) cls(node, name, fxOn.get(node)?.has(name) ?? false);
+  }
 
-  const linearOpen = within(t, 3.0, 4.8);
-  const started = t >= 4.05;
-  cls(el.linearIco, "is-active-int", linearOpen);
-  cls(el.ovLinear, "is-visible", linearOpen);
-  cls(el.linear, "is-visible", linearOpen);
-  cls(el.linIssue, "is-hot", within(t, 3.6, 4.8));
-  cls(el.linWork, "is-hot", within(t, 4.45, 4.8));
+  // ---- 1. Linear and Jira status, the model, the composer ----
+  const started = t >= B.linear + 2.95;
   cls(el.linStatus, "is-started", started);
   cls(el.linStatus, "c-prog", started);
   cls(el.linStatus, "c-todo", !started);
   txt(el.linStatusTxt, started ? "In progress" : "Todo");
   txt(el.tabTodo, started ? "2" : "3");
   txt(el.tabProg, started ? "2" : "1");
+  const jiraMoved = t >= B.jira + 3.6;
+  const jiraPill = q("jira-status-pill");
+  cls(jiraPill, "is-started", jiraMoved);
+  cls(jiraPill, "c-prog", jiraMoved);
+  cls(jiraPill, "c-todo", !jiraMoved);
+  txt(q("jira-status-txt"), jiraMoved ? "In Progress" : "To Do");
+  txt(q("jira-tab-todo-n"), jiraMoved ? "2" : "3");
+  txt(q("jira-tab-prog-n"), jiraMoved ? "2" : "1");
 
-  // Composer: Slack quote, Linear prefill, then typing, then send
-  const sent = t >= 6.05;
-  const quoteOn = t >= 2.45 && !sent;
+  const opus = t >= B.model + 2.85;
+  cls(el.pkOpusCheck, "is-on", opus);
+  cls(el.pkSonnetCheck, "is-on", !opus);
+  txt(el.modelLabel, opus ? "Opus 5.5" : "Sonnet 5.5");
+
+  const sent = t >= B.send + 2.4;
+  const quoteOn = t >= B.slack + 6.0 && !sent;
   cls(el.quote, "is-off", !quoteOn);
   entrance(el.quote, quoteOn);
   let draft = "";
-  if (t >= 4.85 && !sent) {
-    const typed = clamp((t - 5.15) / 0.7, 0, 1);
+  if (t >= B.linear + 5.6 && !sent) {
+    const typed = clamp((t - B.send - 0.1) / 1.2, 0, 1);
     draft = PREFILL + TYPED.slice(0, Math.floor(typed * TYPED.length));
   }
   txt(el.typed, draft);
@@ -442,62 +1462,75 @@ function renderFilmAt(t, dt, nowSec) {
   cls(el.composer, "is-focused", draft.length > 0 || quoteOn);
   cls(el.send, "is-ready", draft.length > 0);
 
-  // ---- 2. The turn: Ask first, the diff, the reply ----
+  // ---- 2. The turn: Ask first, the diff, the reply, the terminal ----
+  const allowed = t >= B.ask + 2.35;
   cls(el.user1, "is-folded", !sent);
   cls(el.tools1, "is-folded", !sent);
-  const working = t >= 6.05 && t < 12.2;
-  cls(el.tools1, "is-working", working && t < 8.0);
+  const working = sent && t < B.reply + 2.2;
+  cls(el.tools1, "is-working", sent && !allowed);
   txt(
     el.tools1Label,
-    t < 7.0
+    t < B.work + 1.0
       ? "Working"
-      : t < 10.4
+      : t < B.reply
         ? "Ran 2 commands, read 3 files"
         : "Ran 6 commands, read 4 files, edited 3 files",
   );
-  const asking = within(t, 7.0, 8.0);
-  const allowed = t >= 8.0;
-  cls(el.approval, "is-folded", !asking);
+  cls(el.approval, "is-folded", !(t >= B.work + 1.0 && !allowed));
   cls(el.receipt, "is-folded", !allowed);
-  cls(el.reply, "is-folded", t < 10.4);
+  cls(el.reply, "is-folded", t < B.reply);
   el.streamParts.forEach((part, i) => {
-    cls(part, "is-pending", t < 10.5 + i * 0.45);
+    cls(part, "is-pending", t < B.reply + 0.2 + i * 0.6);
   });
   cls(el.railActive, "is-on", sent);
 
-  // Diff streams into Changes after Allow
   DIFF_LINES.forEach(([line, full], i) => {
     if (!line) return;
-    const s = 8.3 + i * 0.5;
+    const s = B.diff + 0.2 + i * 0.9;
     if (t < s) {
       txt(line, "");
       cls(line, "is-blank", true);
       cls(line, "is-typing", false);
     } else {
-      const n = Math.max(1, Math.floor(clamp((t - s) / 0.42, 0, 1) * full.length));
+      const n = Math.max(1, Math.floor(clamp((t - s) / 0.7, 0, 1) * full.length));
       txt(line, full.slice(0, n));
       cls(line, "is-blank", false);
       cls(line, "is-typing", n < full.length);
     }
   });
 
-  // Sidebar: who's working right now
-  cls(el.rows.claude, "is-working", working);
-  cls(el.rows.codex, "is-working", within(t, 6.6, 10.6));
-  cls(el.rows.gemini, "is-working", within(t, 7.4, 11.6));
-  cls(el.rows.cursor, "is-working", within(t, 6.4, 13.4));
-  cls(el.rows.agy, "is-working", within(t, 8.2, 12.2));
-  txt(el.metaCodex, t >= 10.6 ? "now" : "2m");
-  txt(el.metaGemini, t >= 11.6 ? "now" : "4m");
-  txt(el.metaAgy, t >= 12.2 ? "now" : "6m");
+  const cmdN = Math.floor(clamp((t - B.term - 1.3) / 1.1, 0, 1) * TERM_CMD.length);
+  txt(el.termCmd, TERM_CMD.slice(0, cmdN));
+  cls(el.term, "is-ran", t >= B.term + 2.5);
+  el.termLines.forEach((line, i) => {
+    cls(line, "is-pending", t < B.term + 2.7 + i * 0.45);
+  });
 
-  // ---- 3. Cloud computer ----
-  const menuOpen = within(t, 14.15, 15.3);
-  const onCloud = t >= 15.2;
-  const waking = within(t, 15.2, 16.4);
-  cls(el.envBtn, "is-open", menuOpen);
-  cls(el.envMenu, "is-visible", menuOpen);
-  cls(el.envCloud, "is-hot", within(t, 14.85, 15.3));
+  // Sidebar: a thread runs while its agent is on a task (Claude Code also during this turn)
+  for (const key of AGENT_KEYS) {
+    const on = Boolean(awakeAt(key, t)) || (key === "claude" && working);
+    cls(row(key), "is-working", on);
+  }
+  txt(el.metaCodex, awakeAt("codex", t) ? "now" : "2m");
+  txt(el.metaGemini, awakeAt("gemini", t) ? "now" : "4m");
+  txt(el.metaAgy, awakeAt("agy", t) ? "now" : "6m");
+  txt(el.metaKiro, awakeAt("kiro", t) ? "now" : "8m");
+
+  // Rings on whatever an agent is working on (on a phone, only lane 0's agent shows)
+  const touchNow = new Map();
+  for (const w of TOUCHES) {
+    if (t >= w.s && t < w.e && (!narrow || w.lane === 0)) touchNow.set(w.node, w.key);
+  }
+  for (const node of TOUCH_NODES) {
+    const who = touchNow.get(node);
+    cls(node, "ag-touch", Boolean(who));
+    for (const key of AGENT_KEYS) cls(node, `ag-${key}`, who === key);
+  }
+
+  // ---- 3. Cloud computer: the whole app follows ----
+  const onCloud = t >= B.cloud + 3.15;
+  const waking = within(t, B.cloud + 3.15, B.cloud + 5.0);
+  const arrived = t >= B.cloud + 5.0;
   cls(el.envBtn, "is-cloud-on", onCloud);
   cls(el.envBtn, "is-waking", waking);
   txt(el.envLabel, onCloud ? "rig-cloud" : "MacBook Pro");
@@ -505,24 +1538,65 @@ function renderFilmAt(t, dt, nowSec) {
   cls(el.envCloudCheck, "is-on", onCloud);
   txt(el.macState, onCloud ? "Computer" : "In use");
   txt(el.cloudState, onCloud ? "In use" : "Cloud computer · wakes when you use it");
+  ["claude", "codex", "gemini", "cursor", "agy", "kiro", "local"].forEach((key, i) => {
+    const movedAt = B.cloud + 3.3 + i * 0.25;
+    cls(el.rows[key], "is-moving", within(t, B.cloud + 3.15, movedAt));
+    cls(el.rows[key], "is-cloud", t >= movedAt);
+  });
+  cls(el.sbComp, "is-cloud", onCloud);
+  cls(el.sbComp, "is-waking", waking);
+  txt(el.sbCompName, onCloud ? "rig-cloud" : "MacBook Pro");
+  txt(
+    el.sbCompNote,
+    waking ? "Moving 7 threads…" : arrived ? "7 threads · Mac asleep" : "7 threads",
+  );
+  cls(el.cloudNote, "is-folded", !onCloud);
+  cls(el.cloudNote, "is-waking", waking);
+  if (el.cloudNoteTxt) {
+    const note = arrived
+      ? "Moved to <b>rig-cloud</b> with 4 uncommitted files. Your Mac can sleep."
+      : "Moving this thread to <b>rig-cloud</b>…";
+    if (el.cloudNoteTxt.dataset.v !== note) {
+      el.cloudNoteTxt.dataset.v = note;
+      el.cloudNoteTxt.innerHTML = note;
+    }
+  }
+  cls(el.toolsCloud, "is-folded", t < B.cloud + 6.0);
+  cls(el.footEnv, "is-off", !arrived);
+  cls(el.chEnv, "is-off", !arrived);
+  txt(el.termCwd, arrived ? "/workspaces/payments-core" : "~/code/payments-core");
+  txt(
+    el.commitHint,
+    arrived
+      ? "Commits and pushes from rig-cloud, so your Mac can stay asleep."
+      : "Commit only here, or use Ship below to push and open a pull request.",
+  );
 
-  // ---- 4. Commit and ship ----
-  const committed = t >= 18.75;
-  const shipped = t >= 20.15;
-  const checksDone = t >= 21.7;
-  const fileCount = t < 8.3 ? 2 : t < 9.6 ? 3 : 4;
+  // ---- 4. Review, commit, ship, GitHub ----
+  const claimOpen = t >= B.review + 1.35;
+  const committed = t >= B.commit + 1.15;
+  const shipped = t >= B.ship + 3.4;
+  const checksDone = t >= B.github + 2.0;
+  const fileCount = t < B.diff + 2.0 ? 2 : t < B.diff + 3.0 ? 3 : 4;
   const badge = committed ? "" : String(fileCount);
   txt(el.badge, badge);
   cls(el.badge, "is-off", !badge);
   entrance(el.badge, fileCount >= 3 && !committed, "is-bump");
-  cls(el.fileTest, "is-gone", t < 9.0 || committed);
-  cls(el.fileSql, "is-gone", t < 9.6 || committed);
+  cls(el.fileTest, "is-gone", t < B.diff + 2.0 || committed);
+  cls(el.fileSql, "is-gone", t < B.diff + 3.0 || committed);
   cls(el.fileStripe, "is-gone", committed);
-  cls(el.diff, "is-gone", committed);
+  cls(el.fileStripe, "is-shut", claimOpen);
+  cls(el.diff, "is-gone", committed || claimOpen);
   cls(el.fileClaim, "is-gone", committed);
+  cls(el.fileClaim, "is-open-now", claimOpen);
+  cls(el.claimDiff, "is-gone", !claimOpen || committed);
   cls(el.chEmpty, "is-shown", committed);
   cls(el.commit, "is-committed", committed);
-  txt(el.commitLbl, committed ? "Committed 9c4e10b" : `Commit all ${fileCount} files`);
+  const where = arrived ? " on rig-cloud" : "";
+  txt(
+    el.commitLbl,
+    committed ? `Committed 9c4e10b${where}` : `Commit all ${fileCount} files${where}`,
+  );
   cls(el.ahead, "is-off", !committed || shipped);
   if (el.mergeLbl) {
     const want = committed ? "1 commit to merge into " : "Nothing to merge into ";
@@ -535,19 +1609,23 @@ function renderFilmAt(t, dt, nowSec) {
   cls(el.pr?.querySelector(".ra-pr-checks"), "is-pending", shipped && !checksDone);
   txt(el.prChecks, checksDone ? "3 passed" : "Checks running");
   cls(el.footPr, "is-off", !shipped);
-  cls(el.ghIco, "is-active-int", within(t, 20.15, 22.6));
-
-  // Toasts (sonner)
-  const toast = within(t, 15.6, 17.6)
-    ? "Moved this thread to rig-cloud. Your Mac can sleep."
-    : within(t, 20.4, 22.6)
-      ? "Opened pull request #419"
-      : "";
+  txt(
+    skillsScopeLabel,
+    within(t, B.skills + 4.5, pageEnd("skills")) ? "payments-core only" : "All projects",
+  );
+  const pq = q("palette-query");
+  txt(pq, "ship".slice(0, Math.floor(clamp((t - B.palette - 1.0) / 0.6, 0, 1) * 4))); // Toasts (sonner): the newest one that's up
+  let toast = "";
+  for (const w of TOASTS) if (t >= w.s && t < w.e) toast = w.text;
   cls(el.toast, "is-visible", Boolean(toast));
   if (toast) txt(el.toastTxt, toast);
 
-  // Narrow layout: Changes slides over the thread while the diff lands and for commit + ship.
-  cls(stage, "show-changes", narrow && (within(t, 8.3, 10.4) || t >= 18.2));
+  // Narrow layout: Changes slides over the thread while the diff lands and for review + commit.
+  cls(
+    stage,
+    "show-changes",
+    narrow && (within(t, B.diff, B.reply) || within(t, B.review, B.palette)),
+  );
 
   // Keep the newest message in view, like the thread's own scroll.
   if (el.col && el.stream) {
@@ -581,18 +1659,18 @@ function renderFilmAt(t, dt, nowSec) {
     }
     const local = t - win.s;
     cls(pill, "is-chatting", true);
-    if (local < 0.18) {
+    if (local < 0.25) {
       cls(pill, "is-placeholder", true);
       txt(chatSpan, "…");
     } else {
       cls(pill, "is-placeholder", false);
-      const typeDur = Math.min(0.65, (win.e - win.s) * 0.45);
-      const n = clamp(Math.ceil(((local - 0.18) / typeDur) * win.text.length), 1, win.text.length);
+      const typeDur = Math.min(0.9, (win.e - win.s) * 0.4);
+      const n = clamp(Math.ceil(((local - 0.25) / typeDur) * win.text.length), 1, win.text.length);
       txt(chatSpan, win.text.slice(0, n));
     }
   }
 
-  // ---- Cursor positions, tilt and right-edge flip ----
+  // ---- Cursor positions, tilt, right-edge flip, and agents coming and going ----
   if (rigWindow) {
     const winW = rigWindow.offsetWidth || 1440;
     const winH = rigWindow.offsetHeight || 880;
@@ -600,12 +1678,17 @@ function renderFilmAt(t, dt, nowSec) {
     for (const key of Object.keys(cursorEls)) {
       const actor = cursorEls[key];
       const base = sampleTrack(TRACKS[key], t);
-      const x = base.x + Math.sin(nowSec * 1.5 + idx * 2.1) * 0.0016;
-      const y = base.y + Math.cos(nowSec * 1.2 + idx * 1.7) * 0.0016;
+      const wob = key === "you" ? 0.0016 : 0.003;
+      const x = base.x + Math.sin(nowSec * 1.5 + idx * 2.1) * wob;
+      const y = base.y + Math.cos(nowSec * 1.2 + idx * 1.7) * wob;
       const vx = (x - actor.prevX) / Math.max(dt, 0.012);
       actor.prevX = x;
       const tilt = clamp(vx * 8.5, -7.5, 7.5);
       if (actor.el) {
+        if (key !== "you") {
+          const awake = awakeAt(key, t);
+          cls(actor.el, "is-away", !awake || (narrow && awake.lane !== 0));
+        }
         actor.el.style.transform = `translate3d(${(x * winW).toFixed(1)}px, ${(y * winH).toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`;
         cls(actor.el, "is-right-edge", x > 0.8);
         const cs = clickState.get(key);
@@ -624,7 +1707,7 @@ const urlStart = Number.parseFloat(urlParams.get("t") || "");
 let playhead = Number.isFinite(urlStart)
   ? clamp(urlStart, 0, FILM_DURATION - 0.05)
   : reduceMotion
-    ? 11.9
+    ? B.term + 4.0
     : 0.0;
 // ?t=12&pause opens the demo paused at that moment.
 let isPlaying = !reduceMotion && !urlParams.has("pause");
@@ -653,13 +1736,18 @@ for (const btn of chapterBtns) {
 
 // Clicking something in the window jumps to that moment.
 const JUMPS = [
-  [el.slackIco, 0.6],
-  [el.linearIco, 2.8],
-  [el.allow, 7.4],
-  [el.envBtn, 13.9],
-  [el.commit, 18.4],
-  [el.ship, 19.8],
-  [el.ghIco, 20.2],
+  [el.slackIco, B.slack + 0.4],
+  [el.linearIco, B.linear + 0.3],
+  [el.jiraIco, B.jira + 0.4],
+  [el.modelBtn, B.model + 0.4],
+  [el.allow, B.ask],
+  [el.termBtn, B.term + 0.4],
+  [el.envBtn, B.cloud + 0.5],
+  [el.fileClaim, B.review + 0.6],
+  [el.commit, B.commit + 0.4],
+  [el.ship, B.palette],
+  [el.ghIco, B.github + 0.6],
+  ...PAGES.map((name) => [el.nav[name], B[name] + 0.3]),
 ];
 for (const [node, time] of JUMPS) {
   node?.addEventListener("click", () => {
