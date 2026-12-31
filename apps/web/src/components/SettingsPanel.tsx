@@ -41,7 +41,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { SecretsSettings } from "./SecretsSettings";
 
 const REPORT_URL = "https://github.com/github-bishwajeet/rigcode/issues/new/choose";
-const SUPPORT_MAIL = "mailto:bishwajeetk003@gmail.com";
+const SUPPORT_MAIL = "mailto:support@jeetstack.com";
 const PRIVACY_URL = "https://rig.jeetstack.com/privacy";
 const TERMS_URL = "https://rig.jeetstack.com/terms";
 
