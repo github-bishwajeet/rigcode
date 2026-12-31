@@ -11,7 +11,8 @@ contextBridge.exposeInMainWorld("rigDesktop", {
   /** Starts the system's own dictation into the focused text field (macOS Dictation, Win+H). */
   dictate: (): Promise<boolean> => ipcRenderer.invoke("rig:dictate"),
   /** The Glass style: system glass behind this window (src/main.ts, rig:glass). */
-  glass: (on: boolean): Promise<boolean> => ipcRenderer.invoke("rig:glass", on),
+  glass: (on: boolean, scheme?: "dark" | "light" | "system"): Promise<boolean> =>
+    ipcRenderer.invoke("rig:glass", on, scheme),
   /** Where this computer is, from the system's location service (src/location.ts). */
   location: (): Promise<unknown> => ipcRenderer.invoke("rig:location"),
   /** Open https URLs in the system browser (Clerk Account Portal, docs, etc.). */

@@ -17,7 +17,16 @@ import {
   crashPlatform,
   scrubStack,
 } from "@rigcode/contracts/crash";
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  powerMonitor,
+  shell,
+} from "electron";
 import { locate } from "./location";
 import { install, Runtime, type RuntimeState, readSpec } from "./runtime";
 import { loadShellEnv } from "./shell-env";
@@ -668,9 +677,14 @@ if (!app.requestSingleInstanceLock()) {
   // field the page just focused. Nothing is recorded or sent by Rig itself.
   ipcMain.handle("rig:dictate", () => startSystemDictation());
   ipcMain.handle("rig:location", () => locate());
-  ipcMain.handle("rig:glass", (e, on: unknown) => {
+  ipcMain.handle("rig:glass", (e, on: unknown, scheme: unknown) => {
     const w = BrowserWindow.fromWebContents(e.sender);
-    return w && !writer.owns(w) ? setGlass(w, on === true) : false;
+    if (!w || writer.owns(w)) return false;
+    // The system glass is drawn light or dark by macOS / Windows, so it must match Rig's theme,
+    // not the system's: a dark Rig over light glass looks grey and washed out.
+    nativeTheme.themeSource =
+      on === true && (scheme === "dark" || scheme === "light") ? scheme : "system";
+    return setGlass(w, on === true);
   });
 
   ipcMain.handle("rig:open-external", (_e, url: unknown) => {

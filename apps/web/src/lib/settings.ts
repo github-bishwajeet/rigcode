@@ -1,7 +1,6 @@
 import type { ApprovalMode, ProviderId } from "@rigcode/contracts";
 import { create } from "zustand";
 import { desktop } from "./desktop";
-import { installLens } from "./glass-lens";
 import { mobile, native, nativeDark, onNative } from "./native";
 
 export type Theme = "dark" | "light" | "system";
@@ -108,7 +107,10 @@ onNative((event, data) => {
   applyTheme();
 });
 useSettings.subscribe((s, prev) => {
-  if (s.theme !== prev.theme) applyTheme();
+  if (s.theme !== prev.theme) {
+    applyTheme();
+    applyLook();
+  }
   if (s.look !== prev.look) applyLook();
   if (s.compact !== prev.compact || s.highContrast !== prev.highContrast || s.focus !== prev.focus)
     applyModes();
@@ -121,7 +123,6 @@ function applyLook() {
   const root = document.documentElement;
   root.classList.toggle("look-airy", look === "airy");
   root.classList.toggle("look-glass", look === "glass");
-  if (look === "glass") installLens();
   // Desktop: real system glass behind the window, unless the user asked for less transparency.
   const native = look === "glass" && !reduceTransparency?.matches;
   const ask = desktop?.glass;
@@ -129,7 +130,7 @@ function applyLook() {
     root.classList.remove("glass-native");
     return;
   }
-  void ask(native)
+  void ask(native, settings().theme)
     .then((on) => root.classList.toggle("glass-native", on && settings().look === "glass"))
     .catch(() => root.classList.remove("glass-native"));
 }

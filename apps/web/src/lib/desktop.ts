@@ -36,7 +36,8 @@ type RigDesktop = {
   /** macOS Dictation / Windows voice typing into the focused field; missing before 0.6.91. */
   dictate?: () => Promise<boolean>;
   /** Turns the window's system glass (macOS vibrancy, Windows 11 acrylic) on or off; true if on. */
-  glass?: (on: boolean) => Promise<boolean>;
+  /** `scheme`: the theme Rig chose, so the system glass is drawn to match it. */
+  glass?: (on: boolean, scheme?: "dark" | "light" | "system") => Promise<boolean>;
   /** Where this computer is, from the system's location service. Older desktop apps lack it. */
   location?: () => Promise<
     { lat: number; lon: number; accuracy: number } | { error: string; message: string }
