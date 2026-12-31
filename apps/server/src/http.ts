@@ -1,7 +1,7 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -16,13 +16,15 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { loadAccount } from "./account.js";
-import { clerkJwtMatchesLinkedAccount } from "./clerk-auth.js";
+import { agentKeyScope, insideRoot, realPath } from "./agent-key.js";
 import { APP_ID, dataDir, VERSION } from "./config.js";
 import { attachmentFile, resolveLocalMedia } from "./files.js";
 import { githubRemote } from "./github.js";
-import { AGENT_KEY, githubApp } from "./github-app.js";
+import { githubApp } from "./github-app.js";
+import { LanConnection } from "./lan-host.js";
+import { LOCAL_KEY } from "./local-key.js";
 import { type Orchestrator, UserError } from "./orchestrator.js";
-import { loadPairing } from "./pairing.js";
+import { lanSecrets, loadPairing } from "./pairing.js";
 import type { Store } from "./store.js";
 
 const WEB_DIST =
@@ -33,21 +35,26 @@ let ownPort = 0;
 export function setOwnPort(port: number) {
   ownPort = port;
 }
-/** The Vite dev server (`bun dev`), when Rig isn't serving its own page. */
-const DEV_PORTS = process.env.RIG_SERVE_WEB === "1" ? [] : [5173];
+/**
+ * The Vite dev server's port, trusted only when the server was started by `bun dev` (which sets
+ * RIG_DEV=1): otherwise anything listening on 5173 could pass for Rig's page.
+ */
+const devPorts = () =>
+  process.env.RIG_DEV === "1" && process.env.RIG_SERVE_WEB !== "1" ? [5173] : [];
 
 /**
  * Only Rig's own page may connect: a loopback origin on Rig's port (or the dev server's). Any
  * other origin, including other local ports (an untrusted repo's dev server), is refused.
  */
 export function isAllowedOrigin(origin: string | undefined, port = ownPort): boolean {
-  if (!origin) return true; // non-browser clients (CLI, tests, React Native); see fromAnotherSite
+  // Non-browser clients (tools, tests); they still need the local key (authorizeClient).
+  if (!origin) return true;
   try {
     const u = new URL(origin);
     const p = Number(u.port || (u.protocol === "https:" ? 443 : 80));
     const loopback =
       u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-    return loopback && u.protocol === "http:" && (p === port || DEV_PORTS.includes(p) || !port);
+    return loopback && u.protocol === "http:" && (p === port || devPorts().includes(p) || !port);
   } catch {
     return false;
   }
@@ -131,33 +138,41 @@ export function sameSecret(a: string, b: string): boolean {
   return timingSafeEqual(x, y) && a.length === b.length;
 }
 
+/** How a client got in: this computer's window, a paired phone on the Wi‑Fi, or the relay. */
+export type ClientKind = "local" | "lan" | "relay";
+
+/** The local key a request carries (see local-key.ts). */
+function presentedLocalKey(c: Context): string {
+  return c.req.header("x-rig-local-key") ?? c.req.query("key") ?? "";
+}
+
 /**
- * This machine's own desktop/web app (a loopback connection, to a loopback host, from an allowed
- * origin) needs no token. Everything else, including LAN requests that claim a loopback Host,
- * must present the pairing token or a Clerk JWT for the linked account.
+ * Only this computer's own window may use `/ws` and the `/__rig/*` routes: a loopback connection,
+ * to a loopback host, from an allowed origin, carrying this launch's local key (local-key.ts).
+ * Being on loopback isn't enough: any program on this computer can connect there.
+ *
+ * Phones never come here: on the Wi‑Fi they use the end-to-end encrypted `/lan` socket (the old
+ * `/ws?token=` and `?clerkJwt=` sign-ins sent their secret in clear and are refused), and away
+ * from it the relay.
  */
 export async function authorizeClient(c: Context): Promise<Response | null> {
   const address = remoteAddress(c);
   const origin = c.req.header("origin");
-  if (isLoopbackAddress(address) && isLoopbackHost(requestHost(c))) {
-    if (!isAllowedOrigin(origin)) return c.text("Forbidden origin", 403);
-    if (!origin && fromAnotherSite(c)) return c.text("Forbidden", 403);
-    return null;
+  if (!isLoopbackAddress(address) || !isLoopbackHost(requestHost(c))) {
+    return c.text(
+      "This Rig only accepts encrypted connections from phones. Update Rig on your phone and pair it again (Settings → Mobile on your computer).",
+      403,
+    );
   }
-  const pairing = loadPairing();
-  if (!pairing.enabled) return c.text("Mobile pairing is off", 403);
-  if (isLockedOut(address)) return c.text("Too many attempts. Try again in a few minutes.", 429);
-  const token =
-    c.req.query("token") ??
-    c.req.query("clerkJwt") ??
-    c.req.header("x-rig-token") ??
-    c.req.header("authorization")?.replace(/^Bearer\s+/i, "") ??
-    "";
-  if (token && sameSecret(token, pairing.token)) return null;
-  // Only something shaped like a JWT is worth verifying.
-  if (token.split(".").length === 3 && (await clerkJwtMatchesLinkedAccount(token))) return null;
-  recordFailure(address);
-  return c.text("Unauthorized", 401);
+  if (!isAllowedOrigin(origin)) return c.text("Forbidden origin", 403);
+  if (!origin && fromAnotherSite(c)) return c.text("Forbidden", 403);
+  if (!sameSecret(presentedLocalKey(c), LOCAL_KEY)) return c.text("Unauthorized", 401);
+  return null;
+}
+
+/** What `/__rig/discover` shows of the linked account: a salted hash, never the id itself. */
+export function accountHash(salt: string, userId: string): string {
+  return createHash("sha256").update(`${salt}:${userId}`).digest("hex");
 }
 
 /** A simple per-minute allowance, so a runaway or hijacked agent can't pull tokens in a loop. */
@@ -177,11 +192,11 @@ export class Budget {
 
 const tokenBudget = new Budget(30);
 
-/** Whether `cwd` is inside one of Rig's projects or its worktrees folder. */
+/** Whether `cwd` (resolved through symlinks) is inside one of Rig's projects or its worktrees folder. */
 export function isRigFolder(cwd: string, projects: { path: string }[]): boolean {
-  const at = resolve(cwd);
+  const at = realPath(cwd);
   const within = (dir: string) => {
-    const d = resolve(dir);
+    const d = realPath(dir);
     return at === d || at.startsWith(d.endsWith(sep) ? d : d + sep);
   };
   return projects.some((p) => within(p.path)) || within(join(dataDir(), "worktrees"));
@@ -198,14 +213,19 @@ export function createHttpApp(opts: {
 }) {
   const app = new Hono();
   const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
-  const clients = new Set<{ send(data: string): void }>();
+  type Peer = { send(data: string): void; close?(): void };
+  const clients = new Set<Peer>();
+  const kinds = new Map<Peer, ClientKind>();
 
   /**
-   * One connected app: gets the snapshot, then its commands are answered. Used for WebSockets
-   * here and for phones coming in through the relay (relay-host.ts).
+   * One connected app: gets the snapshot, then its commands are answered. Used for the window's
+   * WebSocket and phones' encrypted LAN sockets here, and for phones coming in through the relay
+   * (relay-host.ts). `kind` is how it got in; only "local" is this computer's own window.
    */
-  const attachClient = (peer: { send(data: string): void }, local = false) => {
+  const attachClient = (peer: Peer, kind: ClientKind = "relay") => {
+    const local = kind === "local";
     clients.add(peer);
+    kinds.set(peer, kind);
     opts.onClients?.(clients.size);
     const snapshot: ServerMessage = {
       type: "snapshot",
@@ -231,7 +251,9 @@ export function createHttpApp(opts: {
             );
           }
           id = parsed.data.id;
-          const result = await opts.getOrchestrator().handle(parsed.data.command, { local });
+          const result = await opts
+            .getOrchestrator()
+            .handle(parsed.data.command, { local, via: kind });
           peer.send(JSON.stringify({ type: "ack", id, ok: true, result } satisfies ServerMessage));
         } catch (err) {
           if (!(err instanceof UserError)) console.error("[rig] command failed:", err);
@@ -243,10 +265,30 @@ export function createHttpApp(opts: {
         }
       },
       close() {
-        clients.delete(peer);
+        if (!clients.delete(peer)) return;
+        kinds.delete(peer);
         opts.onClients?.(clients.size);
       },
     };
+  };
+
+  /**
+   * Drops every phone and browser (on the Wi‑Fi and through the relay), keeping this computer's
+   * own windows: after "New code" or signing out, nothing already connected may stay on.
+   */
+  const disconnectRemote = () => {
+    let n = 0;
+    for (const [peer, kind] of [...kinds]) {
+      if (kind === "local") continue;
+      clients.delete(peer);
+      kinds.delete(peer);
+      n++;
+      try {
+        peer.close?.();
+      } catch {}
+    }
+    if (n) opts.onClients?.(clients.size);
+    return n;
   };
   const sessions = new WeakMap<WSContext, ReturnType<typeof attachClient>>();
 
@@ -263,18 +305,23 @@ export function createHttpApp(opts: {
       pairingEnabled: opts.info.pairingEnabled ?? false,
     }),
   );
-  /** Unauthenticated LAN probe for same-account mobile discovery. */
+  /**
+   * Unauthenticated LAN probe: lets a phone find this computer on the Wi‑Fi. Anyone there can
+   * ask, so the account isn't named: a phone signed into the same account can check a salted hash
+   * of its own user id against `accountMatch` (a fresh salt each time, so it can't be tracked).
+   */
   app.get("/__rig/discover", (c) => {
     const account = loadAccount();
     const pairing = loadPairing();
+    const salt = randomBytes(16).toString("hex");
     return c.json({
       app: APP_ID,
       version: VERSION,
       port: opts.info.port ?? (Number((c.req.header("host") ?? "").split(":")[1]) || 4580),
       name: hostname(),
-      // Phones match this to their own account. The email isn't sent: anyone on the Wi-Fi can ask.
-      accountUserId: account?.userId ?? null,
+      accountUserId: null,
       accountEmail: null,
+      accountMatch: account?.userId ? { salt, hash: accountHash(salt, account.userId) } : null,
       pairingEnabled: pairing.enabled,
     });
   });
@@ -286,7 +333,8 @@ export function createHttpApp(opts: {
     // Only agents on this computer, with this launch's key, a few times a minute.
     const from = remoteAddress(c);
     if (!isLoopbackAddress(from)) return c.text("", 403);
-    if (!sameSecret(c.req.header("x-rig-agent-key") ?? "", AGENT_KEY)) return c.text("", 403);
+    const scope = agentKeyScope(c.req.header("x-rig-agent-key") ?? "");
+    if (!scope) return c.text("", 403);
     if (!tokenBudget.take()) return c.text("", 429);
     const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
     const named = String(form.repo ?? "")
@@ -300,7 +348,12 @@ export function createHttpApp(opts: {
           .catch(() => null)
       : null;
     // …and only in a folder Rig works in: a project or one of its worktrees.
-    const known = cwd !== "" && isRigFolder(cwd, opts.store.listProjects());
+    // …and, for an agent started in a project or worktree, only inside that one: an agent can't
+    // name another Rig project's folder to act there as the bot.
+    const known =
+      cwd !== "" &&
+      isRigFolder(cwd, opts.store.listProjects()) &&
+      (scope.root === null || insideRoot(cwd, scope.root));
     const repo = known && here && (!named || named === here.toLowerCase()) ? here : null;
     const token = repo ? await githubApp.botToken(repo).catch(() => null) : null;
     console.log(
@@ -311,7 +364,9 @@ export function createHttpApp(opts: {
   app.get("/__rig/server", async (c) => {
     const denied = await authorizeClient(c);
     if (denied) return denied;
-    return c.json({ wsUrl: `ws://${c.req.header("host")}/ws` });
+    return c.json({ wsUrl: `ws://${c.req.header("host")}/ws` }, 200, {
+      "cache-control": "no-store",
+    });
   });
 
   // Images sent in messages. Ids are random, and only Rig's own file names are accepted.
@@ -359,12 +414,14 @@ export function createHttpApp(opts: {
 
   app.get(
     "/ws",
-    upgradeWebSocket((c) => {
-      // Authorized above; loopback to a loopback host is this computer's own window.
-      const local = isLoopbackAddress(remoteAddress(c)) && isLoopbackHost(requestHost(c));
+    upgradeWebSocket(() => {
+      // Authorized above: only this computer's own window gets this far.
       return {
         onOpen(_evt, ws) {
-          sessions.set(ws, attachClient({ send: (data) => ws.send(data) }, local));
+          sessions.set(
+            ws,
+            attachClient({ send: (data) => ws.send(data), close: () => ws.close() }, "local"),
+          );
         },
         async onMessage(evt, ws) {
           await sessions.get(ws)?.message(String(evt.data));
@@ -377,6 +434,44 @@ export function createHttpApp(opts: {
     }),
   );
 
+  /** Phones on the Wi‑Fi: end-to-end encrypted, keyed by the pairing secret (lan-host.ts). */
+  const lanConnections = new WeakMap<WSContext, LanConnection>();
+  app.use("/lan", async (c, next) => {
+    const address = remoteAddress(c);
+    if (!loadPairing().enabled) return c.text("Mobile pairing is off", 403);
+    if (isLockedOut(address)) return c.text("Too many attempts. Try again in a few minutes.", 429);
+    await next();
+  });
+  app.get(
+    "/lan",
+    upgradeWebSocket((c) => {
+      const address = remoteAddress(c);
+      return {
+        onOpen(_evt, ws) {
+          lanConnections.set(
+            ws,
+            new LanConnection(
+              { send: (data) => ws.send(data as Uint8Array<ArrayBuffer>), close: () => ws.close() },
+              lanSecrets(),
+              (send) => attachClient({ send, close: () => ws.close() }, "lan"),
+              () => recordFailure(address),
+            ),
+          );
+        },
+        onMessage(evt, ws) {
+          const data = evt.data;
+          lanConnections
+            .get(ws)
+            ?.receive(typeof data === "string" ? data : new Uint8Array(data as ArrayBuffer));
+        },
+        onClose(_evt, ws) {
+          lanConnections.get(ws)?.close();
+          lanConnections.delete(ws);
+        },
+      };
+    }),
+  );
+
   if (opts.serveWeb) {
     if (!existsSync(WEB_DIST))
       throw new Error(`Web build not found at ${WEB_DIST}. Run \`bun run build\` first.`);
@@ -384,5 +479,5 @@ export function createHttpApp(opts: {
     app.get("*", serveStatic({ path: `${WEB_DIST}/index.html` }));
   }
 
-  return { app, injectWebSocket, broadcast, attachClient };
+  return { app, injectWebSocket, broadcast, attachClient, disconnectRemote };
 }

@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 
 /** Opens `path` in the system file manager (Finder on macOS). */
-export function revealInFileManager(path: string): Promise<void> {
-  if (!existsSync(path)) {
+export function revealInFileManager(raw: string): Promise<void> {
+  // Always an absolute path, so nothing a caller sends ("-a", "--args …") reads as an option.
+  const path = resolve(raw);
+  if (!isAbsolute(path) || !existsSync(path)) {
     return Promise.reject(new Error(`Folder not found: ${path}`));
   }
   // macOS: -R selects the item in Finder (works for files and folders).

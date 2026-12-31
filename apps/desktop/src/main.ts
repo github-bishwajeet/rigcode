@@ -450,16 +450,20 @@ function startServer(env: NodeJS.ProcessEnv): Promise<number> {
     };
     child.stdout?.on("data", onOutput);
     child.stderr?.on("data", onOutput);
-    child.on("message", (msg: { type: string; port?: number; message?: string }) => {
-      writer.onServerMessage(msg);
-      if (msg.type === "ready" && msg.port && !settled) {
-        settled = true;
-        resolve(msg.port);
-      } else if (msg.type === "fatal" && !settled) {
-        settled = true;
-        reject(new Error(msg.message ?? "Rig server failed to start"));
-      }
-    });
+    child.on(
+      "message",
+      (msg: { type: string; port?: number; message?: string; localKey?: string }) => {
+        writer.onServerMessage(msg);
+        if (msg.type === "ready" && msg.port && !settled) {
+          settled = true;
+          localKey = msg.localKey ?? null;
+          resolve(msg.port);
+        } else if (msg.type === "fatal" && !settled) {
+          settled = true;
+          reject(new Error(msg.message ?? "Rig server failed to start"));
+        }
+      },
+    );
     child.on("exit", (code, signal) => {
       server = null;
       log(`server exited (code ${code}, signal ${signal})`);
@@ -503,6 +507,8 @@ async function onServerCrash(env: NodeJS.ProcessEnv) {
 }
 
 let serverUrl: string | null = null;
+/** The server's per-launch key for this computer's own windows (from its "ready" message). */
+let localKey: string | null = null;
 let pendingClerkDeepLink: string | null = null;
 
 async function boot(env: NodeJS.ProcessEnv) {
@@ -649,6 +655,10 @@ if (!app.requestSingleInstanceLock()) {
     win?.focus();
   });
 
+  // The key Rig's own pages show the server (apps/server/src/local-key.ts); never to other pages.
+  ipcMain.handle("rig:local-key", (e) =>
+    e.senderFrame && isRigOrigin(e.senderFrame.url) ? localKey : null,
+  );
   ipcMain.handle("rig:pick-folder", async () => {
     const opts = {
       title: "Choose a project folder",

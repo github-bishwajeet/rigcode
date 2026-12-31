@@ -4,6 +4,7 @@
  * Everything is public and keyless; answers are cached for a few minutes so the page and the
  * sidebar's alert dot can ask often without hammering anyone.
  */
+import { lookup } from "node:dns/promises";
 import type {
   NewsItem,
   NewsResult,
@@ -16,9 +17,15 @@ const TTL = 5 * 60_000;
 const UA = "Rig (https://github.com/github-bishwajeet/rigcode)";
 
 let fetcher: typeof fetch = (...a) => globalThis.fetch(...a);
-/** Tests swap the network out. */
-export function setNewsFetch(f: typeof fetch) {
+/** The addresses a host name has (for the share-picture fetches, which go to any site). */
+type HostLookup = (host: string) => Promise<string[]>;
+const dnsLookup: HostLookup = async (host) =>
+  (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+let hostLookup: HostLookup = dnsLookup;
+/** Tests swap the network out (and with it name lookups, unless they pass their own). */
+export function setNewsFetch(f: typeof fetch, lookupHost?: HostLookup) {
   fetcher = f;
+  hostLookup = lookupHost ?? (async () => ["93.184.215.14"]);
   platformCache.clear();
   feedCache = null;
   pictures.clear();
@@ -125,17 +132,80 @@ export function pageImage(html: string, base: string): string | null {
 /** Share pictures of linked pages, by page address, for a day. */
 const pictures = new Map<string, { at: number; image: string | null }>();
 
+/**
+ * Whether an address is on this computer or a private network (loopback, RFC 1918, CGNAT,
+ * link-local, unique-local, multicast…). Share pictures come from any headline's site, so a
+ * headline must not be able to make Rig fetch from the router or a service on this computer.
+ * Exported for tests.
+ */
+export function isPrivateAddress(ip: string): boolean {
+  const v4 = (ip.startsWith("::ffff:") ? ip.slice(7) : ip).split(".").map(Number);
+  if (v4.length === 4 && v4.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    const [a, b] = v4 as [number, number, number, number];
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0 && v4[2] === 0) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      a >= 224
+    );
+  }
+  const h = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h.includes(":")) return true; // not an address at all: don't trust it
+  return (
+    h === "::" ||
+    h === "::1" ||
+    /^f[cd]/.test(h) || // fc00::/7 unique local
+    /^fe[89ab]/.test(h) || // fe80::/10 link-local
+    /^ff/.test(h) || // multicast
+    /^::ffff:/.test(h) // mapped forms not caught above
+  );
+}
+
+/** An https page on the public internet (checked again at every redirect). */
+async function publicHttps(url: string): Promise<boolean> {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" || !publicUrl(url)) return false;
+  const addrs = await hostLookup(u.hostname).catch(() => [] as string[]);
+  return addrs.length > 0 && !addrs.some(isPrivateAddress);
+}
+
+const MAX_REDIRECTS = 3;
+
 async function fetchPageImage(url: string): Promise<string | null> {
   const hit = pictures.get(url);
   if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.image;
   let image: string | null = null;
   try {
-    const res = await fetcher(url, {
-      headers: { "User-Agent": UA, Accept: "text/html" },
-      signal: AbortSignal.timeout(6_000),
-      redirect: "follow",
-    });
-    if (res.ok && /html/i.test(res.headers.get("content-type") ?? "") && res.body) {
+    // Redirects are followed by hand, so each hop is checked like the first.
+    let at = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (!(await publicHttps(at))) break;
+      const r = await fetcher(at, {
+        headers: { "User-Agent": UA, Accept: "text/html" },
+        signal: AbortSignal.timeout(6_000),
+        redirect: "manual",
+      });
+      const next = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!next) {
+        res = r;
+        break;
+      }
+      void r.body?.cancel().catch(() => {});
+      at = new URL(next, at).toString();
+    }
+    if (res?.ok && /html/i.test(res.headers.get("content-type") ?? "") && res.body) {
       // The share picture is in the <head>: read the start of the page only.
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -147,7 +217,7 @@ async function fetchPageImage(url: string): Promise<string | null> {
         if (/<\/head>/i.test(html)) break;
       }
       void reader.cancel().catch(() => {});
-      image = pageImage(html, res.url || url);
+      image = pageImage(html, res.url || at);
     }
   } catch {
     /* no picture */

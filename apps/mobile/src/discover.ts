@@ -1,3 +1,4 @@
+import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
 import type { DiscoverInfo } from "./types";
 
@@ -48,6 +49,23 @@ async function probe(host: string, port: number): Promise<DiscoverInfo | null> {
 }
 
 /**
+ * Whether a computer on the Wi‑Fi is signed into this account. Rig 1.5 and later don't name the
+ * account to anyone who asks: they send a salted hash of it, which only a phone that knows the id
+ * can check (older ones sent the id itself).
+ */
+async function sameAccount(info: DiscoverInfo, accountUserId: string): Promise<boolean> {
+  if (info.accountMatch?.salt && info.accountMatch.hash) {
+    const hash = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      `${info.accountMatch.salt}:${accountUserId}`,
+      { encoding: Crypto.CryptoEncoding.HEX },
+    ).catch(() => "");
+    return !!hash && hash.toLowerCase() === info.accountMatch.hash.toLowerCase();
+  }
+  return !!info.accountUserId && info.accountUserId === accountUserId;
+}
+
+/**
  * Scan the local /24 for a Rig desktop linked to `accountUserId`.
  * Returns the first match (host + discover payload).
  */
@@ -75,7 +93,7 @@ export async function findDesktopForAccount(
       for (let j = 0; j < results.length; j++) {
         const info = results[j];
         if (!info?.pairingEnabled) continue;
-        if (info.accountUserId && info.accountUserId === accountUserId) {
+        if (await sameAccount(info, accountUserId)) {
           opts?.onProgress?.(`Found ${info.name}`);
           return { host: slice[j]!, info };
         }

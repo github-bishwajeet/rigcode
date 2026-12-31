@@ -4,6 +4,9 @@
  * so it uses whatever `glab auth login` set up (gitlab.com or a self-hosted instance).
  */
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type {
   GitHubBranchDeleteResult,
   GitHubMergeMethod,
@@ -54,12 +57,58 @@ export type GitLabDeps = { run?: Runner; glab?: string | null };
 
 type Ctx = { run: Runner; glab: string; cwd: string; host: string; id: string; repo: GitHubRepo };
 
+/**
+ * gitlab.com, a host named in GITLAB_HOST or RIG_GITLAB_HOSTS, or one in glab's own config
+ * (`glab auth login --hostname …` adds it there). Read from the file, not with `glab auth
+ * status`: that would itself call the host with whatever token glab has. Exported for tests.
+ */
+export function trustedGitLabHost(host: string, configText?: string): boolean {
+  const h = host.trim().toLowerCase();
+  if (h === "gitlab.com") return true;
+  const named = [process.env.GITLAB_HOST, ...(process.env.RIG_GITLAB_HOSTS ?? "").split(",")]
+    .map((x) =>
+      (x ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/.*$/, ""),
+    )
+    .filter(Boolean);
+  if (named.includes(h)) return true;
+  const text = configText ?? glabConfig();
+  const esc = h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const hosts = text.split(/^hosts:\s*$/m)[1] ?? "";
+  return new RegExp(`^\\s+["']?${esc}["']?:\\s*$`, "m").test(hosts);
+}
+
+function glabConfig(): string {
+  const dirs = [
+    process.env.GLAB_CONFIG_DIR,
+    process.env.XDG_CONFIG_HOME && join(process.env.XDG_CONFIG_HOME, "glab-cli"),
+    join(homedir(), ".config", "glab-cli"),
+    process.platform === "darwin" && join(homedir(), "Library", "Application Support", "glab-cli"),
+    process.env.APPDATA && join(process.env.APPDATA, "glab-cli"),
+  ].filter((d): d is string => !!d);
+  for (const d of dirs) {
+    try {
+      return readFileSync(join(d, "config.yml"), "utf8");
+    } catch {}
+  }
+  return "";
+}
+
 async function context(cwd: string, deps?: GitLabDeps): Promise<Ctx> {
   const run = deps?.run ?? defaultRun;
   const r = await run("git", ["remote", "get-url", "origin"], cwd, 5000);
   const f = r.code === 0 ? classifyForgeUrl(r.stdout.trim()) : null;
   if (!f || f.kind !== "gitlab" || !f.owner || !f.repo)
     throw new GitError("This repository has no GitLab remote named origin.");
+  // `glab api --hostname` sends the user's GitLab token there. A remote named gitlab.<anything>
+  // is only trusted once glab itself was signed in to that host.
+  if (!trustedGitLabHost(f.host))
+    throw new GitError(
+      `Rig only talks to GitLab at gitlab.com and hosts you signed in to with glab. Run: glab auth login --hostname ${f.host}`,
+    );
   const glab = deps && "glab" in deps ? deps.glab : findBinary(["glab"]);
   if (!glab) throw new GitError("Install the GitLab CLI (glab) to manage merge requests from Rig.");
   const path = `${f.owner}/${f.repo}`;

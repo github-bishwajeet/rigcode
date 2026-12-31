@@ -315,7 +315,14 @@ describe("replies the agent starts by itself", () => {
 describe("origin check", () => {
   it("allows local pages only", () => {
     expect(isAllowedOrigin(undefined)).toBe(true);
+    // Vite's port is Rig's page only under `bun dev` (RIG_DEV=1).
+    const dev = process.env.RIG_DEV;
+    delete process.env.RIG_DEV;
+    expect(isAllowedOrigin("http://localhost:5173", 4580)).toBe(false);
+    process.env.RIG_DEV = "1";
     expect(isAllowedOrigin("http://localhost:5173", 4580)).toBe(true);
+    if (dev === undefined) delete process.env.RIG_DEV;
+    else process.env.RIG_DEV = dev;
     expect(isAllowedOrigin("http://127.0.0.1:4580", 4580)).toBe(true);
     expect(isAllowedOrigin("https://evil.example", 4580)).toBe(false);
     // Another local port (say, an untrusted repo's dev server) isn't Rig's page.

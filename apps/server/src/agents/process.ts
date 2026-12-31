@@ -49,7 +49,7 @@ export class AgentProcess {
     this.child = spawn(target.command, target.args, {
       windowsVerbatimArguments: target.windowsVerbatimArguments,
       cwd: opts.cwd,
-      env: agentEnv(opts.env ?? process.env),
+      env: agentEnv(opts.env ?? process.env, {}, opts.cwd),
       stdio: [stdin, "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
