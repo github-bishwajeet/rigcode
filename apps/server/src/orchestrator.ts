@@ -497,8 +497,9 @@ export class Orchestrator {
           ...(cmd.autoSetup !== undefined ? { autoSetup: cmd.autoSetup } : {}),
         });
       case "cloud.phoneComputers":
-        // A phone is asking: one is paired, so the cloud computer can be set up for it.
-        this.cloud?.notePhone();
+        // A phone is asking: one is paired, so the cloud computer can be set up for it. The
+        // desktop window asks too, for its environment menu; that says nothing about phones.
+        if (!cmd.desktop) this.cloud?.notePhone();
         return this.cloud ? this.cloud.phoneComputers() : [];
       case "github.setup":
         return this.withGit(() =>

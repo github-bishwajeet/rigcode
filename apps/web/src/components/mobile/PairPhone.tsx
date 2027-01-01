@@ -26,7 +26,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useCloudWake, wakeCloud, wakingNow } from "@/lib/cloud-wake";
-import { type Computer, cloudsOf, untouchedSinceAutoMove, useComputers } from "@/lib/computers";
+import {
+  type Computer,
+  cloudsOf,
+  THIS_MAC,
+  untouchedSinceAutoMove,
+  useComputers,
+} from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
 import { useNarrow } from "@/lib/narrow";
 import { hasNative, mobile, type NativeAccount, native, thisDevice, web } from "@/lib/native";
@@ -36,7 +42,13 @@ import { set, showToast, useRig } from "../../store";
 import { PillButton, StatusPill } from "../Notices";
 import { openSettingsTab } from "../SettingsPanel";
 import { Wordmark } from "../Wordmark";
-import { findWithAccount, pairWithCode, scanAndPair, switchComputer } from "./pair";
+import {
+  findWithAccount,
+  pairWithCode,
+  scanAndPair,
+  switchComputer,
+  switchEnvironment,
+} from "./pair";
 
 /** Scan (phone app), find through the account, or paste a code. Welcome screen and Settings. */
 export function PairControls({ findButton = true }: { findButton?: boolean }) {
@@ -356,6 +368,137 @@ export function ComputerOnly({ view }: { view: string }) {
   );
 }
 
+// No ring or hard shadow edge: a soft, wide shadow lifts it off the page instead.
+const MENU_CLASS =
+  "w-64 p-1 ring-0 shadow-[0_8px_28px_-6px_rgb(0_0_0/0.18)] dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]";
+
+const dotFor = (status: string) =>
+  status === "connected"
+    ? "bg-emerald-500"
+    : status === "connecting"
+      ? "bg-amber-400 animate-pulse"
+      : "bg-muted-foreground/50";
+
+const stateFor = (status: string) =>
+  status === "connected" ? "connected" : status === "connecting" ? "connecting" : "offline";
+
+/** The header button naming the environment in use, with a dot for its connection state. */
+function EnvironmentTrigger({
+  icon: Icon,
+  name,
+  state,
+  dot,
+  compact,
+}: {
+  icon: typeof Laptop;
+  name: string;
+  state: string;
+  dot: string;
+  compact: boolean;
+}) {
+  return (
+    <DropdownMenuTrigger asChild>
+      <button
+        type="button"
+        aria-label={`Environment: ${name}, ${state}. Switch environment`}
+        className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-300"
+      >
+        <span className="relative shrink-0">
+          <Icon className="size-3.5 text-muted-foreground" />
+          <span
+            aria-hidden
+            className={cn(
+              "absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-background",
+              dot,
+            )}
+          />
+        </span>
+        <span className={cn("truncate", compact ? "max-w-[5.5rem]" : "max-w-[12rem]")}>{name}</span>
+        <ChevronDown className="size-3 shrink-0 opacity-60" />
+      </button>
+    </DropdownMenuTrigger>
+  );
+}
+
+/**
+ * Desktop app header: this Mac or one of its cloud computers (GitHub Codespaces), the same menu
+ * the phone has. Picking a cloud computer points this window at it through the relay, as the
+ * phone does; this Mac keeps running everything of its own meanwhile. Hidden until this Mac has
+ * a cloud computer.
+ */
+function DesktopEnvironmentButton({ compact }: { compact: boolean }) {
+  const computers = useComputers((s) => s.computers);
+  const active = useComputers((s) => s.computers.find((c) => c.id === s.activeId));
+  const status = useRig((s) => s.status);
+  const clouds = cloudsOf(computers, THIS_MAC);
+  if (!clouds.length && !active) return null;
+  const state = stateFor(status);
+  const entries: { id: string | null; name: string; cloud: boolean }[] = [
+    { id: null, name: "This Mac", cloud: false },
+    ...clouds.map((c) => ({ id: c.id, name: c.name, cloud: true })),
+  ];
+  return (
+    <DropdownMenu>
+      <EnvironmentTrigger
+        icon={active ? CloudIcon : Laptop}
+        name={active?.name ?? "This Mac"}
+        state={state}
+        dot={dotFor(status)}
+        compact={compact}
+      />
+      <DropdownMenuContent
+        align="end"
+        className={MENU_CLASS}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">
+          Environment
+        </DropdownMenuLabel>
+        {entries.map((e) => {
+          const isActive = e.id === (active?.id ?? null);
+          const EIcon = e.cloud ? CloudIcon : Laptop;
+          const note = isActive
+            ? state === "connected"
+              ? "In use"
+              : state === "connecting"
+                ? "Connecting…"
+                : "Offline"
+            : e.cloud
+              ? "Cloud computer · wakes when you use it"
+              : "Runs on this computer";
+          return (
+            <DropdownMenuItem
+              key={e.id ?? THIS_MAC}
+              className="gap-2"
+              onSelect={() => {
+                if (!isActive) switchEnvironment(e.id);
+              }}
+            >
+              <EIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px]">{e.name}</span>
+                <span className="block truncate text-2xs text-muted-foreground">{note}</span>
+              </span>
+              {isActive && <Check className="size-3.5 shrink-0" />}
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="gap-2 text-xs"
+          onSelect={() => {
+            // Cloud settings live on this Mac.
+            if (active) switchEnvironment(null);
+            openSettingsTab("cloud");
+          }}
+        >
+          <Settings2 className="size-3.5 text-muted-foreground" /> Cloud settings
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** Whether the cloud computer's own computer is online again, for the header menu. */
 const useHomeState = create<{ homeOnline: boolean }>(() => ({ homeOnline: false }));
 
@@ -368,45 +511,24 @@ export function EnvironmentButton({ compact = false }: { compact?: boolean }) {
   const paired = useComputers((s) => s.computers.find((c) => c.id === s.activeId));
   const status = useRig((s) => s.status);
   const homeOnline = useHomeState((s) => s.homeOnline);
-  if (!mobile || !paired) return null;
+  if (!mobile) return <DesktopEnvironmentButton compact={compact} />;
+  if (!paired) return null;
   const Icon = paired.cloud ? CloudIcon : Laptop;
   const home = paired.cloud ? computers.find((c) => c.id === paired.cloud?.from) : undefined;
-  const dot =
-    status === "connected"
-      ? "bg-emerald-500"
-      : status === "connecting"
-        ? "bg-amber-400 animate-pulse"
-        : "bg-muted-foreground/50";
-  const state =
-    status === "connected" ? "connected" : status === "connecting" ? "connecting" : "offline";
+  const dot = dotFor(status);
+  const state = stateFor(status);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Environment: ${paired.name}, ${state}. Switch environment`}
-          className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-300"
-        >
-          <span className="relative shrink-0">
-            <Icon className="size-3.5 text-muted-foreground" />
-            <span
-              aria-hidden
-              className={cn(
-                "absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-background",
-                dot,
-              )}
-            />
-          </span>
-          <span className={cn("truncate", compact ? "max-w-[5.5rem]" : "max-w-[12rem]")}>
-            {paired.name}
-          </span>
-          <ChevronDown className="size-3 shrink-0 opacity-60" />
-        </button>
-      </DropdownMenuTrigger>
+      <EnvironmentTrigger
+        icon={Icon}
+        name={paired.name}
+        state={state}
+        dot={dot}
+        compact={compact}
+      />
       <DropdownMenuContent
         align="end"
-        // No ring or hard shadow edge: a soft, wide shadow lifts it off the page instead.
-        className="w-64 p-1 ring-0 shadow-[0_8px_28px_-6px_rgb(0_0_0/0.18)] dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]"
+        className={MENU_CLASS}
         // Tapping leaves no focus ring on the button once the menu closes.
         onCloseAutoFocus={(e) => e.preventDefault()}
       >

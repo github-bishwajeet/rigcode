@@ -153,7 +153,8 @@ function Main() {
         >
           <PullIndicator {...pullState} />
           <NoticeStack>
-            {mobile
+            {/* The desktop on one of its cloud computers says what the phone would. */}
+            {mobile || paired
               ? !welcome && <PhoneStatus />
               : showStatus && (
                   <StatusPill busy>
@@ -162,7 +163,7 @@ function Main() {
                       : "Connecting to Rig…"}
                   </StatusPill>
                 )}
-            {!mobile && <CloudWorkNotice />}
+            {!mobile && !paired && <CloudWorkNotice />}
             {!!server?.warnings.length && <ServerWarnings warnings={server.warnings} />}
             <UsageAsk />
             <CrashAsk />
