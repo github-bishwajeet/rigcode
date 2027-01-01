@@ -1065,8 +1065,11 @@ export const Command = z.discriminatedUnion("type", [
     autoSwitch: z.boolean().optional(),
     autoSetup: z.boolean().optional(),
   }),
-  /** For a paired phone: relay keys and wake details of every cloud computer. */
-  z.object({ type: z.literal("cloud.phoneComputers") }),
+  /**
+   * Relay keys and wake details of every cloud computer: for a paired phone, or for the desktop
+   * window's environment menu (`desktop`, which doesn't count as a phone being paired).
+   */
+  z.object({ type: z.literal("cloud.phoneComputers"), desktop: z.boolean().optional() }),
   /** Signed-in GitHub accounts and whether the project is on GitHub. */
   /** Repos the signed-in GitHub accounts can see, the project's own first. */
   z.object({

@@ -6,6 +6,7 @@ import {
   parsePairCode,
   sameComputer,
   savePaired,
+  THIS_MAC,
   useComputers,
 } from "@/lib/computers";
 import { reconnect } from "@/lib/connection";
@@ -160,6 +161,18 @@ export function switchComputer(id: string, byItself = false) {
     if (family) carryOver();
     else clearPhoneCache(before);
   }
+  reconnect();
+}
+
+/**
+ * Desktop app: points this window at one of this Mac's cloud computers, or back at this Mac
+ * (`null`). They share projects and threads, so unsent drafts and queued messages carry over.
+ */
+export function switchEnvironment(id: string | null) {
+  if (useComputers.getState().activeId === id) return;
+  noteMove(id ?? THIS_MAC, false);
+  useComputers.setState({ activeId: id, problem: null });
+  carryOver();
   reconnect();
 }
 

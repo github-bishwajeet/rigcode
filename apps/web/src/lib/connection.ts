@@ -14,6 +14,7 @@ import {
   activeComputer,
   noteWork,
   saveCloudComputers,
+  THIS_MAC,
   updateComputer,
   useComputers,
 } from "./computers";
@@ -123,9 +124,15 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
  * HTTP routes only answer its own window.
  */
 export function serverUrl(path: string): string {
-  if (mobile || !localKey || !path.startsWith("/__rig/")) return path;
+  if (remote() || !localKey || !path.startsWith("/__rig/")) return path;
   return `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(localKey)}`;
 }
+
+/**
+ * Talking to a computer somewhere else: always on a phone or the web; on the desktop while its
+ * environment menu has one of this Mac's cloud computers picked instead of this Mac.
+ */
+const remote = () => mobile || activeComputer() !== null;
 
 /** Background retries run quietly: the store (and so the screen) only changes when this does. */
 function setProblem(problem: string | null) {
@@ -298,6 +305,21 @@ async function learnMac() {
     } catch {}
 }
 
+/**
+ * Desktop, connected to this Mac: its cloud computers, for the environment menu in the header.
+ * They're kept with the phone's entries format, as coming from THIS_MAC.
+ */
+async function learnDesktopClouds() {
+  try {
+    saveCloudComputers(
+      THIS_MAC,
+      await request<CloudPhoneComputer[]>({ type: "cloud.phoneComputers", desktop: true }),
+    );
+  } catch {
+    // An older server or no cloud set up: no menu.
+  }
+}
+
 /** Drops the connection and connects again (after pairing or switching Macs). */
 export function reconnect() {
   clearTimeout(retryTimer);
@@ -356,7 +378,7 @@ export async function connect(quiet = false) {
   const gen = attemptGen;
   let socket: Sock;
   try {
-    socket = mobile ? await openPaired() : new WebSocket(await locateServer());
+    socket = remote() ? await openPaired() : new WebSocket(await locateServer());
   } catch {
     if (gen !== attemptGen) return;
     attempting = false;
@@ -387,7 +409,7 @@ let lastHeard = 0;
 
 function watch(socket: Sock, drop: () => void) {
   clearInterval(watchdog);
-  if (!mobile) return;
+  if (!remote()) return;
   lastHeard = Date.now();
   let lastTick = Date.now();
   let pinged = 0;
@@ -426,6 +448,7 @@ function adoptSocket(socket: Sock) {
     wakeDone();
     flushDeferred();
     if (mobile) void learnMac();
+    else if (!activeComputer()) void learnDesktopClouds();
   };
   socket.onopen = opened;
   socket.onerror = null;
@@ -638,8 +661,8 @@ function onMessage(msg: ServerMessage) {
   switch (msg.type) {
     case "snapshot": {
       retryMs = 500;
-      // Desktop: cloud computers' state and any work of theirs to bring back.
-      if (!mobile)
+      // Desktop on this Mac: cloud computers' state and any work of theirs to bring back.
+      if (!remote())
         void request<CloudStatus>({ type: "cloud.status" })
           .then((cloud) => set({ cloud }))
           .catch(() => {});

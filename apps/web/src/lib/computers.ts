@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { mobile } from "./native";
 
 /** A Mac the phone app paired with (QR / pairing code) or found through the same Rig account. */
 export type Computer = {
@@ -28,6 +29,12 @@ export type Computer = {
     autoSwitch: boolean;
   };
 };
+
+/**
+ * The desktop app's own computer, as the `from` of its cloud computers. The desktop keeps no
+ * entry for itself: no active computer there means this Mac.
+ */
+export const THIS_MAC = "this-mac";
 
 const KEY = "rig.computers";
 const ACTIVE = "rig.computer";
@@ -62,7 +69,12 @@ export const useComputers = create<State>(() => {
   const saved = localStorage.getItem(ACTIVE);
   return {
     computers,
-    activeId: computers.some((c) => c.id === saved) ? saved : (computers[0]?.id ?? null),
+    // The desktop app always opens on this Mac; a cloud computer is picked from the header.
+    activeId: !mobile
+      ? null
+      : computers.some((c) => c.id === saved)
+        ? saved
+        : (computers[0]?.id ?? null),
     problem: null,
   };
 });
