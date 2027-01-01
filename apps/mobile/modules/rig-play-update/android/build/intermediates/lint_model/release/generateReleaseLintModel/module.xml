@@ -1,0 +1,19 @@
+<lint-module
+    format="1"
+    dir="/Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android"
+    name=":rig-play-update"
+    type="LIBRARY"
+    maven="ai.rigcode:rig-play-update:1.0.0"
+    agpVersion="9.2.1"
+    buildFolder="build"
+    bootClassPath="/opt/homebrew/share/android-commandlinetools/platforms/android-37.0/android.jar:/opt/homebrew/share/android-commandlinetools/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="17"
+    compileTarget="android-37.0"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="release"/>
+</lint-module>

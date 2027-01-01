@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["ai.rigcode.playupdate.RigPlayUpdateModule"]
+  }
+}

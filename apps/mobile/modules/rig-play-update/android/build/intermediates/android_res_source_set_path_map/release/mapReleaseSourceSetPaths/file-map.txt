@@ -1,0 +1,9 @@
+ai.rigcode.playupdate.rig-play-update-pngs-0 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/generated/res/pngs/release
+ai.rigcode.playupdate.rig-play-update-updated_navigation_xml-1 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/generated/updated_navigation_xml/release
+ai.rigcode.playupdate.rig-play-update-mergeReleaseResources-2 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+ai.rigcode.playupdate.rig-play-update-mergeReleaseResources-3 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+ai.rigcode.playupdate.rig-play-update-release-4 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/intermediates/merged_res/release/mergeReleaseResources
+ai.rigcode.playupdate.rig-play-update-release-5 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/build/intermediates/packaged_res/release/packageReleaseResources
+ai.rigcode.playupdate.rig-play-update-main-6 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/src/main/res
+ai.rigcode.playupdate.rig-play-update-release-7 /Users/jeet/.t3/projects/tech/src/rigcode/apps/mobile/modules/rig-play-update/android/src/release/res
+gradleHome-0 /Users/jeet/.gradle
