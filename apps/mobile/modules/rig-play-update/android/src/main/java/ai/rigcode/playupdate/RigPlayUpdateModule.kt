@@ -56,20 +56,21 @@ class RigPlayUpdateModule : Module() {
       .addOnSuccessListener { info ->
         when {
           info.installStatus() == InstallStatus.DOWNLOADED -> sendEvent(DOWNLOADED)
-          // A required update that was interrupted (Rig closed mid-way): carry on.
+          // Play reports any update Rig started as in progress, a background download too. Only
+          // a required update that was interrupted (Rig closed mid-way) goes back to full screen.
           info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
-            start(info, AppUpdateType.IMMEDIATE)
+            if (prefs().getInt(STARTED_TYPE, -1) == AppUpdateType.IMMEDIATE) {
+              start(info, AppUpdateType.IMMEDIATE)
+            }
           info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE -> {
             if (info.updatePriority() >= REQUIRED_PRIORITY &&
               info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
             ) {
               start(info, AppUpdateType.IMMEDIATE)
-            } else if (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
-              val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-              if (prefs.getInt(PROMPTED, 0) != info.availableVersionCode()) {
-                prefs.edit().putInt(PROMPTED, info.availableVersionCode()).apply()
-                start(info, AppUpdateType.FLEXIBLE)
-              }
+            } else if (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) &&
+              prefs().getInt(PROMPTED, 0) != info.availableVersionCode()
+            ) {
+              start(info, AppUpdateType.FLEXIBLE)
             }
           }
         }
@@ -78,18 +79,30 @@ class RigPlayUpdateModule : Module() {
       .addOnFailureListener { Log.i(TAG, "No Play update info: ${it.message}") }
   }
 
+  /** Opens Play's update screen. A version counts as offered only once Play has shown it. */
   private fun start(info: AppUpdateInfo, type: Int) {
     val activity = appContext.currentActivity ?: return
     runCatching {
       manager().startUpdateFlow(info, activity, AppUpdateOptions.newBuilder(type).build())
+        .addOnSuccessListener {
+          prefs().edit()
+            .putInt(PROMPTED, info.availableVersionCode())
+            .putInt(STARTED_TYPE, type)
+            .apply()
+        }
+        .addOnFailureListener { Log.w(TAG, "Couldn't show the Play update", it) }
     }.onFailure { Log.w(TAG, "Couldn't start the Play update", it) }
   }
+
+  private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   private companion object {
     const val TAG = "RigPlayUpdate"
     const val DOWNLOADED = "onDownloaded"
     const val PREFS = "rig_play_update"
     const val PROMPTED = "prompted_version"
+    /** The kind of update Rig last opened Play's screen for (AppUpdateType). */
+    const val STARTED_TYPE = "started_type"
     /** Play update priority (0..5, set per release) from which an update is required. */
     const val REQUIRED_PRIORITY = 4
   }
