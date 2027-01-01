@@ -94,6 +94,19 @@ run("npx", ["vite", "build", "--base", "./", "--outDir", webOut, "--emptyOutDir"
 // cleartext per domain name, not for private IP ranges. Rig doesn't rely on TLS for that hop: it
 // protects the phone's traffic at the app level instead (end-to-end encryption, as on the relay;
 // see apps/web/src/lib/connection.ts).
+// The GitHub APK leaves out the Play update module (Google's Play Core library, not open source;
+// AGENTS.md): autolinking skips it while package.json lists it as excluded, for this build only.
+const pkgPath = join(root, "package.json");
+const pkgText = readFileSync(pkgPath, "utf8");
+if (!play) {
+  const pkg = JSON.parse(pkgText);
+  pkg.expo = {
+    ...pkg.expo,
+    autolinking: { ...pkg.expo?.autolinking, exclude: ["rig-play-update"] },
+  };
+  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  process.on("exit", () => writeFileSync(pkgPath, pkgText));
+}
 run("npx", ["expo", "prebuild", "--platform", "android", "--no-install"], root);
 const props = join(root, "android/gradle.properties");
 writeFileSync(
@@ -195,6 +208,23 @@ if (hasFeed === play) {
     play
       ? `${out} still checks GitHub for updates; Play doesn't allow that.`
       : `${out} doesn't check GitHub for updates; it would never update.`,
+  );
+  process.exit(1);
+}
+
+// 5b. Google's Play update library: in the Play build (that's how it updates), never in the APK.
+const dex = execFileSync("unzip", ["-p", out, play ? "base/dex/*.dex" : "*.dex"], {
+  maxBuffer: 512 * 1024 * 1024,
+});
+// R8 renames the library's classes; the name of Play's update service (AIDL) stays as it is.
+const hasPlayCore = dex.includes(
+  "com.google.android.play.core.appupdate.protocol.IAppUpdateService",
+);
+if (hasPlayCore !== play) {
+  console.error(
+    play
+      ? `${out} is missing Google Play's update library; it would never offer updates.`
+      : `${out} contains Google Play's update library; the GitHub APK must not.`,
   );
   process.exit(1);
 }

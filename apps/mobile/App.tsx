@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { RigPlayUpdate } from "./modules/rig-play-update";
 import { findDesktopForAccount } from "./src/discover";
 import { ScanScreen } from "./src/screens/ScanScreen";
 import { tokenCache } from "./src/tokenCache";
@@ -58,8 +59,28 @@ type ClerkApi = {
 
 export default function App() {
   useEffect(() => {
-    // The Play build never looks for updates itself (checkMobileUpdate is a no-op there too).
-    if (distribution === "play") return;
+    // The Play build never downloads updates itself: it asks Google Play (in-app updates), on
+    // launch and whenever Rig comes back to the front. Play shows its prompt and the download;
+    // Rig offers the restart once it's in.
+    if (distribution === "play") {
+      const play = RigPlayUpdate;
+      if (!play) return;
+      let asked = false;
+      const downloaded = play.addListener("onDownloaded", () => {
+        if (asked) return;
+        asked = true;
+        Alert.alert("Update ready", "Restart Rig to finish updating.", [
+          { text: "Later", style: "cancel", onPress: () => (asked = false) },
+          { text: "Restart", onPress: () => play.complete() },
+        ]);
+      });
+      play.check();
+      const front = AppState.addEventListener("change", (s) => s === "active" && play.check());
+      return () => {
+        downloaded.remove();
+        front.remove();
+      };
+    }
     void (async () => {
       const u = await checkMobileUpdate();
       if (u.available && u.url && u.version) {

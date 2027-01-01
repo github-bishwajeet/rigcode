@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ai.rigcode'
+version = '1.0.0'
+
+android {
+  namespace "ai.rigcode.playupdate"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Google Play in-app updates.
+  implementation 'com.google.android.play:app-update-ktx:2.1.0'
+}

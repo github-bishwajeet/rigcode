@@ -29,6 +29,10 @@ Rig must never depend on a paid service, for its users or for its maintainers.
   first. Free plans change; every dependency on one is a risk.
 - New dependencies must be free and open source under a license compatible with MIT (MIT, ISC,
   BSD, Apache-2.0, 0BSD, Unlicense). No GPL, AGPL, SSPL, BUSL or "source available" packages.
+  One exception, by the maintainer's decision: the Google Play build of the phone app uses
+  Google's Play in-app update library (Play Core terms, not open source), since nothing else can
+  talk to Play's update service. It stays in `apps/mobile/modules/rig-play-update`, and the build
+  keeps it out of the GitHub APK (`scripts/build-android.mjs` checks).
   Keep dependencies few: check whether the standard library or existing code already does it.
 - Tests must never spend money. Use the fake agent (`RIG_PROVIDER=fake`) and local stand-ins
   (`RIG_SLACK_API`, `RIG_LINEAR_API` and similar) instead of real accounts.

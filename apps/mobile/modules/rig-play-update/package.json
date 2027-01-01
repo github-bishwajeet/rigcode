@@ -1,0 +1,7 @@
+{
+  "name": "rig-play-update",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Google Play in-app updates for Rig's Play build (Android only).",
+  "main": "index.ts"
+}

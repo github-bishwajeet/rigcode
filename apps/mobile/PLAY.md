@@ -49,6 +49,18 @@ same commit as the GitHub APK.
 6. New personal developer accounts must run a closed test with at least 12 testers for 14 days
    before production access is granted. Then promote the release to Production.
 
+## Updates
+
+The Play build uses Google Play's in-app updates (`modules/rig-play-update`). On launch, and
+whenever Rig comes back to the front, it asks Play for a newer version:
+
+- Update priority 4 or 5 (set per release when it's uploaded, `inAppUpdatePriority` in the Play
+  API): required. Play's full-screen update runs.
+- Anything lower: Play's update prompt, once per version. The download runs in the background and
+  Rig offers **Restart** when it's in.
+
+Only installs from Play get these; the GitHub APK keeps checking the release feed.
+
 ## Each release
 
 The release workflow builds the bundle next to the APK and keeps it as the run's `android-play`
