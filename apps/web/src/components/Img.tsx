@@ -62,7 +62,13 @@ export function Img({ src, alt, className, sized, onLoad, onError, ...rest }: Im
           if (el?.complete && el.naturalWidth > 0 && loaded !== src) setLoaded(src);
         }}
         onLoad={(e) => {
-          setLoaded(src);
+          // Show it only once it's decoded, so a big picture doesn't paint as a blank frame first
+          // (the flash when the preview turns to a picture that just finished loading).
+          const img = e.currentTarget;
+          void img
+            .decode()
+            .catch(() => {})
+            .then(() => setLoaded(src));
           onLoad?.(e);
         }}
         onError={(e) => {

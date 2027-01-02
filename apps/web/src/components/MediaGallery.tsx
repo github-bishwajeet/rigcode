@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
 import type { MediaItem } from "../lib/media";
 import { mediaBasename } from "../lib/media";
@@ -41,10 +41,27 @@ export function MediaGalleryProvider({
   items: MediaItem[];
   children: ReactNode;
 }) {
-  const [index, setIndex] = useState<number | null>(null);
+  // The open picture is kept by id, so a picture elsewhere failing to load (and leaving the list)
+  // doesn't shift the preview onto a different one.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  /** Where the open picture was, to land on its neighbour if it leaves the list. */
+  const lastIndex = useRef(0);
 
   const visible = useMemo(() => items.filter((i) => !failed.has(i.id)), [items, failed]);
+  let index: number | null = null;
+  if (openId !== null && visible.length) {
+    const i = visible.findIndex((x) => x.id === openId);
+    index = i >= 0 ? i : Math.min(lastIndex.current, visible.length - 1);
+    lastIndex.current = index;
+  }
+  const setIndex = useCallback(
+    (i: number) => {
+      const item = visible[i];
+      if (item) setOpenId(item.id);
+    },
+    [visible],
+  );
 
   const markFailed = useCallback((id: string) => {
     setFailed((prev) => {
@@ -53,23 +70,17 @@ export function MediaGalleryProvider({
     });
   }, []);
 
+  // Every picture failed: close, so the preview doesn't come back if more arrive later.
+  useEffect(() => {
+    if (openId !== null && !visible.length) setOpenId(null);
+  }, [openId, visible.length]);
+
   const open = useCallback(
     (id: string) => {
-      const i = visible.findIndex((x) => x.id === id);
-      if (i >= 0) setIndex(i);
+      if (visible.some((x) => x.id === id)) setOpenId(id);
     },
     [visible],
   );
-
-  // If the current slide disappears (failed load), step forward or close.
-  useEffect(() => {
-    if (index === null) return;
-    if (!visible.length) {
-      setIndex(null);
-      return;
-    }
-    if (index >= visible.length) setIndex(visible.length - 1);
-  }, [index, visible]);
 
   const api = useMemo(() => ({ items: visible, open, markFailed }), [visible, open, markFailed]);
 
@@ -81,7 +92,7 @@ export function MediaGalleryProvider({
           items={visible}
           index={index}
           onIndex={setIndex}
-          onClose={() => setIndex(null)}
+          onClose={() => setOpenId(null)}
           onFailed={markFailed}
         />
       )}
@@ -185,6 +196,8 @@ type Gesture = {
   t: number;
   /** Decided once the finger has moved SLOP_PX: sideways pages, down closes. */
   axis: "x" | "down" | null;
+  /** Where the track was when the finger went down (mid-turn, it caught the picture there). */
+  base: number;
   /** Recent points, for the release speed. */
   trail: { x: number; y: number; t: number }[];
 };
@@ -203,6 +216,7 @@ function MediaLightbox({
   onFailed: (id: string) => void;
 }) {
   const total = items.length;
+  const current = items[index];
   // With three or more pictures the ends wrap around; with two, each end just resists.
   const loop = total > 2;
   /** Where picture i sits relative to the open one: -1 left, 0 centre, 1 right (else hidden). */
@@ -214,17 +228,20 @@ function MediaLightbox({
     }
     return d;
   };
-  const canGo = (dir: 1 | -1) => loop || (index + dir >= 0 && index + dir < total);
+  const canGoFrom = (from: number, dir: 1 | -1) => loop || (from + dir >= 0 && from + dir < total);
+  const canGo = (dir: 1 | -1) => canGoFrom(index, dir);
 
-  // Pictures load as they come near, and stay loaded so swiping back doesn't flash.
-  const [near, setNear] = useState<Set<number>>(() => new Set([index]));
-  useEffect(() => {
-    setNear((prev) => {
-      const want = [index, (index + 1) % total, (index - 1 + total) % total];
-      if (want.every((i) => prev.has(i))) return prev;
-      return new Set([...prev, ...want]);
-    });
-  }, [index, total]);
+  // Pictures start loading two turns ahead, in the same render as the turn, so the next one is
+  // usually ready before it slides in. They stay mounted so going back doesn't load them again.
+  // Kept by id: the list can change while the preview is open.
+  const near = useRef(new Set<string>()).current;
+  for (let d = -2; d <= 2; d++) {
+    const item = items[loop ? (index + d + total) % total : index + d];
+    if (item) near.add(item.id);
+  }
+  // The latest picture, for a turn that finishes after this render's closures went stale.
+  const indexRef = useRef(index);
+  indexRef.current = index;
 
   // Everything during a gesture is written straight to styles, so it tracks the finger at full
   // frame rate without re-rendering React.
@@ -234,7 +251,7 @@ function MediaLightbox({
   const gesture = useRef<Gesture | null>(null);
   const moved = useRef(false);
   /** A page turn in flight: finished early if a new swipe starts. */
-  const turning = useRef<{ timer: number; done: () => void } | null>(null);
+  const turning = useRef<{ timer: number; from: number; dir: 1 | -1 } | null>(null);
 
   const setTrack = (px: number, ms = 0) => {
     const track = trackRef.current;
@@ -257,29 +274,46 @@ function MediaLightbox({
       backdrop.style.opacity = dy ? String(1 - Math.min(0.75, dy / 500)) : "";
     }
   };
+  const trackX = () =>
+    new DOMMatrixReadOnly(getComputedStyle(trackRef.current as Element).transform).m41;
+  /**
+   * Commits a turn in flight, at once and in the same frame (flushSync), so the pictures are
+   * already laid out around the new one. Returns how far the track still is from resting under
+   * it, so a turn that starts now can carry on from exactly where the picture is on screen.
+   */
   const finishTurn = () => {
     const t = turning.current;
-    if (!t) return;
+    if (!t) return 0;
     window.clearTimeout(t.timer);
     turning.current = null;
-    t.done();
+    const width = stageRef.current?.clientWidth ?? window.innerWidth;
+    const rest = trackX() + t.dir * width;
+    flushSync(() => onIndex((t.from + t.dir + total) % total));
+    return rest;
   };
 
-  /** Slides to the next (1) or previous (-1) picture from the track's current offset. */
+  /** Slides to the next (1) or previous (-1) picture from where the track is now. */
   const go = (dir: 1 | -1, speed = 0) => {
-    finishTurn();
+    // A quick second press continues from mid-slide instead of snapping or being lost.
+    const rest = turning.current ? finishTurn() : trackX();
+    const at = indexRef.current;
     const width = stageRef.current?.clientWidth ?? window.innerWidth;
-    if (total < 2 || !canGo(dir)) {
+    if (total < 2 || !canGoFrom(at, dir)) {
+      setTrack(rest);
+      void trackRef.current?.offsetWidth;
       setTrack(0, 260);
       return;
     }
-    const from = new DOMMatrixReadOnly(getComputedStyle(trackRef.current as Element).transform).m41;
-    const left = Math.abs(-dir * width - from);
-    // Keep the finger's speed into the slide, within sensible bounds.
-    const ms = Math.round(Math.min(340, Math.max(160, speed ? left / speed : 300)));
+    setTrack(rest);
+    // Apply the start position before the transition, or the browser animates from the old one.
+    void trackRef.current?.offsetWidth;
+    const left = Math.abs(-dir * width - rest);
+    // Keep the finger's speed into the slide, within sensible bounds; shorter when mid-slide.
+    const ms = Math.round(
+      Math.min(340, Math.max(120, speed ? left / speed : (left / width) * 300)),
+    );
     setTrack(-dir * width, ms);
-    const done = () => onIndex((index + dir + total) % total);
-    turning.current = { timer: window.setTimeout(finishTurn, ms), done };
+    turning.current = { timer: window.setTimeout(finishTurn, ms), from: at, dir };
   };
   // The new picture is now the centre one: put the track back under it in the same frame.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the picture changes
@@ -305,11 +339,13 @@ function MediaLightbox({
       setPull(0, true);
       return;
     }
-    finishTurn();
+    // Catch a picture that is still sliding where it is, rather than snapping it into place.
+    const base = turning.current ? finishTurn() : 0;
+    setTrack(base);
     moved.current = false;
     const p = { x: e.clientX, y: e.clientY, t: e.timeStamp };
     // Touch pointers stay with the element they started on, so no capture is needed.
-    gesture.current = { id: e.pointerId, ...p, axis: null, trail: [p] };
+    gesture.current = { id: e.pointerId, ...p, base, axis: null, trail: [p] };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
@@ -320,11 +356,12 @@ function MediaLightbox({
     if (g.trail.length > 12) g.trail.shift();
     if (g.axis === null) {
       if (Math.hypot(dx, dy) < SLOP_PX) return;
-      if (Math.abs(dx) > Math.abs(dy) && total > 1) g.axis = "x";
+      if ((Math.abs(dx) > Math.abs(dy) || g.base) && total > 1) g.axis = "x";
       else if (dy > 0) g.axis = "down";
       else {
         // Up, or sideways with one picture: nothing to do with this gesture.
         gesture.current = null;
+        if (g.base) setTrack(0, 260);
         return;
       }
       moved.current = true;
@@ -333,7 +370,7 @@ function MediaLightbox({
       g.y = e.clientY - (g.axis === "down" ? SLOP_PX : 0);
     }
     if (g.axis === "x") {
-      let px = e.clientX - g.x;
+      let px = g.base + e.clientX - g.x;
       // Past either end with nothing there: follow at a third of the finger's travel.
       if (!canGo(px < 0 ? 1 : -1)) px /= 3;
       setTrack(px);
@@ -344,9 +381,11 @@ function MediaLightbox({
     if (!g || g.id !== e.pointerId) return;
     gesture.current = null;
     const cancelled = e.type === "pointercancel";
+    // A tap that caught a sliding picture: let it settle.
+    if (g.axis === null && g.base) setTrack(0, 260);
     if (g.axis === "x") {
       const width = stageRef.current?.clientWidth ?? window.innerWidth;
-      const dx = e.clientX - g.x;
+      const dx = g.base + e.clientX - g.x;
       const v = speedOf(g, "x");
       const flick = Math.abs(v) >= FLICK_PAGE_PX_PER_MS && Math.sign(v) === Math.sign(dx);
       if (!cancelled && (Math.abs(dx) >= width * PAGE_SHARE || flick))
@@ -403,7 +442,7 @@ function MediaLightbox({
           {items.map((item, i) => {
             const at = offsetOf(i);
             const shown = Math.abs(at) <= 1;
-            if (!near.has(i)) return null;
+            if (!near.has(item.id)) return null;
             return (
               <div
                 key={item.id}
@@ -429,6 +468,31 @@ function MediaLightbox({
             );
           })}
         </div>
+      </div>
+
+      {/* The open picture's name, and where it lives on the computer. */}
+      <div className="pointer-events-none absolute top-4 right-16 left-4 z-10 flex items-center gap-2 *:pointer-events-auto">
+        <span
+          className="min-w-0 truncate rounded-full border bg-background/90 px-3 py-1.5 text-xs text-foreground shadow-md backdrop-blur"
+          title={current?.revealPath ?? current?.label}
+        >
+          {current ? mediaBasename(current.label) : ""}
+        </span>
+        {current?.revealPath && (
+          <button
+            type="button"
+            title={`Show ${current.revealPath} in Finder`}
+            className={cn(LIGHTBOX_BUTTON, "h-8 shrink-0 gap-1.5 px-3 text-xs")}
+            onClick={() => {
+              if (current.revealPath) void openLocalPath(current.revealPath);
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <FolderOpen className="size-4" />
+              Show in Finder
+            </span>
+          </button>
+        )}
       </div>
 
       {/* In the corner, not over the image, and solid in the app's theme so it reads on any picture. */}
