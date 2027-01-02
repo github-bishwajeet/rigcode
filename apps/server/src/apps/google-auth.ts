@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { GOOGLE_OAUTH_CLIENT } from "../config.js";
+import { GOOGLE_DRIVE_OAUTH_CLIENT, GOOGLE_OAUTH_CLIENT } from "../config.js";
 import { type AppCtx, AppError, type Creds } from "./types.js";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -24,13 +24,22 @@ export function googleApi(ctx: AppCtx) {
   return (ctx.env.RIG_GOOGLE_API ?? "https://www.googleapis.com").replace(/\/+$/, "");
 }
 
-/** The env wins so tests (and development copies) don't have to change globals. */
-function client(ctx: AppCtx) {
+/**
+ * Which OAuth client an app signs in with: Drive has its own (see config.ts). The env wins so
+ * tests (and development copies) don't have to change globals.
+ */
+function client(ctx: AppCtx, kind: string | undefined) {
+  if (kind === "drive")
+    return {
+      id: ctx.env.RIG_GOOGLE_DRIVE_CLIENT_ID ?? GOOGLE_DRIVE_OAUTH_CLIENT.id,
+      secret: ctx.env.RIG_GOOGLE_DRIVE_CLIENT_SECRET ?? GOOGLE_DRIVE_OAUTH_CLIENT.secret,
+    };
   return {
     id: ctx.env.RIG_GOOGLE_CLIENT_ID ?? GOOGLE_OAUTH_CLIENT.id,
     secret: ctx.env.RIG_GOOGLE_CLIENT_SECRET ?? GOOGLE_OAUTH_CLIENT.secret,
   };
 }
+const clientKind = (appId: string) => (appId === "google-drive" ? "drive" : "default");
 
 type TokenResponse = {
   access_token?: string;
@@ -121,7 +130,8 @@ export async function googleSignIn(
   scopes: string[],
   done: (creds: Creds, account: string | null) => void,
 ): Promise<{ url: string }> {
-  const c = client(ctx);
+  const kind = clientKind(appId);
+  const c = client(ctx, kind);
   if (!c.id) throw new AppError("Google sign-in isn't set up in this copy of Rig yet.");
   cancelGoogleSignIn(appId);
 
@@ -196,6 +206,8 @@ export async function googleSignIn(
           refreshToken: t.refresh_token,
           accessToken: t.access_token,
           expiresAt: String(Date.now() + (t.expires_in ?? 3600) * 1000),
+          // A refresh has to use the client that signed in.
+          client: kind,
         };
         if (email) creds.email = email;
         done(creds, email);
@@ -246,7 +258,7 @@ export async function googleToken(ctx: AppCtx): Promise<string> {
   const inFlight = refreshing.get(refreshToken);
   if (inFlight) return inFlight;
   const run = (async () => {
-    const c = client(ctx);
+    const c = client(ctx, ctx.creds.client);
     let t: TokenResponse;
     try {
       t = await tokenRequest(ctx, {

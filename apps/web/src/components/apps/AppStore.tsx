@@ -3,6 +3,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   ExternalLinkIcon,
+  InfoIcon,
   PackageCheckIcon,
   PackageOpenIcon,
   SearchIcon,
@@ -385,10 +386,26 @@ function AppDetail({
         </div>
       )}
 
+      {app.note && !app.connected && (
+        <p className="flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+          <InfoIcon className="mt-px size-3.5 shrink-0" />
+          {app.note}
+        </p>
+      )}
+
       {error && <p className="text-sm text-destructive">{error}</p>}
       {waiting && !app.connected && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Spinner className="size-3.5" /> Finish signing in in your browser…
+          {/* Google can stop the sign-in on its own page (a block or a user limit) and never come
+              back, so the wait can be dropped; signing in again replaces it. */}
+          <button
+            type="button"
+            className="ml-auto font-medium text-primary hover:underline"
+            onClick={() => setWaiting(false)}
+          >
+            Cancel
+          </button>
         </p>
       )}
 

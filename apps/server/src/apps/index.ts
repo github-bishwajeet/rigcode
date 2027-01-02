@@ -25,9 +25,10 @@ import { type AppConnector, type AppCtx, AppError, type Creds } from "./types.js
 export { AppError };
 
 /**
- * Connectors, in catalog order. Google Drive is listed by the maintainer's decision, though reading
- * Drive uses a restricted Google scope: until Google verifies the app, sign-in shows an
- * "unverified app" warning and is limited to 100 users.
+ * Connectors, in catalog order. Google Drive is listed by the maintainer's decision (issue #21),
+ * though reading Drive uses a restricted Google scope that stays unverified: sign-in shows an
+ * "unverified app" warning and Google allows 100 users. Its page in Apps says so, and it signs in
+ * with its own OAuth client so Calendar isn't affected (config.ts).
  */
 export const CONNECTORS: AppConnector[] = [
   sentry,
@@ -175,6 +176,7 @@ export function appsState(): AppsState {
       // Secret values never go back to the UI.
       fields: c.fields,
       helpUrl: c.helpUrl,
+      note: c.note,
       views: c.views,
       added: added.has(c.id),
       connected: !!data.creds[c.id] && Object.keys(data.creds[c.id] ?? {}).length > 0,

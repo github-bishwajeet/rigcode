@@ -29,6 +29,8 @@ function fakeFetch(handler: (url: string, init: RequestInit) => [number, unknown
 const env = {
   RIG_GOOGLE_CLIENT_ID: "client-123.apps.googleusercontent.com",
   RIG_GOOGLE_CLIENT_SECRET: "client-secret",
+  RIG_GOOGLE_DRIVE_CLIENT_ID: "drive-456.apps.googleusercontent.com",
+  RIG_GOOGLE_DRIVE_CLIENT_SECRET: "drive-secret",
   RIG_GOOGLE_OAUTH: "https://oauth.test",
   RIG_GOOGLE_API: "https://google.test",
 };
@@ -58,6 +60,7 @@ function signedIn(id: "google-drive" | "google-calendar", expiresAt = Date.now()
     creds: {
       [id]: {
         refreshToken: "refresh-1",
+        client: id === "google-drive" ? "drive" : "default",
         accessToken: "access-1",
         expiresAt: String(expiresAt),
         email: "me@example.com",
@@ -74,7 +77,7 @@ describe("Google sign-in", () => {
   it("won't start without Rig's Google client", async () => {
     const { f } = fakeFetch(() => [500, {}]);
     await expect(
-      signInApp("google-drive", () => {}, { fetch: f, env: { RIG_GOOGLE_CLIENT_ID: "" } }),
+      signInApp("google-drive", () => {}, { fetch: f, env: { RIG_GOOGLE_DRIVE_CLIENT_ID: "" } }),
     ).rejects.toThrow(/isn't set up in this copy of Rig/);
   });
 
@@ -97,7 +100,8 @@ describe("Google sign-in", () => {
     const u = new URL(url);
     expect(u.origin + u.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     const p = u.searchParams;
-    expect(p.get("client_id")).toBe(env.RIG_GOOGLE_CLIENT_ID);
+    // Drive signs in with its own client (config.ts).
+    expect(p.get("client_id")).toBe(env.RIG_GOOGLE_DRIVE_CLIENT_ID);
     expect(p.get("response_type")).toBe("code");
     expect(p.get("access_type")).toBe("offline");
     expect(p.get("prompt")).toBe("consent");
@@ -114,7 +118,7 @@ describe("Google sign-in", () => {
     );
     const redirect = p.get("redirect_uri") ?? "";
     expect(redirect).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
-    expect(JSON.stringify(p.toString())).not.toContain("client-secret");
+    expect(JSON.stringify(p.toString())).not.toContain("drive-secret");
 
     // A redirect with someone else's state is turned away, and the sign-in keeps waiting.
     const wrong = await fetch(`${redirect}?code=evil&state=nope`);
@@ -131,7 +135,7 @@ describe("Google sign-in", () => {
     expect(form.get("grant_type")).toBe("authorization_code");
     expect(form.get("code")).toBe("the-code");
     expect(form.get("redirect_uri")).toBe(redirect);
-    expect(form.get("client_secret")).toBe("client-secret");
+    expect(form.get("client_secret")).toBe("drive-secret");
     const verifier = form.get("code_verifier") ?? "";
     expect(createHash("sha256").update(verifier).digest("base64url")).toBe(p.get("code_challenge"));
 
@@ -144,6 +148,7 @@ describe("Google sign-in", () => {
       refreshToken: "refresh-new",
       accessToken: "access-new",
       email: "ana@example.com",
+      client: "drive",
     });
     expect(Number(creds?.expiresAt)).toBeGreaterThan(Date.now() + 3_500_000);
 
@@ -156,6 +161,7 @@ describe("Google sign-in", () => {
     const first = new URL((await signInApp("google-calendar", () => {}, { fetch: f, env })).url);
     const second = new URL((await signInApp("google-calendar", () => {}, { fetch: f, env })).url);
     expect(first.searchParams.get("scope")).toContain("calendar.events");
+    expect(first.searchParams.get("client_id")).toBe(env.RIG_GOOGLE_CLIENT_ID);
     const old = first.searchParams.get("redirect_uri") ?? "";
     await expect(fetch(`${old}?code=x&state=${first.searchParams.get("state")}`)).rejects.toThrow();
     expect(second.searchParams.get("state")).not.toBe(first.searchParams.get("state"));
@@ -172,6 +178,7 @@ describe("Google sign-in", () => {
     const form = new URLSearchParams(String(seen[0]?.init.body));
     expect(form.get("grant_type")).toBe("refresh_token");
     expect(form.get("refresh_token")).toBe("refresh-1");
+    expect(form.get("client_id")).toBe(env.RIG_GOOGLE_DRIVE_CLIENT_ID);
     expect(auth(seen[1])).toBe("Bearer access-2");
     expect(readApps().creds["google-drive"]).toMatchObject({
       accessToken: "access-2",
