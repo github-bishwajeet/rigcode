@@ -1,4 +1,4 @@
-import type { AppId } from "@rigcode/contracts";
+import type { AppId, IntegrationId } from "@rigcode/contracts";
 import { cn } from "@/lib/utils";
 import { IntegrationMark } from "../ThreadIntegrations";
 
@@ -200,7 +200,9 @@ function ColorLogo({ id, className }: { id: AppId; className?: string }) {
 }
 
 /** The app's logo in its own colors: the full-color one, or its mark in the brand color. */
-export function AppLogo({ id, className }: { id: AppId; className?: string }) {
+export function AppLogo({ id, className }: { id: AppId | IntegrationId; className?: string }) {
+  // Teams is an integration but not an app yet; it keeps its one-color mark.
+  if (id === "teams") return <IntegrationMark id={id} className={className} />;
   return (
     ColorLogo({ id, className: cn("size-4", className) }) ?? (
       <AppMark id={id} className={cn("size-4", className, LOGO_COLOR[id])} />
