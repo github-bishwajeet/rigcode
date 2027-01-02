@@ -13,6 +13,8 @@ import {
 type Ask = {
   title: string;
   description?: string;
+  /** A short list under the description, e.g. what an action will stop. */
+  items?: string[];
   confirmLabel?: string;
   destructive?: boolean;
   resolve: (ok: boolean) => void;
@@ -61,6 +63,16 @@ export function ConfirmHost() {
           <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
           {ask?.description && <AlertDialogDescription>{ask.description}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {!!ask?.items?.length && (
+          <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/40 p-2 text-sm">
+            {ask.items.map((item) => (
+              <li key={item} className="flex items-center gap-2 truncate">
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+                <span className="truncate">{item}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => finish(false)}>Cancel</AlertDialogCancel>
           <AlertDialogAction
