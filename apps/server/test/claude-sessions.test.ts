@@ -53,7 +53,7 @@ function fakeClaude(gone: { ids?: string[]; as?: "exit" | "result" } = {}) {
             delta: { type: "text_delta", text: `re:${text}` },
           },
         } as unknown as SDKMessage;
-        if (text === "bg")
+        if (text === "bg" || text === "bgdie")
           yield {
             type: "system",
             subtype: "task_started",
@@ -67,6 +67,11 @@ function fakeClaude(gone: { ids?: string[]; as?: "exit" | "result" } = {}) {
           is_error: false,
           duration_ms: 1,
         } as unknown as SDKMessage;
+        // The process ends by itself after the reply, with its background work still running.
+        if (text === "bgdie") {
+          await new Promise((r) => setTimeout(r, 20));
+          return;
+        }
         // Background work that finishes after the reply: Claude Code answers it by itself.
         if (text === "bg") {
           await new Promise((r) => setTimeout(r, 20));
@@ -172,6 +177,20 @@ describe("Claude sessions", () => {
     pool.onBackground((id, tasks) => heard.push([id, tasks]));
     await collect(pool.runTurn(turn("bg", null)));
     expect(heard).toEqual([["s1", 1]]);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(heard).toEqual([
+      ["s1", 1],
+      ["s1", 0],
+    ]);
+    pool.closeAll();
+  });
+
+  it("clears background work when the process ends by itself", async () => {
+    const fake = fakeClaude();
+    const pool = new ClaudeSessions(fake.start);
+    const heard: [string, number][] = [];
+    pool.onBackground((id, tasks) => heard.push([id, tasks]));
+    await collect(pool.runTurn(turn("bgdie", null)));
     await new Promise((r) => setTimeout(r, 60));
     expect(heard).toEqual([
       ["s1", 1],

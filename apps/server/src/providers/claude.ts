@@ -893,6 +893,8 @@ class ClaudeSession {
       } catch (error) {
         this.ended = { error };
       }
+      // The process is gone (it ended, crashed or was killed), and its background work with it.
+      this.dropBackground();
       this.wake?.();
     })();
   }
@@ -938,6 +940,12 @@ class ClaudeSession {
       this.extraOpen = true;
       if (this.sessionId) this.onFollowUp(this.sessionId);
     }
+  }
+
+  private dropBackground() {
+    if (!this.background.size) return;
+    this.background.clear();
+    if (this.sessionId) this.onBackground(this.sessionId, 0);
   }
 
   /** Keeps `background` up to date from Claude Code's task messages. */
@@ -1030,10 +1038,7 @@ class ClaudeSession {
     this.closed = true;
     clearTimeout(this.timer);
     // Claude Code's background work ends with its process.
-    if (this.background.size && this.sessionId) {
-      this.background.clear();
-      this.onBackground(this.sessionId, 0);
-    }
+    this.dropBackground();
     this.input.end();
     try {
       this.q.close();
