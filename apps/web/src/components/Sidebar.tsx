@@ -721,7 +721,11 @@ function RenameProjectSubmenu({ project, onDone }: { project: Project; onDone?: 
 /** No activity for a week, not running and not open: tucked under "Stale" in the sidebar. */
 function isStaleThread(t: Thread, now: number, selectedId: string | null) {
   return (
-    !t.archivedAt && t.status !== "running" && t.id !== selectedId && now - t.updatedAt > STALE_MS
+    !t.archivedAt &&
+    t.status !== "running" &&
+    !t.background &&
+    t.id !== selectedId &&
+    now - t.updatedAt > STALE_MS
   );
 }
 
@@ -1086,9 +1090,14 @@ function ThreadRow({
         >
           <span className="relative shrink-0">
             <ProviderIcon id={t.provider} size={16} title={providerName ?? t.provider} />
-            {running && (
+            {running ? (
               <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-emerald-400 ring-2 ring-sidebar" />
-            )}
+            ) : t.background ? (
+              <span
+                title="Working in the background"
+                className="absolute -right-0.5 -bottom-0.5 size-1.5 animate-pulse rounded-full bg-emerald-400/70 ring-2 ring-sidebar"
+              />
+            ) : null}
           </span>
           <span className="min-w-0 flex-1 overflow-hidden">
             <span className="block truncate text-sm font-medium leading-tight">{t.title}</span>

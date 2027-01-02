@@ -792,6 +792,7 @@ class ClaudeSession {
     start: typeof query,
     private onClose: (s: ClaudeSession) => void,
     private onFollowUp: (sessionId: string) => void = () => {},
+    private onBackground: (sessionId: string, tasks: number) => void = () => {},
   ) {
     this.resumed = resume !== null;
     this.secrets = vaultFingerprint(cwd);
@@ -892,6 +893,8 @@ class ClaudeSession {
       } catch (error) {
         this.ended = { error };
       }
+      // The process is gone (it ended, crashed or was killed), and its background work with it.
+      this.dropBackground();
       this.wake?.();
     })();
   }
@@ -919,15 +922,10 @@ class ClaudeSession {
 
   private note(m: SDKMessage) {
     if (m.type === "system") {
-      if (m.subtype === "background_tasks_changed") {
-        this.background.clear();
-        for (const t of m.tasks) if (!t.ambient) this.background.set(t.task_id, t.task_type);
-      } else if (m.subtype === "task_started" && m.is_backgrounded)
-        this.background.set(
-          m.task_id,
-          m.task_type ?? (m.subagent_type ? "local_agent" : "local_bash"),
-        );
-      else if (m.subtype === "task_notification") this.background.delete(m.task_id);
+      const before = this.background.size;
+      this.noteBackground(m);
+      if (this.sessionId && this.background.size !== before)
+        this.onBackground(this.sessionId, this.background.size);
       return;
     }
     // Claude Code answering finished background work on its own, with no turn running.
@@ -942,6 +940,25 @@ class ClaudeSession {
       this.extraOpen = true;
       if (this.sessionId) this.onFollowUp(this.sessionId);
     }
+  }
+
+  private dropBackground() {
+    if (!this.background.size) return;
+    this.background.clear();
+    if (this.sessionId) this.onBackground(this.sessionId, 0);
+  }
+
+  /** Keeps `background` up to date from Claude Code's task messages. */
+  private noteBackground(m: Extract<SDKMessage, { type: "system" }>) {
+    if (m.subtype === "background_tasks_changed") {
+      this.background.clear();
+      for (const t of m.tasks) if (!t.ambient) this.background.set(t.task_id, t.task_type);
+    } else if (m.subtype === "task_started" && m.is_backgrounded)
+      this.background.set(
+        m.task_id,
+        m.task_type ?? (m.subagent_type ? "local_agent" : "local_bash"),
+      );
+    else if (m.subtype === "task_notification") this.background.delete(m.task_id);
   }
 
   /**
@@ -1020,6 +1037,8 @@ class ClaudeSession {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
+    // Claude Code's background work ends with its process.
+    this.dropBackground();
     this.input.end();
     try {
       this.q.close();
@@ -1047,6 +1066,12 @@ export class ClaudeSessions {
   private open = new Map<string, ClaudeSession>();
   private nextKey = 0;
   private followUps = new Set<(sessionId: string) => void>();
+  private backgrounds = new Set<(sessionId: string, tasks: number) => void>();
+
+  /** Tells the listener how many background tasks a session is running, when that changes. */
+  onBackground(listener: (sessionId: string, tasks: number) => void) {
+    this.backgrounds.add(listener);
+  }
 
   /** Tells the listener when Claude Code starts a reply on its own (to finished background work). */
   onFollowUp(listener: (sessionId: string) => void) {
@@ -1098,6 +1123,9 @@ export class ClaudeSessions {
       },
       (id) => {
         for (const l of this.followUps) l(id);
+      },
+      (id, tasks) => {
+        for (const l of this.backgrounds) l(id, tasks);
       },
     );
     this.open.set(key, s);
@@ -1262,6 +1290,7 @@ export const claudeProvider: ProviderAdapter = {
   ],
   runTurn: (input: TurnInput) => claudeSessions.runTurn(input),
   onFollowUp: (listener) => claudeSessions.onFollowUp(listener),
+  onBackground: (listener) => claudeSessions.onBackground(listener),
   // Claude Code copies the transcript up to that message into a new session.
   fork: async ({ cwd, sessionId, turnRef }) =>
     (await forkSession(sessionId, { dir: cwd, upToMessageId: turnRef })).sessionId,

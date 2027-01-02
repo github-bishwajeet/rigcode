@@ -249,8 +249,10 @@ export class Orchestrator {
     setVaultProjectResolver((cwd) => this.projectIdForCwd(cwd));
     // Clients ask for the list again; values are never sent around.
     vault()?.onChange(() => broadcast({ type: "secrets.changed" }));
-    for (const [id, adapter] of providers.all())
+    for (const [id, adapter] of providers.all()) {
       adapter.onFollowUp?.((sessionId) => this.followUp(id, sessionId));
+      adapter.onBackground?.((sessionId, tasks) => this.background(id, sessionId, tasks));
+    }
     this.skills = new Skills({ storeDir: join(dataDir(), "skills") });
     this.local = new LocalModels(broadcast, () => {
       void this.providers
@@ -2116,6 +2118,15 @@ export class Orchestrator {
       thread.title,
       true,
     );
+  }
+
+  /** The agent's background tasks changed: the thread shows it's still working, or not. */
+  private background(provider: ProviderId, sessionId: string, tasks: number) {
+    const thread = this.store.findThreadBySessionId(sessionId);
+    if (!thread || thread.provider !== provider) return;
+    this.store.setBackground(thread.id, tasks);
+    const updated = this.store.getThread(thread.id);
+    if (updated) this.broadcast({ type: "thread.upserted", thread: updated });
   }
 
   private skillsProject(projectId: string | undefined): string | undefined {

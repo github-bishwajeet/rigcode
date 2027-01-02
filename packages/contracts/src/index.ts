@@ -864,6 +864,11 @@ export const Thread = z.object({
   tokens: z.number().int().default(0),
   /** Ask the agent to read and write less without thinking less (see the token saver). */
   saveTokens: z.boolean().default(false),
+  /**
+   * Background tasks (commands, agents) the agent left running after its reply; absent when
+   * none. Live state, not saved: it's gone when Rig restarts, as the tasks are.
+   */
+  background: z.number().int().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });

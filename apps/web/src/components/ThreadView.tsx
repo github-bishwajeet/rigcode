@@ -710,6 +710,7 @@ export function ThreadView({ thread }: { thread: Thread }) {
                 {running && !streaming && (
                   <Activity thread={thread} agent={agent} events={events} results={results} />
                 )}
+                {!running && !!thread.background && <BackgroundWork tasks={thread.background} />}
               </div>
             </div>
             <div
@@ -1095,6 +1096,22 @@ function Activity(props: {
           {tail}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The agent replied but left work running (a render, a test run, a helper agent). It reports
+ * back by itself when that finishes, so the thread says it isn't done yet.
+ */
+function BackgroundWork({ tasks }: { tasks: number }) {
+  return (
+    <div className="flex flex-nowrap items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+      <ThoughtIcon active className="size-3.5" />
+      <span className="rig-shimmer">Working in the background</span>
+      <span className="tabular-nums text-muted-foreground/60">
+        · {tasks === 1 ? "1 task" : `${tasks} tasks`}
+      </span>
     </div>
   );
 }

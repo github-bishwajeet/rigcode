@@ -297,17 +297,30 @@ export class Store {
 
   // ----- threads -----
 
+  /** Background tasks by thread (see Thread.background). In memory only. */
+  private background = new Map<string, number>();
+
+  setBackground(threadId: string, tasks: number) {
+    if (tasks > 0) this.background.set(threadId, tasks);
+    else this.background.delete(threadId);
+  }
+
+  private live(t: Thread): Thread {
+    const tasks = this.background.get(t.id);
+    return tasks ? { ...t, background: tasks } : t;
+  }
+
   listThreads(): Thread[] {
     return (
       this.db.prepare("SELECT * FROM threads ORDER BY updated_at DESC").all() as ThreadRow[]
-    ).map(toThread);
+    ).map((r) => this.live(toThread(r)));
   }
 
   getThread(id: string): Thread | undefined {
     const row = this.db.prepare("SELECT * FROM threads WHERE id = ?").get(id) as
       | ThreadRow
       | undefined;
-    return row ? toThread(row) : undefined;
+    return row ? this.live(toThread(row)) : undefined;
   }
 
   /** Any Rig thread that already resumed this foreign session id. */
@@ -315,7 +328,7 @@ export class Store {
     const row = this.db
       .prepare("SELECT * FROM threads WHERE session_id = ? LIMIT 1")
       .get(sessionId) as ThreadRow | undefined;
-    return row ? toThread(row) : undefined;
+    return row ? this.live(toThread(row)) : undefined;
   }
 
   /** All non-null session ids currently stored (for sync duplicate detection). */
@@ -359,7 +372,7 @@ export class Store {
       this.db
         .prepare("SELECT * FROM threads WHERE parent_thread_id = ? ORDER BY created_at ASC, id ASC")
         .all(parentThreadId) as ThreadRow[]
-    ).map(toThread);
+    ).map((r) => this.live(toThread(r)));
   }
 
   updateThread(

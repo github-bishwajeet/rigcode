@@ -312,6 +312,37 @@ describe("replies the agent starts by itself", () => {
   });
 });
 
+describe("background work", () => {
+  it("shows on the thread until it finishes", async () => {
+    let report: (sessionId: string, tasks: number) => void = () => {};
+    const adapter = {
+      ...fakeProvider,
+      onBackground: (l: (sessionId: string, tasks: number) => void) => {
+        report = l;
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "rig-bg-"));
+    const store = new Store(join(dir, "t.db"));
+    const sent: ServerMessage[] = [];
+    const orch = new Orchestrator(store, new ProviderRegistry({ claude: adapter }, []), (m) =>
+      sent.push(m),
+    );
+    const t = await newThread({ dir, store, orch, sent } as unknown as ReturnType<typeof setup>);
+    await orch.handle({ type: "turn.send", threadId: t.id, text: "render it" });
+    await waitIdle(orch, t.id);
+    const sessionId = store.getThread(t.id)?.sessionId as string;
+    report(sessionId, 1);
+    expect(store.getThread(t.id)?.background).toBe(1);
+    expect(store.listThreads().find((x) => x.id === t.id)?.background).toBe(1);
+    const pushed = sent.at(-1);
+    expect(pushed?.type === "thread.upserted" && pushed.thread.background).toBe(1);
+    report(sessionId, 0);
+    expect(store.getThread(t.id)?.background).toBeUndefined();
+    report("someone-else", 2);
+    expect(store.listThreads().some((x) => x.background)).toBe(false);
+  });
+});
+
 describe("origin check", () => {
   it("allows local pages only", () => {
     expect(isAllowedOrigin(undefined)).toBe(true);
