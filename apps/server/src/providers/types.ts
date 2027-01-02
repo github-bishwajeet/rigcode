@@ -85,6 +85,11 @@ export interface ProviderAdapter {
    * Code answering background work that just finished). Rig then runs a `followUp` turn.
    */
   onFollowUp?(listener: (sessionId: string) => void): void;
+  /**
+   * Calls the listener when the number of background tasks a session runs changes (commands or
+   * agents the agent left running after its reply), so the thread can show it's still working.
+   */
+  onBackground?(listener: (sessionId: string, tasks: number) => void): void;
   /** Runs one turn. Must end by yielding a `turn.completed` event or throwing. */
   runTurn(input: TurnInput): AsyncIterable<ProviderOutput>;
   /**
