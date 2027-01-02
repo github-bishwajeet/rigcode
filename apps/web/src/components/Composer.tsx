@@ -248,6 +248,7 @@ export function Composer(props: {
   const queue = useRig((s) => s.queued[thread.id] ?? NO_QUEUE);
   /** The queued message being edited, and its text so far. */
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const inFlight = useRig((s) => s.sendingQueued);
   const running = thread.status === "running";
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -522,6 +523,13 @@ export function Composer(props: {
     saveQueued(thread.id, editing.id, save ? editing.text : undefined);
     setEditing(null);
   };
+  // The message left the queue while it was open (sent from another window, or removed).
+  useEffect(() => {
+    if (!editing || queue.some((q) => q.id === editing.id)) return;
+    saveQueued(thread.id, editing.id);
+    setEditing(null);
+    showToast("That message was already sent, so the edit wasn't saved.");
+  }, [editing, queue, thread.id]);
   // Leaving the thread mid-edit keeps the old text and lets the queue go on.
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -679,16 +687,18 @@ export function Composer(props: {
                         Retry
                       </button>
                     )}
-                    <button
-                      type="button"
-                      aria-label="Edit queued message"
-                      title="Edit"
-                      onClick={() => startEdit(q)}
-                      className="rounded p-0.5 hover:bg-accent hover:text-foreground"
-                    >
-                      <Pencil className="size-3.5" />
-                    </button>
-                    {!q.failed && connected && (
+                    {!inFlight[q.id] && (
+                      <button
+                        type="button"
+                        aria-label="Edit queued message"
+                        title="Edit"
+                        onClick={() => startEdit(q)}
+                        className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    )}
+                    {!q.failed && connected && !inFlight[q.id] && (
                       <button
                         type="button"
                         aria-label="Send now"

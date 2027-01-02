@@ -49,6 +49,8 @@ type State = {
   thinking: Record<string, string>;
   /** Messages written while the agent was busy, sent in order once it's free. Per thread. */
   queued: Record<string, Queued[]>;
+  /** Ids of queued messages on their way to the computer right now: too late to edit. */
+  sendingQueued: Record<string, true>;
   selectedThreadId: string | null;
   /** Main area: thread, agents, sync, usage, or settings. */
   view:
@@ -152,6 +154,7 @@ export const useRig = create<State>(() => ({
   streaming: {},
   thinking: {},
   queued: {},
+  sendingQueued: {},
   selectedThreadId: localStorage.getItem("rig.selectedThread"),
   view: restored?.view ?? "thread",
   focus: null,

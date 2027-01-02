@@ -296,6 +296,7 @@ export function drainQueue(threadId: string) {
     return;
   if (isDraftId(threadId) || sending.has(threadId) || editing.has(next.id)) return;
   sending.add(threadId);
+  set((st) => ({ sendingQueued: { ...st.sendingQueued, [next.id]: true } }));
   request({
     type: "turn.send",
     threadId,
@@ -320,7 +321,13 @@ export function drainQueue(threadId: string) {
       showToast(err.message);
       setQueued(threadId, next.id, { failed: err.message });
     })
-    .finally(() => sending.delete(threadId));
+    .finally(() => {
+      sending.delete(threadId);
+      set((st) => {
+        const { [next.id]: _, ...sendingQueued } = st.sendingQueued;
+        return { sendingQueued };
+      });
+    });
 }
 
 function setQueued(threadId: string, id: string, patch: Partial<Queued>) {
