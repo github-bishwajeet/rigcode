@@ -315,19 +315,25 @@ export function drainQueue(threadId: string) {
         },
       }));
       // Send now was pressed for another message while this one was on its way.
-      if (stopAfterSend.delete(threadId))
+      if (stopAfterSend.delete(threadId)) {
         void request({ type: "turn.interrupt", threadId }).catch((err: Error) =>
           showToast(err.message),
         );
+        // No turn started (the computer already had that message): the chosen one goes now.
+        // The thread is already "running" here otherwise (the server says so before it answers).
+        setTimeout(() => drainQueue(threadId)); // after `finally` frees the thread
+      }
     })
     .catch((err: Error) => {
-      stopAfterSend.delete(threadId);
+      const now = stopAfterSend.delete(threadId);
       // Lost the connection on the way: it stays in the outbox and goes when the computer is back.
       if (get().status !== "connected") return;
       // Refused (agent signed out, too many running): hold it, and the queue behind it, until
       // the user retries or removes it, instead of retrying on every thread update.
       showToast(err.message);
       setQueued(threadId, next.id, { failed: err.message });
+      // Send now put another message ahead of this refused one: that one can still go.
+      if (now) setTimeout(() => drainQueue(threadId)); // after `finally` frees the thread
     })
     .finally(() => {
       sending.delete(threadId);
