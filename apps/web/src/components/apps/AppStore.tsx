@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { request } from "../../lib/connection";
+import { remote, request } from "../../lib/connection";
 import { desktop } from "../../lib/desktop";
 import { set } from "../../store";
 import { confirmAction } from "../confirm";
@@ -272,7 +272,12 @@ function AppDetail({
 
       {!app.added && (
         <div className="flex justify-end">
-          {app.auth === "oauth" ? (
+          {app.auth === "oauth" && remote() ? (
+            // Google comes back to the computer running Rig, not to this device.
+            <p className="text-xs text-muted-foreground">
+              Sign in to {app.label} on the computer running Rig. It shows up here after that.
+            </p>
+          ) : app.auth === "oauth" ? (
             <Button disabled={busy || waiting} onClick={() => void signIn()}>
               {busy && <Spinner />}
               Sign in with Google

@@ -132,7 +132,8 @@ export function serverUrl(path: string): string {
  * Talking to a computer somewhere else: always on a phone or the web; on the desktop while its
  * environment menu has one of this Mac's cloud computers picked instead of this Mac.
  */
-const remote = () => mobile || activeComputer() !== null;
+/** This window drives another computer (the phone, or a paired or cloud computer). */
+export const remote = () => mobile || activeComputer() !== null;
 
 /** Fired when apps were added, removed or signed in (the rail and App Store reload). */
 export const APPS_CHANGED_EVENT = "rig:apps-changed";

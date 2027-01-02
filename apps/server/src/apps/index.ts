@@ -24,15 +24,14 @@ import { type AppConnector, type AppCtx, AppError, type Creds } from "./types.js
 
 export { AppError };
 
-/** Connectors, in catalog order. */
-export const CONNECTORS: AppConnector[] = [
-  sentry,
-  posthog,
-  figma,
-  notion,
-  googleDrive,
-  googleCalendar,
-];
+/**
+ * Connectors, in catalog order. Google Drive (google-drive.ts) is written but not offered yet:
+ * reading Drive needs a restricted Google scope, and Google verifies those only with a yearly
+ * paid security assessment, which Rig can't depend on (AGENTS.md). It's the maintainer's call.
+ */
+export const CONNECTORS: AppConnector[] = [sentry, posthog, figma, notion, googleCalendar];
+/** Written and tested, not in the catalog (see above). */
+export const UNLISTED: AppConnector[] = [googleDrive];
 
 type Builtin = Omit<AppCatalogEntry, "added" | "connected" | "account">;
 
@@ -94,10 +93,18 @@ const BUILTIN: Builtin[] = [
   },
 ];
 
+/** Tests (and a maintainer trying it) reach unlisted connectors. */
+let unlistedOn = process.env.RIG_UNLISTED_APPS === "1";
+export function allowUnlisted(on: boolean) {
+  unlistedOn = on;
+}
+
 export type AppsDeps = { fetch?: typeof fetch; env?: NodeJS.ProcessEnv };
 
 function connector(id: AppId): AppConnector {
-  const c = CONNECTORS.find((x) => x.id === id);
+  const c =
+    CONNECTORS.find((x) => x.id === id) ??
+    (unlistedOn ? UNLISTED.find((x) => x.id === id) : undefined);
   if (!c) throw new AppError("That app is set up in Settings → Integrations.");
   return c;
 }
@@ -109,7 +116,8 @@ function ctxFor(id: AppId, deps: AppsDeps, creds?: Creds): AppCtx {
     env: deps.env ?? process.env,
     save: (next) =>
       updateApps((d) => {
-        d.creds[id] = next;
+        // Removed while a token refresh was running: stay forgotten.
+        if (d.creds[id]) d.creds[id] = next;
       }),
   };
 }
@@ -162,7 +170,7 @@ export function appsState(): AppsState {
       } catch {}
       return { ...b, added: added.has(b.id), connected };
     }),
-    ...CONNECTORS.map((c) => ({
+    ...[...CONNECTORS, ...(unlistedOn ? UNLISTED : [])].map((c) => ({
       id: c.id,
       label: c.label,
       description: c.description,
