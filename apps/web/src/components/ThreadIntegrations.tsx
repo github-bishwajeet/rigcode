@@ -19,7 +19,7 @@ import { APPS_CHANGED_EVENT, request } from "../lib/connection";
 import { prefillComposer } from "../lib/shortcuts";
 import { set } from "../store";
 import { AppDialog } from "./apps/AppDialog";
-import { AppMark } from "./apps/AppMark";
+import { AppLogo } from "./apps/AppMark";
 import { AppStore } from "./apps/AppStore";
 import { GitHubDialog } from "./GitHubDialog";
 import { SlackDialog } from "./SlackDialog";
@@ -147,7 +147,7 @@ function AppChip({ app, onSetUp }: { app: AppCatalogEntry; onSetUp: () => void }
             aria-label={app.label}
             onClick={() => (app.connected ? setOpen(true) : onSetUp())}
           >
-            <AppMark id={app.id} />
+            <AppLogo id={app.id} />
             {app.connected && (
               <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background" />
             )}
@@ -174,7 +174,7 @@ function IntegrationChip({ item, projectId }: { item: DetectedIntegration; proje
   const [open, setOpen] = useState(false);
   const mark = (
     <>
-      <IntegrationMark id={item.id} />
+      <AppLogo id={item.id} />
       {item.presence === "connected" ? (
         <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background" />
       ) : null}
@@ -207,7 +207,7 @@ function IntegrationChip({ item, projectId }: { item: DetectedIntegration; proje
         <GitHubDialog
           projectId={projectId}
           forge={item.id}
-          mark={<IntegrationMark id={item.id} className="size-4" />}
+          mark={<AppLogo id={item.id} className="size-4" />}
           open={open}
           onOpenChange={setOpen}
         />
@@ -235,7 +235,7 @@ function IntegrationChip({ item, projectId }: { item: DetectedIntegration; proje
           </TooltipContent>
         </Tooltip>
         <SlackDialog
-          mark={<IntegrationMark id="slack" className="size-4" />}
+          mark={<AppLogo id="slack" className="size-4" />}
           open={open}
           onOpenChange={setOpen}
         />
@@ -264,7 +264,7 @@ function IntegrationChip({ item, projectId }: { item: DetectedIntegration; proje
         </Tooltip>
         <TrackerDialog
           tracker={item.id}
-          mark={<IntegrationMark id={item.id} className="size-4" />}
+          mark={<AppLogo id={item.id} className="size-4" />}
           open={open}
           onOpenChange={setOpen}
         />
@@ -319,8 +319,9 @@ function chipClass(presence: DetectedIntegration["presence"]) {
     "hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
     presence === "connected" && "bg-foreground/8 text-foreground",
     presence === "detected" && "bg-muted/80 text-foreground/75",
+    // Not signed in: the colored logo is faded and gray until hovered.
     presence === "available" &&
-      "bg-transparent text-muted-foreground/55 hover:text-muted-foreground",
+      "bg-transparent opacity-55 grayscale hover:opacity-90 hover:grayscale-0",
   );
 }
 
@@ -401,7 +402,7 @@ function BrowsePanel({
     <div className="flex flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-2.5">
         <span className="flex size-6 items-center justify-center rounded-md bg-muted">
-          <IntegrationMark id={item.id} className="size-3.5" />
+          <AppLogo id={item.id} className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium">{item.label}</div>
