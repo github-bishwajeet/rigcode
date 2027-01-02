@@ -523,12 +523,12 @@ export function Composer(props: {
     saveQueued(thread.id, editing.id, save ? editing.text : undefined);
     setEditing(null);
   };
-  // The message left the queue while it was open (sent from another window, or removed).
+  // The message left the queue while it was open (sent from another window, the thread deleted).
   useEffect(() => {
     if (!editing || queue.some((q) => q.id === editing.id)) return;
     saveQueued(thread.id, editing.id);
     setEditing(null);
-    showToast("That message was already sent, so the edit wasn't saved.");
+    showToast("That message left the queue, so the edit wasn't saved.");
   }, [editing, queue, thread.id]);
   // Leaving the thread mid-edit keeps the old text and lets the queue go on.
   const editingRef = useRef(editing);

@@ -280,6 +280,8 @@ function removeLocal(id: string) {
 // ---------- Sending what was written offline ----------
 
 const sending = new Set<string>();
+/** Threads whose in-flight message's reply should be stopped once it starts (Send now). */
+const stopAfterSend = new Set<string>();
 /** Queued messages being edited: they wait, with the queue behind them, until saved. */
 const editing = new Set<string>();
 
@@ -305,15 +307,21 @@ export function drainQueue(threadId: string) {
     ...(next.files?.length ? { files: next.files } : {}),
     clientId: next.id,
   })
-    .then(() =>
+    .then(() => {
       set((st) => ({
         queued: {
           ...st.queued,
           [threadId]: (st.queued[threadId] ?? []).filter((q) => q.id !== next.id),
         },
-      })),
-    )
+      }));
+      // Send now was pressed for another message while this one was on its way.
+      if (stopAfterSend.delete(threadId))
+        void request({ type: "turn.interrupt", threadId }).catch((err: Error) =>
+          showToast(err.message),
+        );
+    })
     .catch((err: Error) => {
+      stopAfterSend.delete(threadId);
       // Lost the connection on the way: it stays in the outbox and goes when the computer is back.
       if (get().status !== "connected") return;
       // Refused (agent signed out, too many running): hold it, and the queue behind it, until
@@ -389,7 +397,9 @@ export function sendQueuedNow(threadId: string, id: string) {
       },
     };
   });
-  if (get().threads[threadId]?.status === "running")
+  // The message ahead of it is on its way: its reply is stopped as soon as it starts.
+  if (sending.has(threadId)) stopAfterSend.add(threadId);
+  else if (get().threads[threadId]?.status === "running")
     void request({ type: "turn.interrupt", threadId }).catch((err: Error) =>
       showToast(err.message),
     );
