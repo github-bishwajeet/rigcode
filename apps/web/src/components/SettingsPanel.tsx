@@ -30,6 +30,7 @@ import {
 } from "../lib/settings";
 import { SHORTCUTS } from "../lib/shortcuts";
 import { listSpeechVoices, speakText } from "../lib/speech";
+import { restartToUpdate } from "../lib/update";
 import { usageCountsAvailable } from "../lib/usage";
 import { set, useRig } from "../store";
 import { AccountSettings } from "./AccountSettings";
@@ -666,7 +667,7 @@ function UpdateCheckButton() {
         disabled={installing}
         onClick={async () => {
           setInstalling(true);
-          if (!(await desktop?.updates?.install())) setInstalling(false);
+          if (!(await restartToUpdate(update.version))) setInstalling(false);
         }}
       >
         {installing ? <Spinner /> : <RotateCw />}
