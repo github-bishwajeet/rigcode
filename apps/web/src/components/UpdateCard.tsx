@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { desktop, type UpdateState } from "../lib/desktop";
+import { restartToUpdate } from "../lib/update";
 import { useRig } from "../store";
 
 /**
@@ -28,7 +29,8 @@ export function UpdateCard() {
 
   const install = async () => {
     setInstalling(true);
-    if (!(await desktop?.updates?.install())) setInstalling(false);
+    if (!(await restartToUpdate(state.status === "ready" ? state.version : undefined)))
+      setInstalling(false);
   };
 
   if (state.status === "downloading") {
