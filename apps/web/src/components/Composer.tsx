@@ -634,7 +634,12 @@ export function Composer(props: {
                       if (e.key === "Escape") {
                         e.preventDefault();
                         finishEdit(false);
-                      } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      } else if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !touch &&
+                        !e.nativeEvent.isComposing
+                      ) {
                         e.preventDefault();
                         finishEdit(true);
                       }
