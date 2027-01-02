@@ -280,6 +280,10 @@ function removeLocal(id: string) {
 // ---------- Sending what was written offline ----------
 
 const sending = new Set<string>();
+/** Threads whose in-flight message's reply should be stopped once it starts (Send now). */
+const stopAfterSend = new Set<string>();
+/** Queued messages being edited: they wait, with the queue behind them, until saved. */
+const editing = new Set<string>();
 
 /**
  * Sends the next queued message of a thread once its agent is free. Runs on the phone (where every
@@ -292,8 +296,9 @@ export function drainQueue(threadId: string) {
   const next = s.queued[threadId]?.[0];
   if (!thread || !next || next.failed || thread.status === "running" || s.status !== "connected")
     return;
-  if (isDraftId(threadId) || sending.has(threadId)) return;
+  if (isDraftId(threadId) || sending.has(threadId) || editing.has(next.id)) return;
   sending.add(threadId);
+  set((st) => ({ sendingQueued: { ...st.sendingQueued, [next.id]: true } }));
   request({
     type: "turn.send",
     threadId,
@@ -302,23 +307,41 @@ export function drainQueue(threadId: string) {
     ...(next.files?.length ? { files: next.files } : {}),
     clientId: next.id,
   })
-    .then(() =>
+    .then(() => {
       set((st) => ({
         queued: {
           ...st.queued,
           [threadId]: (st.queued[threadId] ?? []).filter((q) => q.id !== next.id),
         },
-      })),
-    )
+      }));
+      // Send now was pressed for another message while this one was on its way.
+      if (stopAfterSend.delete(threadId)) {
+        void request({ type: "turn.interrupt", threadId }).catch((err: Error) =>
+          showToast(err.message),
+        );
+        // No turn started (the computer already had that message): the chosen one goes now.
+        // The thread is already "running" here otherwise (the server says so before it answers).
+        setTimeout(() => drainQueue(threadId)); // after `finally` frees the thread
+      }
+    })
     .catch((err: Error) => {
+      const now = stopAfterSend.delete(threadId);
       // Lost the connection on the way: it stays in the outbox and goes when the computer is back.
       if (get().status !== "connected") return;
       // Refused (agent signed out, too many running): hold it, and the queue behind it, until
       // the user retries or removes it, instead of retrying on every thread update.
       showToast(err.message);
       setQueued(threadId, next.id, { failed: err.message });
+      // Send now put another message ahead of this refused one: that one can still go.
+      if (now) setTimeout(() => drainQueue(threadId)); // after `finally` frees the thread
     })
-    .finally(() => sending.delete(threadId));
+    .finally(() => {
+      sending.delete(threadId);
+      set((st) => {
+        const { [next.id]: _, ...sendingQueued } = st.sendingQueued;
+        return { sendingQueued };
+      });
+    });
 }
 
 function setQueued(threadId: string, id: string, patch: Partial<Queued>) {
@@ -334,6 +357,59 @@ function setQueued(threadId: string, id: string, patch: Partial<Queued>) {
 export function retryQueued(threadId: string, id: string) {
   setQueued(threadId, id, { failed: undefined });
   drainQueue(threadId);
+}
+
+/** Holds a queued message while it's edited, so it isn't sent half-changed. */
+export function editQueued(id: string) {
+  editing.add(id);
+}
+
+/**
+ * Saves an edited queued message (or only releases it when `text` is undefined). One left with
+ * no text and nothing attached is removed.
+ */
+export function saveQueued(threadId: string, id: string, text?: string) {
+  editing.delete(id);
+  if (text !== undefined) {
+    const q = get().queued[threadId]?.find((m) => m.id === id);
+    const value = text.trim();
+    if (q && !value && !q.images.length && !q.files?.length)
+      set((st) => ({
+        queued: {
+          ...st.queued,
+          [threadId]: (st.queued[threadId] ?? []).filter((m) => m.id !== id),
+        },
+      }));
+    else setQueued(threadId, id, { text: value });
+  }
+  drainQueue(threadId);
+}
+
+/**
+ * Sends a queued message without waiting for its turn: it moves to the front, and a running
+ * reply is stopped so it goes as soon as the agent is free (the agent can't take a message in
+ * the middle of a reply).
+ */
+export function sendQueuedNow(threadId: string, id: string) {
+  editing.delete(id);
+  set((st) => {
+    const queue = st.queued[threadId] ?? [];
+    const q = queue.find((m) => m.id === id);
+    if (!q) return {};
+    return {
+      queued: {
+        ...st.queued,
+        [threadId]: [{ ...q, failed: undefined }, ...queue.filter((m) => m.id !== id)],
+      },
+    };
+  });
+  // The message ahead of it is on its way: its reply is stopped as soon as it starts.
+  if (sending.has(threadId)) stopAfterSend.add(threadId);
+  else if (get().threads[threadId]?.status === "running")
+    void request({ type: "turn.interrupt", threadId }).catch((err: Error) =>
+      showToast(err.message),
+    );
+  else drainQueue(threadId);
 }
 
 let syncing = false;

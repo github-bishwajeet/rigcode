@@ -13,7 +13,19 @@ import {
   type Thread,
   type ThreadEvent,
 } from "@rigcode/contracts";
-import { ArrowUp, File, ListPlus, Mic, Paperclip, Slash, Sparkles, Square, X } from "lucide-react";
+import {
+  ArrowUp,
+  File,
+  ListPlus,
+  Mic,
+  Paperclip,
+  Pencil,
+  SendHorizontal,
+  Slash,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   InputGroup,
@@ -24,7 +36,14 @@ import {
 import { cn } from "@/lib/utils";
 import { request, run } from "../lib/connection";
 import { mobile, touch } from "../lib/native";
-import { drainQueue, isDraftId, retryQueued } from "../lib/offline";
+import {
+  drainQueue,
+  editQueued,
+  isDraftId,
+  retryQueued,
+  saveQueued,
+  sendQueuedNow,
+} from "../lib/offline";
 import { createThread } from "../lib/providers";
 import { FOCUS_COMPOSER_EVENT, PREFILL_COMPOSER_EVENT } from "../lib/shortcuts";
 import { startVoice, voiceKind } from "../lib/voice";
@@ -227,6 +246,9 @@ export function Composer(props: {
   const [dragging, setDragging] = useState(false);
   const connected = useRig((s) => s.status === "connected");
   const queue = useRig((s) => s.queued[thread.id] ?? NO_QUEUE);
+  /** The queued message being edited, and its text so far. */
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const inFlight = useRig((s) => s.sendingQueued);
   const running = thread.status === "running";
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -492,6 +514,33 @@ export function Composer(props: {
     drainQueue(thread.id); // the one behind a removed, refused message can go now
   };
 
+  const startEdit = (q: Queued) => {
+    editQueued(q.id);
+    setEditing({ id: q.id, text: q.text });
+  };
+  const finishEdit = (save: boolean) => {
+    if (!editing) return;
+    saveQueued(thread.id, editing.id, save ? editing.text : undefined);
+    setEditing(null);
+  };
+  // The message left the queue while it was open (sent from another window, the thread deleted).
+  useEffect(() => {
+    if (!editing || queue.some((q) => q.id === editing.id)) return;
+    saveQueued(thread.id, editing.id);
+    setEditing(null);
+    showToast("That message left the queue, so the edit wasn't saved.");
+  }, [editing, queue, thread.id]);
+  // Leaving the thread mid-edit keeps the old text and lets the queue go on.
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  useEffect(
+    () => () => {
+      if (editingRef.current) saveQueued(thread.id, editingRef.current.id);
+      setEditing(null);
+    },
+    [thread.id],
+  );
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (open && suggestions.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -567,49 +616,117 @@ export function Composer(props: {
 
         {queue.length > 0 && (
           <div className="mb-2 space-y-1">
-            {queue.map((q, i) => (
-              <div
-                key={q.id}
-                className="flex items-center gap-2 rounded-lg border border-dashed bg-card/50 px-2.5 py-1.5 text-xs text-muted-foreground"
-              >
-                <ListPlus className="size-3.5 shrink-0" />
-                {q.failed ? (
-                  <span className="shrink-0 text-destructive" title={q.failed}>
-                    Not sent
-                  </span>
-                ) : (
-                  <span className="shrink-0">{i === 0 ? "Next" : `Then`}</span>
-                )}
-                <span className="truncate text-foreground/80">
-                  {q.text || attachmentCount(q.images.length, q.files?.length ?? 0)}
-                </span>
-                {q.text && q.images.length + (q.files?.length ?? 0) > 0 && (
-                  <span className="shrink-0">
-                    +{attachmentCount(q.images.length, q.files?.length ?? 0)}
-                  </span>
-                )}
-                {q.failed && (
+            {queue.map((q, i) =>
+              editing?.id === q.id ? (
+                <div
+                  key={q.id}
+                  className="flex items-start gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-xs"
+                >
+                  <Pencil className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
+                  <textarea
+                    // biome-ignore lint/a11y/noAutofocus: opened by the Edit button just now
+                    autoFocus
+                    aria-label="Edit queued message"
+                    value={editing.text}
+                    rows={Math.min(6, Math.max(1, editing.text.split("\n").length))}
+                    onChange={(e) => setEditing({ id: q.id, text: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        finishEdit(false);
+                      } else if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !touch &&
+                        !e.nativeEvent.isComposing
+                      ) {
+                        e.preventDefault();
+                        finishEdit(true);
+                      }
+                    }}
+                    className="min-w-0 flex-1 resize-none bg-transparent py-0.5 text-foreground outline-none"
+                  />
                   <button
                     type="button"
-                    onClick={() => retryQueued(thread.id, q.id)}
-                    className="ml-auto shrink-0 rounded px-1 font-medium text-foreground hover:bg-accent"
+                    onClick={() => finishEdit(false)}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    Retry
+                    Cancel
                   </button>
-                )}
-                <button
-                  type="button"
-                  aria-label="Remove from queue"
-                  onClick={() => unqueue(q.id)}
-                  className={cn(
-                    "rounded p-0.5 hover:bg-accent hover:text-foreground",
-                    !q.failed && "ml-auto",
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => finishEdit(true)}
+                    className="shrink-0 rounded bg-primary px-1.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90"
+                  >
+                    Save
+                  </button>
+                </div>
+              ) : (
+                <div
+                  key={q.id}
+                  className="group/queued flex items-center gap-2 rounded-lg border border-dashed bg-card/50 px-2.5 py-1.5 text-xs text-muted-foreground"
                 >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-            ))}
+                  <ListPlus className="size-3.5 shrink-0" />
+                  {q.failed ? (
+                    <span className="shrink-0 text-destructive" title={q.failed}>
+                      Not sent
+                    </span>
+                  ) : (
+                    <span className="shrink-0">{i === 0 ? "Next" : `Then`}</span>
+                  )}
+                  <span className="truncate text-foreground/80">
+                    {q.text || attachmentCount(q.images.length, q.files?.length ?? 0)}
+                  </span>
+                  {q.text && q.images.length + (q.files?.length ?? 0) > 0 && (
+                    <span className="shrink-0">
+                      +{attachmentCount(q.images.length, q.files?.length ?? 0)}
+                    </span>
+                  )}
+                  <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                    {q.failed && (
+                      <button
+                        type="button"
+                        onClick={() => retryQueued(thread.id, q.id)}
+                        className="shrink-0 rounded px-1 font-medium text-foreground hover:bg-accent"
+                      >
+                        Retry
+                      </button>
+                    )}
+                    {!inFlight[q.id] && (
+                      <button
+                        type="button"
+                        aria-label="Edit queued message"
+                        title="Edit"
+                        onClick={() => startEdit(q)}
+                        className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    )}
+                    {!q.failed && connected && !inFlight[q.id] && (
+                      <button
+                        type="button"
+                        aria-label="Send now"
+                        title={running ? `Stop ${agent}'s reply and send this now` : "Send now"}
+                        onClick={() => sendQueuedNow(thread.id, q.id)}
+                        className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                      >
+                        <SendHorizontal className="size-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Remove from queue"
+                      title="Remove"
+                      onClick={() => unqueue(q.id)}
+                      className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </span>
+                </div>
+              ),
+            )}
           </div>
         )}
 
