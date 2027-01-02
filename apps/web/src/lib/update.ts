@@ -9,7 +9,7 @@ import { desktop } from "./desktop";
  */
 export async function restartToUpdate(version?: string): Promise<boolean> {
   const threads = Object.values(useRig.getState().threads).filter(
-    (t) => !t.archivedAt && (t.status === "running" || (t.background ?? 0) > 0),
+    (t) => t.status === "running" || (t.background ?? 0) > 0,
   );
   if (threads.length) {
     const replies = threads.filter((t) => t.status === "running").length;

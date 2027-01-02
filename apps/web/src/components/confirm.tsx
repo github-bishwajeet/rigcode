@@ -65,8 +65,9 @@ export function ConfirmHost() {
         </AlertDialogHeader>
         {!!ask?.items?.length && (
           <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/40 p-2 text-sm">
-            {ask.items.map((item) => (
-              <li key={item} className="flex items-center gap-2 truncate">
+            {ask.items.map((item, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, shown once
+              <li key={i} className="flex items-center gap-2 truncate">
                 <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
                 <span className="truncate">{item}</span>
               </li>
