@@ -29,6 +29,7 @@ import {
   appsState,
   appView,
   removeApp,
+  setExistingUser,
   signInApp,
 } from "./apps/index.js";
 import {
@@ -262,6 +263,8 @@ export class Orchestrator {
       adapter.onFollowUp?.((sessionId) => this.followUp(id, sessionId));
       adapter.onBackground?.((sessionId, tasks) => this.background(id, sessionId, tasks));
     }
+    // Someone with projects used Rig before Apps: their rail keeps what it showed (apps/index.ts).
+    setExistingUser(() => this.store.listProjects().length > 0);
     this.skills = new Skills({ storeDir: join(dataDir(), "skills") });
     this.local = new LocalModels(broadcast, () => {
       void this.providers

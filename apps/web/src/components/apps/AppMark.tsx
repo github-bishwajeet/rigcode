@@ -7,6 +7,8 @@ export function AppMark({ id, className }: { id: AppId; className?: string }) {
   const cls = cn("size-4", className);
   switch (id) {
     case "github":
+    case "gitlab":
+    case "bitbucket":
     case "linear":
     case "jira":
     case "slack":

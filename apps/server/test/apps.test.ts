@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addApp, appAction, appContext, appsState, appView, removeApp } from "../src/apps/index.js";
+import {
+  addApp,
+  appAction,
+  appContext,
+  appsState,
+  appView,
+  removeApp,
+  setExistingUser,
+} from "../src/apps/index.js";
 
 type Seen = { url: string; init: RequestInit };
 
@@ -50,6 +58,15 @@ describe("Apps catalog", () => {
     expect(apps.filter((a) => a.added)).toEqual([]);
     expect(apps.map((a) => a.id)).toContain("sentry");
     expect(apps.map((a) => a.id)).toContain("github");
+  });
+
+  it("keeps GitHub in the rail for someone who used Rig before Apps", () => {
+    setExistingUser(() => true);
+    try {
+      expect(appsState().apps.find((a) => a.id === "github")?.added).toBe(true);
+    } finally {
+      setExistingUser(() => false);
+    }
   });
 
   it("adds a builtin app without fields, and removes it", async () => {

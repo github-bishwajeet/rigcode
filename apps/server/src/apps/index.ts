@@ -10,6 +10,7 @@ import type {
   AppsState,
   AppViewResult,
 } from "@rigcode/contracts";
+import { findBinary } from "../agents/detect.js";
 import { getIssueTrackersStatus } from "../issue-trackers.js";
 import { slackStatus } from "../slack.js";
 import { figma } from "./figma.js";
@@ -41,6 +42,24 @@ const BUILTIN: Builtin[] = [
     label: "GitHub",
     description:
       "Pull requests, issues and leftover branches of this repo, with reviews and merges.",
+    category: "Code",
+    auth: "builtin",
+    fields: [],
+    views: [],
+  },
+  {
+    id: "gitlab",
+    label: "GitLab",
+    description: "Merge requests and leftover branches of this repo, with the glab CLI.",
+    category: "Code",
+    auth: "builtin",
+    fields: [],
+    views: [],
+  },
+  {
+    id: "bitbucket",
+    label: "Bitbucket",
+    description: "Pull requests and leftover branches of this repo, with a Bitbucket API token.",
     category: "Code",
     auth: "builtin",
     fields: [],
@@ -95,34 +114,44 @@ function ctxFor(id: AppId, deps: AppsDeps, creds?: Creds): AppCtx {
   };
 }
 
-/** Whether a builtin app has its sign-in (GitHub's is checked by the rail, with gh). */
+/** Whether a builtin app has its sign-in (GitHub's and GitLab's are checked by the rail). */
 function builtinConnected(id: AppId): boolean {
   if (id === "slack") return slackStatus().configured;
   const t = getIssueTrackersStatus();
   if (id === "linear") return t.linear.configured;
   if (id === "jira") return t.jira.configured;
+  if (id === "bitbucket") return t.bitbucket.configured;
   return true;
 }
 
 /**
- * The first time, the rail starts with the apps the user already connected in Rig (Slack,
- * Linear, Jira), so nobody loses what they set up. Everything else waits to be added.
+ * The first time, someone who already used Rig keeps the rail they had: GitHub (always shown
+ * before), GitLab when glab is installed, and the apps they connected in Rig (Linear, Jira,
+ * Slack, Bitbucket). A new install starts empty. Everything else waits to be added.
  */
-function firstRun() {
+function firstRun(existingUser: boolean) {
   if (appsFileExists()) return;
   updateApps((d) => {
-    d.added = (["linear", "jira", "slack"] as AppId[]).filter((id) => {
+    if (!existingUser) return;
+    const connected = (["linear", "jira", "slack", "bitbucket"] as AppId[]).filter((id) => {
       try {
         return builtinConnected(id);
       } catch {
         return false;
       }
     });
+    d.added = ["github", ...(findBinary(["glab"]) ? (["gitlab"] as AppId[]) : []), ...connected];
   });
 }
 
+/** Set once by the server: whether this Rig already had projects before Apps existed. */
+let existing = () => false;
+export function setExistingUser(check: () => boolean) {
+  existing = check;
+}
+
 export function appsState(): AppsState {
-  firstRun();
+  firstRun(existing());
   const data = readApps();
   const added = new Set(data.added);
   const apps: AppCatalogEntry[] = [
@@ -157,7 +186,7 @@ export async function addApp(
   fields: Record<string, string> | undefined,
   deps: AppsDeps = {},
 ): Promise<AppsState> {
-  firstRun();
+  firstRun(existing());
   const builtin = BUILTIN.some((b) => b.id === id);
   if (!builtin) {
     const c = connector(id);
@@ -184,7 +213,7 @@ export async function addApp(
 
 /** Takes an app off the rail and forgets the sign-in Rig saved for it. */
 export function removeApp(id: AppId): AppsState {
-  firstRun();
+  firstRun(existing());
   updateApps((d) => {
     d.added = d.added.filter((x) => x !== id);
     delete d.creds[id];

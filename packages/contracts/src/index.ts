@@ -990,6 +990,8 @@ export type ThreadEvent = EventBody & { seq: number; threadId: string; createdAt
 
 export const AppId = z.enum([
   "github",
+  "gitlab",
+  "bitbucket",
   "linear",
   "jira",
   "slack",
@@ -1827,7 +1829,10 @@ export const Command = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("apps.add"),
     app: AppId,
-    fields: z.record(z.string().max(60), z.string().max(4000)).optional(),
+    fields: z
+      .record(z.string().max(60), z.string().max(4000))
+      .refine((o) => Object.keys(o).length <= 20, "Too many fields")
+      .optional(),
   }),
   z.object({ type: z.literal("apps.remove"), app: AppId }),
   /** Google apps: opens Google's sign-in in the browser; resolves once it's done. */
@@ -1857,7 +1862,10 @@ export const Command = z.discriminatedUnion("type", [
      * item the list belongs to (the file whose comments these are).
      */
     id: z.string().max(500).optional(),
-    input: z.record(z.string().max(60), z.string().max(20_000)).optional(),
+    input: z
+      .record(z.string().max(60), z.string().max(20_000))
+      .refine((o) => Object.keys(o).length <= 20, "Too many fields")
+      .optional(),
   }),
 ]);
 export type Command = z.infer<typeof Command>;
