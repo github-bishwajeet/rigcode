@@ -152,14 +152,13 @@ function firstRun(existingUser: boolean) {
   });
 }
 
-/** Set once by the server: whether this Rig already had projects before Apps existed. */
-let existing = () => false;
-export function setExistingUser(check: () => boolean) {
-  existing = check;
+/** Server start: sets up the rail the first time (see firstRun). */
+export function startApps(existingUser: boolean) {
+  firstRun(existingUser);
 }
 
 export function appsState(): AppsState {
-  firstRun(existing());
+  firstRun(false);
   const data = readApps();
   const added = new Set(data.added);
   const apps: AppCatalogEntry[] = [
@@ -194,7 +193,7 @@ export async function addApp(
   fields: Record<string, string> | undefined,
   deps: AppsDeps = {},
 ): Promise<AppsState> {
-  firstRun(existing());
+  firstRun(false);
   const builtin = BUILTIN.some((b) => b.id === id);
   if (!builtin) {
     const c = connector(id);
@@ -221,7 +220,7 @@ export async function addApp(
 
 /** Takes an app off the rail and forgets the sign-in Rig saved for it. */
 export function removeApp(id: AppId): AppsState {
-  firstRun(existing());
+  firstRun(false);
   updateApps((d) => {
     d.added = d.added.filter((x) => x !== id);
     delete d.creds[id];

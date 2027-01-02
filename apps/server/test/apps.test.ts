@@ -9,7 +9,7 @@ import {
   appsState,
   appView,
   removeApp,
-  setExistingUser,
+  startApps,
 } from "../src/apps/index.js";
 
 type Seen = { url: string; init: RequestInit };
@@ -63,12 +63,8 @@ describe("Apps catalog", () => {
   });
 
   it("keeps GitHub in the rail for someone who used Rig before Apps", () => {
-    setExistingUser(() => true);
-    try {
-      expect(appsState().apps.find((a) => a.id === "github")?.added).toBe(true);
-    } finally {
-      setExistingUser(() => false);
-    }
+    startApps(true);
+    expect(appsState().apps.find((a) => a.id === "github")?.added).toBe(true);
   });
 
   it("adds a builtin app without fields, and removes it", async () => {

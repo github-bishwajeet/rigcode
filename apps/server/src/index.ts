@@ -17,6 +17,7 @@ import { loadRigEnv } from "./load-env.js";
 loadRigEnv();
 loadIssueTrackersIntoEnv();
 
+import { startApps } from "./apps/index.js";
 import { CloudManager } from "./cloud/manager.js";
 import { CloudRuntime, isCloud, loadCloudConfig, writeCloudPairing } from "./cloud/runtime.js";
 import { formatChecks, runChecks } from "./doctor.js";
@@ -110,6 +111,9 @@ await stopPreviousServer(log);
 await killOrphanedAgents(log);
 AgentProcess.setLiveListener(writeAgentsFile);
 const store = new Store(join(dir, "rig.db"));
+// Decided at start, before this run adds any project: someone who used Rig before Apps keeps
+// their rail, a new install starts with an empty one (apps/index.ts).
+startApps(store.listProjects().length > 0);
 lockDown(dir); // rig.db (and its -wal/-shm) on a first start
 
 // 3. Server
