@@ -471,7 +471,7 @@ function MediaLightbox({
       </div>
 
       {/* The open picture's name, and where it lives on the computer. */}
-      <div className="absolute top-4 right-16 left-4 z-10 flex items-center gap-2">
+      <div className="pointer-events-none absolute top-4 right-16 left-4 z-10 flex items-center gap-2 *:pointer-events-auto">
         <span
           className="min-w-0 truncate rounded-full border bg-background/90 px-3 py-1.5 text-xs text-foreground shadow-md backdrop-blur"
           title={current?.revealPath ?? current?.label}
