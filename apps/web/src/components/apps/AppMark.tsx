@@ -199,6 +199,15 @@ function ColorLogo({ id, className }: { id: AppId; className?: string }) {
   }
 }
 
+/** The app's logo in its own colors: the full-color one, or its mark in the brand color. */
+export function AppLogo({ id, className }: { id: AppId; className?: string }) {
+  return (
+    ColorLogo({ id, className: cn("size-4", className) }) ?? (
+      <AppMark id={id} className={cn("size-4", className, LOGO_COLOR[id])} />
+    )
+  );
+}
+
 /** The app's logo in its own colors, on a plain rounded tile. */
 export function AppIcon({ id, className }: { id: AppId; className?: string }) {
   const color = ColorLogo({ id, className: "size-[58%]" });

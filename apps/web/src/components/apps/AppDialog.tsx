@@ -29,7 +29,7 @@ import { request } from "../../lib/connection";
 import { prefillComposer } from "../../lib/shortcuts";
 import { confirmAction } from "../confirm";
 import { AppFields, defaults } from "./AppFields";
-import { AppMark } from "./AppMark";
+import { AppLogo } from "./AppMark";
 
 /** A nested list opened from an item (a Figma file's comments…). */
 type Level = { view: string; parent?: string; title?: string };
@@ -188,7 +188,7 @@ export function AppDialog({
                 <ArrowLeftIcon />
               </Button>
             )}
-            <AppMark id={app.id} />
+            <AppLogo id={app.id} />
             <span className="truncate">{stack.length > 1 ? level.title : app.label}</span>
           </DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
