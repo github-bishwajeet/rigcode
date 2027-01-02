@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rig",
     "slug": "rigcode",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -65,7 +65,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.VIBRATE"
       ],
-      "versionCode": 77
+      "versionCode": 78
     },
     "plugins": [
       "expo-status-bar",
