@@ -39,3 +39,14 @@ export function migrateLegacyDataDir(dir: string, legacy: string): boolean {
 }
 
 export const DEFAULT_PORT = Number(process.env.RIG_PORT ?? 4580);
+
+/**
+ * Rig's own Google OAuth client, a "Desktop app" client the maintainer fills in here. Google's
+ * docs say an installed app's client secret can't be kept confidential and isn't treated as one:
+ * PKCE and the loopback redirect protect the sign-in. Each user still signs in with their own
+ * Google account; the environment variables are for development copies.
+ */
+export const GOOGLE_OAUTH_CLIENT = {
+  id: process.env.RIG_GOOGLE_CLIENT_ID ?? "",
+  secret: process.env.RIG_GOOGLE_CLIENT_SECRET ?? "",
+};

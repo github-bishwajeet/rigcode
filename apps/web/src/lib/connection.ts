@@ -134,6 +134,9 @@ export function serverUrl(path: string): string {
  */
 const remote = () => mobile || activeComputer() !== null;
 
+/** Fired when apps were added, removed or signed in (the rail and App Store reload). */
+export const APPS_CHANGED_EVENT = "rig:apps-changed";
+
 /** Background retries run quietly: the store (and so the screen) only changes when this does. */
 function setProblem(problem: string | null) {
   if (useComputers.getState().problem !== problem) useComputers.setState({ problem });
@@ -691,6 +694,9 @@ function onMessage(msg: ServerMessage) {
     }
     case "secrets.changed":
       secretsChanged();
+      return;
+    case "apps.changed":
+      window.dispatchEvent(new Event(APPS_CHANGED_EVENT));
       return;
     case "threadGroups.updated":
       set({ threadGroups: msg.groups });
