@@ -986,6 +986,108 @@ export type ThreadSearchHit = { threadId: string; seq: number; snippet: string }
 
 export type ThreadEvent = EventBody & { seq: number; threadId: string; createdAt: number };
 
+// ---------- Apps (the right-hand rail and its catalog) ----------
+
+export const AppId = z.enum([
+  "github",
+  "gitlab",
+  "bitbucket",
+  "linear",
+  "jira",
+  "slack",
+  "sentry",
+  "posthog",
+  "figma",
+  "notion",
+  "google-drive",
+  "google-calendar",
+]);
+export type AppId = z.infer<typeof AppId>;
+
+/** A sign-in field, or a field of an action's form. */
+export type AppField = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  /** Shown as dots; never sent back to the UI once saved. */
+  secret?: boolean;
+  optional?: boolean;
+  /** "textarea" for long text, "datetime" for a date and time. */
+  kind?: "text" | "textarea" | "datetime";
+  /** A default value for action forms. */
+  value?: string;
+  help?: string;
+};
+
+export type AppAction = {
+  id: string;
+  label: string;
+  /** Asks before doing it, with this text. */
+  confirm?: string;
+  destructive?: boolean;
+  /** A small form filled in first. */
+  fields?: AppField[];
+};
+
+export type AppView = {
+  id: string;
+  label: string;
+  /** Shows a search box; the query goes to the app. */
+  searchable?: boolean;
+  placeholder?: string;
+  /** Actions for the whole list, such as "New event". */
+  actions?: AppAction[];
+  /** Nested list: opened from an item of another view with that item's id as parent. */
+  nested?: boolean;
+};
+
+export type AppCatalogEntry = {
+  id: AppId;
+  label: string;
+  description: string;
+  category: "Code" | "Issues" | "Chat" | "Errors" | "Analytics" | "Design" | "Docs" | "Calendar";
+  /** builtin: GitHub, Linear, Jira and Slack, set up where they always were. */
+  auth: "token" | "oauth" | "builtin";
+  fields: AppField[];
+  /** Where to get a token. */
+  helpUrl?: string;
+  views: AppView[];
+  added: boolean;
+  connected: boolean;
+  /** Who it's signed in as, when known. */
+  account?: string | null;
+};
+
+export type AppsState = { apps: AppCatalogEntry[] };
+
+export type AppItem = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  /** Small facts shown after the subtitle (project, count, time). */
+  meta?: string[];
+  url?: string;
+  badge?: { text: string; tone?: "neutral" | "good" | "warn" | "bad" };
+  /** Actions that apply to this item. */
+  actions?: AppAction[];
+  /** A nested view this item opens (its id), such as a file's comments. */
+  opens?: { view: string; label: string };
+  /** "Ask agent" writes it out with apps.context. */
+  context?: boolean;
+};
+
+export type AppViewResult = { items: AppItem[]; note?: string };
+
+export type AppActionResult = {
+  message: string;
+  /** The changed item, to replace in the list. */
+  item?: AppItem;
+  /** The item is gone from the list. */
+  removed?: boolean;
+  /** Opens this in the browser (a new doc). */
+  url?: string;
+};
+
 // ---------- Client -> Server commands ----------
 
 /** owner/repo of a GitHub repo, as sent by the GitHub window. */
@@ -1721,6 +1823,50 @@ export const Command = z.discriminatedUnion("type", [
     projectId: z.string().optional(),
     refresh: z.boolean().optional(),
   }),
+  /** The Apps catalog: every app, whether it's added and connected. Returns AppsState. */
+  z.object({ type: z.literal("apps.list") }),
+  /** Adds an app, checking and saving its sign-in fields first (token apps). */
+  z.object({
+    type: z.literal("apps.add"),
+    app: AppId,
+    fields: z
+      .record(z.string().max(60), z.string().max(4000))
+      .refine((o) => Object.keys(o).length <= 20, "Too many fields")
+      .optional(),
+  }),
+  z.object({ type: z.literal("apps.remove"), app: AppId }),
+  /** Google apps: opens Google's sign-in in the browser; resolves once it's done. */
+  z.object({ type: z.literal("apps.signIn"), app: AppId }),
+  /** One list of an app (Sentry issues, upcoming events…). Returns AppViewResult. */
+  z.object({
+    type: z.literal("apps.view"),
+    app: AppId,
+    view: z.string().min(1).max(40),
+    query: z.string().max(200).optional(),
+    /** The item a nested list belongs to (a Figma file's comments…). */
+    parent: z.string().max(500).optional(),
+  }),
+  /** An item written out for the agent (stack trace, doc text…). Returns { text }. */
+  z.object({
+    type: z.literal("apps.context"),
+    app: AppId,
+    id: z.string().min(1).max(500),
+  }),
+  /** Does something in the app (resolve an issue, toggle a flag…). Returns AppActionResult. */
+  z.object({
+    type: z.literal("apps.action"),
+    app: AppId,
+    action: z.string().min(1).max(40),
+    /**
+     * The item it's about. For a view action ("New event") it's absent, or in a nested list the
+     * item the list belongs to (the file whose comments these are).
+     */
+    id: z.string().max(500).optional(),
+    input: z
+      .record(z.string().max(60), z.string().max(20_000))
+      .refine((o) => Object.keys(o).length <= 20, "Too many fields")
+      .optional(),
+  }),
 ]);
 export type Command = z.infer<typeof Command>;
 
@@ -1761,6 +1907,8 @@ export type ServerMessage =
     }
   /** Cloud computers changed (setup progress, state, work to bring back). */
   | { type: "cloud"; status: CloudStatus }
+  /** Apps were added, removed or signed in: clients ask again with `apps.list`. */
+  | { type: "apps.changed" }
   /** The vault changed: clients ask again with `secrets.list`. Never carries values. */
   | { type: "secrets.changed" }
   | { type: "project.upserted"; project: Project }

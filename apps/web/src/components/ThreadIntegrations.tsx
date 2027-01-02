@@ -1,20 +1,26 @@
 "use client";
 
 import type {
+  AppCatalogEntry,
+  AppsState,
   DetectedIntegration,
   IntegrationId,
   IntegrationsDetectResult,
   IssuesListResult,
 } from "@rigcode/contracts";
+import { LayoutGridIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { request } from "../lib/connection";
+import { APPS_CHANGED_EVENT, request } from "../lib/connection";
 import { prefillComposer } from "../lib/shortcuts";
 import { set } from "../store";
+import { AppDialog } from "./apps/AppDialog";
+import { AppMark } from "./apps/AppMark";
+import { AppStore } from "./apps/AppStore";
 import { GitHubDialog } from "./GitHubDialog";
 import { SlackDialog } from "./SlackDialog";
 import { TrackerDialog } from "./TrackerDialog";
@@ -29,103 +35,138 @@ function openIntegrationsSettings() {
 }
 
 /**
- * Right-gutter rail of Magically detected apps (Slack, GitHub, Linear, …).
- * Mirrors the left turn minimap — always available while a thread is open.
+ * Right-gutter rail of the apps the user added (GitHub, Slack, Sentry, …), and the button that
+ * opens the App Store to add more. Nothing but that button until they add one.
  */
-const FALLBACK_ITEMS: DetectedIntegration[] = [
-  {
-    id: "github",
-    label: "GitHub",
-    presence: "available",
-    detail: "Connect with gh on this computer",
-    canBrowse: false,
-  },
-  {
-    id: "linear",
-    label: "Linear",
-    presence: "available",
-    detail: "Add an API key in Settings → Integrations",
-    canBrowse: false,
-  },
-  {
-    id: "jira",
-    label: "Jira",
-    presence: "available",
-    detail: "Add Cloud credentials in Settings → Integrations",
-    canBrowse: false,
-  },
-];
-
-function pickShown(list: DetectedIntegration[]): DetectedIntegration[] {
-  return list.filter(
-    (i) =>
-      i.presence === "connected" ||
-      i.presence === "detected" ||
-      i.id === "github" ||
-      i.id === "slack" ||
-      i.id === "linear" ||
-      i.id === "jira",
-  );
-}
-
 export function ThreadIntegrations({ projectId }: { projectId: string }) {
-  const [items, setItems] = useState<DetectedIntegration[]>(FALLBACK_ITEMS);
-  const [loading, setLoading] = useState(true);
+  const [apps, setApps] = useState<AppsState | null>(null);
+  const [detected, setDetected] = useState<DetectedIntegration[]>([]);
+  const [storeOpen, setStoreOpen] = useState(false);
 
-  const load = useCallback(async () => {
+  const loadApps = useCallback(async () => {
     try {
-      const res = await request<IntegrationsDetectResult>({
-        type: "integrations.detect",
-        projectId,
-      });
-      const shown = pickShown(res.integrations);
-      setItems(shown.length ? shown : FALLBACK_ITEMS);
-    } catch (e) {
-      // Old packaged server (no integrations.detect) — still show connect stubs.
-      setItems(FALLBACK_ITEMS);
-      const msg = (e as Error).message || "";
-      if (/Invalid command|Invalid discriminator|integrations\.detect/i.test(msg)) {
-        toast.message("Integrations need the local Rig server", {
-          description: "Quit Rig.app and run apps/server so detection works in the web UI.",
-        });
-      }
-    } finally {
-      setLoading(false);
+      setApps(await request<AppsState>({ type: "apps.list" }));
+    } catch {
+      // An older server without Apps: the rail stays empty.
+      setApps({ apps: [] });
     }
-  }, [projectId]);
+  }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadApps();
+    const reload = () => void loadApps();
+    window.addEventListener(APPS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(APPS_CHANGED_EVENT, reload);
+  }, [loadApps]);
 
-  if (loading && !items.length) {
-    return (
-      <aside
-        aria-label="Integrations"
-        className="pointer-events-none absolute inset-y-0 right-3 z-20 flex w-10 items-center justify-center"
-      >
-        <Spinner className="size-3.5 text-muted-foreground/50" />
-      </aside>
-    );
-  }
+  const added = apps?.apps.filter((a) => a.added) ?? [];
+  const wantsDetection = added.some((a) => a.auth === "builtin");
 
-  if (!items.length) return null;
+  useEffect(() => {
+    if (!wantsDetection) return;
+    let cancelled = false;
+    void request<IntegrationsDetectResult>({ type: "integrations.detect", projectId })
+      .then((res) => !cancelled && setDetected(res.integrations))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, wantsDetection]);
 
   return (
     <TooltipProvider delayDuration={400}>
       <aside
-        aria-label="Integrations"
+        aria-label="Apps"
         className="pointer-events-none absolute inset-y-0 right-2 z-20 flex w-11 items-center max-md:hidden"
       >
-        <ul className="pointer-events-auto flex max-h-[min(24rem,70%)] flex-col items-center gap-1.5 overflow-y-auto rounded-2xl border border-border/50 bg-background/70 p-1.5 shadow-sm backdrop-blur-md">
-          {items.map((item) => (
-            <li key={item.id}>
-              <IntegrationChip item={item} projectId={projectId} />
+        <ul className="pointer-events-auto flex max-h-[min(28rem,75%)] flex-col items-center gap-1.5 overflow-y-auto rounded-2xl border border-border/50 bg-background/70 p-1.5 shadow-sm backdrop-blur-md">
+          {added.map((app) => (
+            <li key={app.id}>
+              {app.auth === "builtin" ? (
+                <IntegrationChip
+                  item={
+                    detected.find((d) => d.id === app.id) ?? {
+                      id: app.id as IntegrationId,
+                      label: app.label,
+                      presence: "available",
+                      detail: app.connected ? "Checking…" : "Not connected yet",
+                      canBrowse: false,
+                    }
+                  }
+                  projectId={projectId}
+                />
+              ) : (
+                <AppChip app={app} onSetUp={() => setStoreOpen(true)} />
+              )}
             </li>
           ))}
+          <li>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Add apps"
+                  onClick={() => setStoreOpen(true)}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-xl text-muted-foreground transition-all",
+                    "hover:scale-105 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                    added.length > 0 && "border border-dashed border-border",
+                  )}
+                >
+                  <LayoutGridIcon className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-[14rem]">
+                <p className="font-medium">Apps</p>
+                <p className="text-muted-foreground">Add GitHub, Slack, Sentry, Figma and more</p>
+              </TooltipContent>
+            </Tooltip>
+          </li>
         </ul>
       </aside>
+      <AppStore
+        state={apps}
+        open={storeOpen}
+        onOpenChange={setStoreOpen}
+        onChange={(next) => setApps(next)}
+      />
     </TooltipProvider>
+  );
+}
+
+/** A connector app in the rail: opens its window, or the App Store when it lost its sign-in. */
+function AppChip({ app, onSetUp }: { app: AppCatalogEntry; onSetUp: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className={chipClass(app.connected ? "connected" : "available")}
+            aria-label={app.label}
+            onClick={() => (app.connected ? setOpen(true) : onSetUp())}
+          >
+            <AppMark id={app.id} />
+            {app.connected && (
+              <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background" />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="left" className="max-w-[14rem]">
+          <p className="font-medium">{app.label}</p>
+          <p className="text-muted-foreground">
+            {app.connected
+              ? app.views
+                  .filter((v) => !v.nested)
+                  .map((v) => v.label)
+                  .join(" · ")
+              : "Sign in again in Apps"}
+          </p>
+        </TooltipContent>
+      </Tooltip>
+      {app.connected && <AppDialog app={app} open={open} onOpenChange={setOpen} />}
+    </>
   );
 }
 
@@ -431,7 +472,7 @@ function BrowsePanel({
   );
 }
 
-function IntegrationMark({ id, className }: { id: IntegrationId; className?: string }) {
+export function IntegrationMark({ id, className }: { id: IntegrationId; className?: string }) {
   const cls = cn("size-4", className);
   switch (id) {
     case "github":

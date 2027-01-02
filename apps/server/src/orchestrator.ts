@@ -23,6 +23,15 @@ import { accountStatus, clearAccount, linkAccount, loadAccount } from "./account
 import { quitProcesses, systemStats } from "./activity.js";
 import { insideRoot, realPath } from "./agent-key.js";
 import {
+  addApp,
+  appAction,
+  appContext,
+  appsState,
+  appView,
+  removeApp,
+  signInApp,
+} from "./apps/index.js";
+import {
   bitbucketDeclinePr,
   bitbucketDeleteBranches,
   bitbucketMergePr,
@@ -1241,6 +1250,26 @@ export class Orchestrator {
             path: p.path,
           })),
         });
+      case "apps.list":
+        return appsState();
+      case "apps.add": {
+        const state = await addApp(cmd.app, cmd.fields);
+        this.broadcast({ type: "apps.changed" });
+        return state;
+      }
+      case "apps.remove": {
+        const state = removeApp(cmd.app);
+        this.broadcast({ type: "apps.changed" });
+        return state;
+      }
+      case "apps.signIn":
+        return signInApp(cmd.app, () => this.broadcast({ type: "apps.changed" }));
+      case "apps.view":
+        return appView(cmd.app, cmd.view, { query: cmd.query, parent: cmd.parent });
+      case "apps.context":
+        return appContext(cmd.app, cmd.id);
+      case "apps.action":
+        return appAction(cmd.app, cmd.action, cmd.id, cmd.input);
       case "integrations.detect": {
         const cwd = cmd.projectId ? this.requireProject(cmd.projectId).path : undefined;
         return detectIntegrations({
