@@ -58,8 +58,7 @@ describe("Apps catalog", () => {
     expect(apps.filter((a) => a.added)).toEqual([]);
     expect(apps.map((a) => a.id)).toContain("sentry");
     expect(apps.map((a) => a.id)).toContain("github");
-    // Drive waits on a paid Google review (apps/index.ts).
-    expect(apps.map((a) => a.id)).not.toContain("google-drive");
+    expect(apps.map((a) => a.id)).toContain("google-drive");
   });
 
   it("keeps GitHub in the rail for someone who used Rig before Apps", () => {

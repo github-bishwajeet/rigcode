@@ -50,3 +50,14 @@ export const GOOGLE_OAUTH_CLIENT = {
   id: process.env.RIG_GOOGLE_CLIENT_ID ?? "",
   secret: process.env.RIG_GOOGLE_CLIENT_SECRET ?? "",
 };
+
+/**
+ * Google Drive's own client, in a separate Google Cloud project. Drive reads with a restricted
+ * scope that stays unverified (verifying it needs a paid yearly assessment), and Google verifies
+ * a whole project's consent screen at once: on its own project, Drive's warning and 100-user cap
+ * can't hold back Calendar's free verification.
+ */
+export const GOOGLE_DRIVE_OAUTH_CLIENT = {
+  id: process.env.RIG_GOOGLE_DRIVE_CLIENT_ID ?? "",
+  secret: process.env.RIG_GOOGLE_DRIVE_CLIENT_SECRET ?? "",
+};

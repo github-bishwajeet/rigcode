@@ -36,6 +36,8 @@ export interface AppConnector {
   /** Sign-in fields for token apps. */
   fields: AppField[];
   helpUrl?: string;
+  /** Something to know before connecting, shown on the app's page. */
+  note?: string;
   views: AppView[];
   /** Checks the sign-in and returns who it is, for "Signed in as". Throws AppError when wrong. */
   verify(ctx: AppCtx): Promise<string | null>;

@@ -213,6 +213,7 @@ export const googleDrive: AppConnector = {
   category: "Docs",
   auth: "oauth",
   fields: [],
+  note: "Google hasn't verified Rig for Drive, so Google warns you when you sign in: choose Advanced, then Go to Rig to continue. Google also lets only the first 100 people sign in. If it says Rig is blocked or has reached its limit, Drive can't be added for now.",
   views: [
     {
       id: "recent",

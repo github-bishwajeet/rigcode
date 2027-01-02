@@ -1051,6 +1051,8 @@ export type AppCatalogEntry = {
   fields: AppField[];
   /** Where to get a token. */
   helpUrl?: string;
+  /** Something to know before connecting, shown on the app's page. */
+  note?: string;
   views: AppView[];
   added: boolean;
   connected: boolean;

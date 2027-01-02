@@ -65,3 +65,34 @@ export function AppMark({ id, className }: { id: AppId; className?: string }) {
       );
   }
 }
+
+/** Each app's brand color, behind its mark in the App Store. */
+const APP_COLOR: Record<AppId, string> = {
+  github: "#24292f",
+  gitlab: "#fc6d26",
+  bitbucket: "#0052cc",
+  linear: "#5e6ad2",
+  jira: "#1868db",
+  slack: "#4a154b",
+  sentry: "#362d59",
+  posthog: "#f54e00",
+  figma: "#f24e1e",
+  notion: "#191919",
+  "google-drive": "#1fa463",
+  "google-calendar": "#4285f4",
+};
+
+/** The app's mark in white on a rounded square of its brand color. */
+export function AppIcon({ id, className }: { id: AppId; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ring-1 ring-black/5 ring-inset dark:ring-white/15",
+        className,
+      )}
+      style={{ backgroundColor: APP_COLOR[id] }}
+    >
+      <AppMark id={id} className="size-[55%]" />
+    </span>
+  );
+}
