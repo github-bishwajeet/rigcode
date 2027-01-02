@@ -25,13 +25,18 @@ import { type AppConnector, type AppCtx, AppError, type Creds } from "./types.js
 export { AppError };
 
 /**
- * Connectors, in catalog order. Google Drive (google-drive.ts) is written but not offered yet:
- * reading Drive needs a restricted Google scope, and Google verifies those only with a yearly
- * paid security assessment, which Rig can't depend on (AGENTS.md). It's the maintainer's call.
+ * Connectors, in catalog order. Google Drive is listed by the maintainer's decision, though reading
+ * Drive uses a restricted Google scope: until Google verifies the app, sign-in shows an
+ * "unverified app" warning and is limited to 100 users.
  */
-export const CONNECTORS: AppConnector[] = [sentry, posthog, figma, notion, googleCalendar];
-/** Written and tested, not in the catalog (see above). */
-export const UNLISTED: AppConnector[] = [googleDrive];
+export const CONNECTORS: AppConnector[] = [
+  sentry,
+  posthog,
+  figma,
+  notion,
+  googleDrive,
+  googleCalendar,
+];
 
 type Builtin = Omit<AppCatalogEntry, "added" | "connected" | "account">;
 
@@ -93,18 +98,10 @@ const BUILTIN: Builtin[] = [
   },
 ];
 
-/** Tests (and a maintainer trying it) reach unlisted connectors. */
-let unlistedOn = process.env.RIG_UNLISTED_APPS === "1";
-export function allowUnlisted(on: boolean) {
-  unlistedOn = on;
-}
-
 export type AppsDeps = { fetch?: typeof fetch; env?: NodeJS.ProcessEnv };
 
 function connector(id: AppId): AppConnector {
-  const c =
-    CONNECTORS.find((x) => x.id === id) ??
-    (unlistedOn ? UNLISTED.find((x) => x.id === id) : undefined);
+  const c = CONNECTORS.find((x) => x.id === id);
   if (!c) throw new AppError("That app is set up in Settings → Integrations.");
   return c;
 }
@@ -169,7 +166,7 @@ export function appsState(): AppsState {
       } catch {}
       return { ...b, added: added.has(b.id), connected };
     }),
-    ...[...CONNECTORS, ...(unlistedOn ? UNLISTED : [])].map((c) => ({
+    ...CONNECTORS.map((c) => ({
       id: c.id,
       label: c.label,
       description: c.description,

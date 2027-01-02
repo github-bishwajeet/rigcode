@@ -5,14 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cancelGoogleSignIn } from "../src/apps/google-auth.js";
 import { clock } from "../src/apps/google-calendar.js";
-import {
-  allowUnlisted,
-  appAction,
-  appContext,
-  appsState,
-  appView,
-  signInApp,
-} from "../src/apps/index.js";
+import { appAction, appContext, appsState, appView, signInApp } from "../src/apps/index.js";
 import { readApps, writeApps } from "../src/apps/store.js";
 
 type Seen = { url: string; init: RequestInit };
@@ -46,13 +39,11 @@ const idToken = (email: string) =>
 let dir: string;
 let prev: string | undefined;
 beforeEach(() => {
-  allowUnlisted(true);
   dir = mkdtempSync(join(tmpdir(), "rig-apps-google-"));
   prev = process.env.RIG_DATA_DIR;
   process.env.RIG_DATA_DIR = dir;
 });
 afterEach(() => {
-  allowUnlisted(false);
   cancelGoogleSignIn("google-drive");
   cancelGoogleSignIn("google-calendar");
   if (prev === undefined) delete process.env.RIG_DATA_DIR;
